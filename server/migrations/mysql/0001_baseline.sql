@@ -1,0 +1,2 @@
+-- MySQL baseline. Kept aligned with server/mysql-schema.sql.
+-- Apply server/mysql-schema.sql for a new production database.

@@ -1,0 +1,2 @@
+-- SQLite baseline. Kept aligned with server/schema.sql.
+-- New installations execute server/schema.sql through server/db.js.

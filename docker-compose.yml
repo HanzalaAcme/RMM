@@ -1,0 +1,9 @@
+services:
+  rmm:
+    build: .
+    ports:
+      - "4141:4141"
+    env_file:
+      - .env.local
+    volumes:
+      - ./data:/app/data

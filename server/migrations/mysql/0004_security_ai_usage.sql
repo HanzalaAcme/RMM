@@ -1,0 +1,20 @@
+CREATE TABLE IF NOT EXISTS ai_request_logs (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  tenant_id BIGINT NOT NULL,
+  feature VARCHAR(160) NOT NULL,
+  entity_type VARCHAR(120),
+  entity_id BIGINT,
+  model VARCHAR(160) NOT NULL,
+  request_id VARCHAR(191),
+  prompt_version VARCHAR(191) NOT NULL,
+  input_tokens INT NOT NULL DEFAULT 0,
+  output_tokens INT NOT NULL DEFAULT 0,
+  total_tokens INT NOT NULL DEFAULT 0,
+  estimated_cost DECIMAL(12, 6) NOT NULL DEFAULT 0,
+  latency_ms INT NOT NULL DEFAULT 0,
+  status VARCHAR(60) NOT NULL,
+  error_code VARCHAR(191),
+  metadata_json JSON NOT NULL,
+  created_at TIMESTAMP NOT NULL,
+  INDEX idx_ai_request_logs_tenant_feature_time (tenant_id, feature, created_at)
+);

@@ -1,0 +1,2 @@
+-- AI, document, governance, and analytics tables are included in server/schema.sql.
+-- This migration marker separates the AI foundation from the security index phase.

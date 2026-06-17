@@ -1,0 +1,2137 @@
+
+
+--- PAGE 1 ---
+
+ACME RMM — Complete Functional UI, Navigation,
+Pipeline and Module-Specific AI Enhancement
+Project context
+Work on the current ACME Recruitment Management Module repository.
+The current application uses:
+React and Vite frontend
+Node.js and Express backend
+SQLite for local development
+MySQL as the production target
+Session authentication
+Role and tenant middleware
+Local AI and optional OpenAI provider abstractions
+Existing requisition, candidate, pipeline, interview, offer , preboarding, agency, talent pool, analytics,
+integration, admin and audit modules
+The current build has useful functionality, but it still feels static and visually inconsistent.
+The following current implementation issues were identified:
+src/App.jsx remains approximately 4,460 lines.
+src/styles.css remains approximately 4,430 lines.
+server/index.js remains approximately 3,580 lines.
+Several extracted route files remain empty, including ai.routes.js and 
+requisitions.routes.js.
+The final sections of styles.css contain contradictory scroll and layout overrides.
+html, body, #root, .main-shell, .focused-layout, .focused-main, .sidebar and
+.ai-sidecar have multiple competing overflow definitions.
+The left navigation displays a large visible scrollbar .
+Some lists and panels create nested scrollbars because a global selector forces max-height and 
+overflow-y: auto on many unrelated elements.
+The AI sidecar uses generic module names and sends many different actions through the same
+analytics-copilot endpoint.
+Several recommendation actions display text but do not perform the recommended action.
+Candidate selection currently uses already-loaded frontend data instead of loading a complete
+candidate detail record from the backend.
+The notifications icon has no click action.
+The user icon logs out immediately instead of opening a user menu.
+The global header and requisition page both display “New requisition,” creating duplicate actions.
+The create-requisition form submits to an API, but it has weak validation, no useful error display, no
+success toast and no guaranteed navigation to the newly created record.
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+1
+
+
+--- PAGE 2 ---
+
+The create-requisition modal has an oversized internal scrollbar and a footer that can be difficult to
+reach.
+Pipeline cards can be selected and advanced, but the pipeline lacks complete detail loading,
+transition controls, filtering, stage-aging information and professional drill-down behavior .
+The small pipeline bars shown in requisition rows are decorative and do not open the relevant
+pipeline.
+Mojibake such as Â· appears in several UI strings.
+Module files and shared UI components are still incomplete or too thin.
+Some UI cards, badges and visual affordances look clickable without a useful backend action.
+Main objective
+Complete a professional functional pass across the current RMM so that:
+The ACME Talent Command navigation remains fixed on the left.
+The ugly visible sidebar scrollbar is removed without disabling scrolling.
+The module-specific AI enhancer remains in its current side-panel location.
+Every AI module has a function-specific name and function-specific operations.
+Every visible interactive control performs a useful action.
+Clicking a record opens complete backend-loaded details.
+Pipeline controls and visuals become functional and professional.
+New requisition creation works end to end.
+The top header controls work properly.
+Static placeholders are removed, converted into real actions or displayed as clearly non-interactive
+information.
+Local AI remains fully functional without paid OpenAI usage.
+The existing OpenAI provider remains ready for future activation but must not make paid calls by
+default.
+This is an implementation task, not a planning or scaffolding task.
+Do not stop after creating empty files or interfaces.
+1. Non-negotiable layout placement
+Preserve the main product layout concept.
+Left navigation
+Keep the ACME Talent Command navigation fixed on the left on desktop.
+The left sidebar must contain:
+brand
+grouped navigation
+• 
+• 
+• 
+• 
+• 
+• 
+1. 
+2. 
+3. 
+4. 
+5. 
+6. 
+7. 
+8. 
+9. 
+10. 
+11. 
+12. 
+• 
+• 
+2
+
+
+--- PAGE 3 ---
+
+PII/security notice
+The sidebar must not move to the top of the desktop interface.
+The sidebar must remain usable when the list is longer than the viewport.
+Hide the visual scrollbar while preserving:
+mouse-wheel scrolling
+trackpad scrolling
+touch scrolling
+keyboard scrolling
+accessibility
+Use:
+.sidebarnav{
+min-height: 0;
+overflow-y: auto;
+overscroll-behavior: contain;
+scrollbar-width: none;
+-ms-overflow-style: none;
+}
+.sidebarnav::-webkit-scrollbar{
+width: 0;
+height: 0;
+display: none;
+}
+Keep the brand and sidebar footer fixed within the sidebar . Only the navigation list should scroll.
+AI enhancer position
+Do not relocate the module AI enhancer to a new screen, modal, global drawer or unrelated area.
+Keep the existing AiEnhancementPanel beside the active module on desktop.
+Desired desktop layout:
+Fixed left navigation
+Main module content
+Module-specific AI enhancer side panel
+The AI panel should remain sticky below the header .
+• 
+• 
+• 
+• 
+• 
+• 
+3
+
+
+--- PAGE 4 ---
+
+On mobile only, it may collapse below the module content or into a collapsible section.
+Do not move all AI functions into AI Insights. AI Insights remains the advanced workbench, while each
+module retains its contextual AI enhancer .
+2. Replace the conflicting scroll system
+The current stylesheet has multiple contradictory “fixed shell” and final override blocks.
+Remove the conflicting scroll overrides and implement one clear scroll architecture.
+Desktop scroll architecture
+html,
+body,
+#root{
+height: 100%;
+margin: 0;
+overflow: hidden;
+}
+.app-shell{
+height: 100dvh;
+display: grid;
+grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+overflow: hidden;
+}
+.sidebar{
+height: 100dvh;
+overflow: hidden;
+}
+.main-shell{
+min-width: 0;
+height: 100dvh;
+display: grid;
+grid-template-rows: autominmax(0, 1fr);
+overflow: hidden;
+}
+.command-bar{
+position: relative;
+z-index: 20;
+4
+
+
+--- PAGE 5 ---
+
+}
+.focused-layout{
+min-height: 0;
+display: grid;
+grid-template-columns: minmax(0, 1fr) 340px;
+gap: 16px;
+overflow: hidden;
+padding-block-end: 20px;
+}
+.focused-main{
+min-width: 0;
+min-height: 0;
+overflow-y: auto;
+overflow-x: hidden;
+overscroll-behavior: contain;
+}
+.ai-sidecar{
+position: sticky;
+top: 0;
+align-self: start;
+max-height: 100%;
+overflow-y: auto;
+overscroll-behavior: contain;
+}
+Use a subtle or visually hidden scrollbar for the AI sidecar:
+.ai-sidecar{
+scrollbar-width: none;
+-ms-overflow-style: none;
+}
+.ai-sidecar::-webkit-scrollbar{
+width: 0;
+display: none;
+}
+Do not disable scrolling.
+5
+
+
+--- PAGE 6 ---
+
+Eliminate nested scrollbars
+Remove the global selector that applies scroll limits to every:
+table
+candidate list
+job list
+task board
+health list
+source list
+audit list
+recommendation list
+Kanban column
+Do not globally apply:
+max-height: clamp(...);
+overflow-y: auto;
+Create intentional scroll utility classes instead:
+.scroll-region
+.scroll-region--compact
+.horizontal-scroll-region
+Use them only where needed.
+The default module page should have one vertical scroll region: .focused-main.
+Allowed exceptions:
+modal body
+detail drawer
+AI sidecar
+horizontal table wrapper
+horizontal Kanban board
+notification drawer
+Do not create a vertical scrollbar inside every card or Kanban column.
+Main scrollbar styling
+Use a professional subtle scrollbar for the main content rather than the thick browser default:
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+6
+
+
+--- PAGE 7 ---
+
+.focused-main{
+scrollbar-width: thin;
+scrollbar-color: #cbd5e1transparent;
+}
+.focused-main::-webkit-scrollbar{
+width: 7px;
+}
+.focused-main::-webkit-scrollbar-track{
+background: transparent;
+}
+.focused-main::-webkit-scrollbar-thumb{
+background: #cbd5e1;
+border-radius: 999px;
+}
+Responsive layout
+At widths below 1100px:
+use a collapsible navigation drawer
+do not display the entire sidebar as a large grid above the page
+allow the main page to scroll normally
+keep the AI enhancer in a secondary column where space permits
+At widths below 768px:
+navigation becomes a drawer
+AI enhancer becomes a collapsible section below the module
+record details become a full-screen drawer or dedicated route
+forms become one column
+no horizontal page overflow
+3. Remove duplicate and obsolete CSS
+The project currently imports modular CSS files and then applies thousands of legacy rules and final
+overrides.
+Complete the CSS migration.
+Use:
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+7
+
+
+--- PAGE 8 ---
+
+src/styles/theme.css
+src/styles/base.css
+src/styles/layout.css
+src/styles/components.css
+src/styles/modules.css
+src/styles/responsive.css
+Reduce src/styles.css to imports only:
+@import"./styles/theme.css";
+@import"./styles/base.css";
+@import"./styles/layout.css";
+@import"./styles/components.css";
+@import"./styles/modules.css";
+@import"./styles/responsive.css";
+Move real styles into the correct files.
+Remove:
+duplicated .app-shell declarations
+duplicated .main-shell declarations
+duplicated .focused-layout declarations
+duplicated .focused-main declarations
+duplicated .ai-sidecar declarations
+duplicated mobile overrides
+contradictory overflow rules
+obsolete compatibility overrides
+global interactive table-row rules
+global max-height rules
+unused old selectors
+Do not retain old and new layout systems simultaneously.
+Fix all encoding errors such as:
+Â·
+Replace them with:
+·
+or an appropriate accessible separator .
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+8
+
+
+--- PAGE 9 ---
+
+4. Build real application routing
+The application currently relies heavily on the active state.
+Add proper frontend routing so records can be opened, refreshed, bookmarked and reached through
+browser history.
+Install react-router-dom if it is not installed.
+Create routes such as:
+/app/command
+/app/requisitions
+/app/requisitions/:requisitionId
+/app/job-postings
+/app/job-postings/:postingId
+/app/candidates
+/app/candidates/:candidateId
+/app/pipeline
+/app/pipeline/applications/:applicationId
+/app/interviews
+/app/interviews/:interviewId
+/app/offers
+/app/offers/:offerId
+/app/preboarding
+/app/preboarding/:candidateId
+/app/agencies
+/app/agencies/:agencyId
+/app/talent-pools
+/app/talent-pools/:poolId
+/app/analytics
+/app/ai-insights
+/app/integrations
+/app/integrations/:providerKey
+/app/admin
+/app/audit
+/app/audit/:auditId
+/careers
+/careers/jobs/:jobId
+Preserve authentication and role restrictions.
+The current active module must be derived from the route.
+9
+
+
+--- PAGE 10 ---
+
+Back and forward browser actions must work.
+Add an Express SPA fallback for non-API application routes in production.
+Do not allow a user to change authorization by modifying the URL.
+5. Complete a functional-interaction audit
+Inspect every:
+<button>
+icon button
+table row that appears clickable
+card that appears clickable
+metric tile
+pipeline segment
+menu item
+badge that appears interactive
+primary or secondary action
+link
+dropdown option
+AI recommendation action
+Create:
+docs/ui/interaction-contract.md
+For every interactive element, document:
+screen/module
+visible label
+action
+frontend route
+backend endpoint
+required permission
+loading behavior
+success behavior
+error behavior
+empty/disabled behavior
+No visually interactive element may remain actionless.
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+10
+
+
+--- PAGE 11 ---
+
+Apply this rule:
+If it is a button, it must perform a route or backend action.
+If it is not implemented, do not display it as an enabled button.
+If it is only information, render it as text or a badge, not a button.
+If a provider is unavailable, render a disabled action with a clear “Provider not configured”
+explanation.
+Every async action must show loading, success and failure feedback.
+Add automated tests that fail if a rendered button has no meaningful handler where practical.
+6. Make the top header fully functional
+The current top header contains static or confusing controls.
+Search
+Replace the local-only search input with a global search experience.
+Add:
+GET /api/search?q=
+Return grouped tenant-scoped results:
+requisitions[]
+candidates[]
+applications[]
+interviews[]
+offers[]
+agencies[]
+talent_pools[]
+The search UI must:
+debounce requests
+display a result dropdown
+support keyboard navigation
+show entity type
+navigate to the correct record
+display “No results” clearly
+never expose unauthorized records
+1. 
+2. 
+3. 
+4. 
+5. 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+11
+
+
+--- PAGE 12 ---
+
+close on Escape or outside click
+Notifications
+The bell icon is currently static.
+Create:
+GET   /api/notifications
+PATCH /api/notifications/:id/read
+POST  /api/notifications/read-all
+Add a tenant-scoped notifications table if one does not exist.
+Notification sources may include:
+approval pending
+SLA risk
+interview feedback overdue
+offer expiry
+preboarding task overdue
+provider failure
+AI job completed
+document review required
+Clicking the bell must open a notification drawer .
+Clicking a notification must navigate to the relevant record.
+Show unread count on the bell.
+User control
+Do not log out immediately when the user icon is clicked.
+Open a user menu containing:
+name
+role
+tenant/company
+View profile
+Session/security information
+Sign out
+Only the explicit “Sign out” action should log out.
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+12
+
+
+--- PAGE 13 ---
+
+Role badge
+In production, show the authenticated role as non-editable information.
+Keep demo role switching only when:
+APP_MODE=demo
+Label it clearly:
+Demo role preview
+Language button
+The globe button must either:
+perform real language switching using a translation dictionary, or
+be labeled clearly as RTL layout preview
+Do not imply full Arabic translation if only direction changes.
+At minimum, translate:
+sidebar labels
+common buttons
+page headings
+form labels
+status labels
+empty states
+New requisition action
+Remove duplicate “New requisition” buttons.
+Use the page-header action inside the Requisitions module as the primary action.
+On the Command Center , use a smaller “Quick create” action only if it does not duplicate a visible module-
+level button.
+Do not render both the header and page button simultaneously on the Requisitions page.
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+13
+
+
+--- PAGE 14 ---
+
+7. Make all record lists open backend-loaded
+details
+Do not rely only on the data already included in list responses.
+Add or complete tenant-scoped detail endpoints.
+Candidate detail
+Add:
+GET /api/candidates/:candidateId
+Return permission-filtered:
+profile
+contact information
+skills
+experience
+education
+certifications
+languages
+applications
+interviews
+assessments
+offers
+documents metadata
+consent
+duplicate status
+fraud/integrity status
+AI insights
+audit/activity summary
+Clicking a candidate name or candidate row must navigate to:
+/app/candidates/:candidateId
+Show loading, error and not-found states.
+Do not show other candidates’ data to candidate users.
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+14
+
+
+--- PAGE 15 ---
+
+Application/pipeline detail
+Add:
+GET /api/applications/:applicationId
+Return:
+candidate summary
+requisition summary
+current stage
+stage history
+score and explanation
+matched/missing skills
+assessment results
+interview status
+offer status
+source
+stage age
+available transitions
+activity history
+Clicking a pipeline card must open:
+/app/pipeline/applications/:applicationId
+Interview detail
+Add:
+GET /api/interviews/:interviewId
+Include:
+candidate
+requisition
+panel
+date/time/timezone
+meeting link
+scorecard
+feedback
+status
+allowed actions
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+15
+
+
+--- PAGE 16 ---
+
+AI interview intelligence
+Offer detail
+Add:
+GET /api/offers/:offerId
+Include:
+candidate
+requisition
+compensation
+approval route
+signature state
+expiry
+acceptance risk
+documents
+activity
+Additional detail endpoints
+Add:
+GET /api/job-postings/:postingId
+GET /api/preboarding/candidates/:candidateId
+GET /api/agencies/:agencyId
+GET /api/talent-pools/:poolId
+GET /api/integrations/:providerKey
+GET /api/audit/:auditId
+Every list row, meaningful card and action must open its relevant detail route or backend action.
+Use PII masking and permissions.
+8. Complete the new requisition workflow
+The current CreateRequisitionDialog submits to /api/requisitions, but the user experience
+does not clearly show completion.
+Implement a complete workflow.
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+16
+
+
+--- PAGE 17 ---
+
+Frontend form structure
+Keep the dialog or convert it to a large accessible drawer , but do not allow the page behind it to scroll.
+Organize the form into sections:
+Section 1 — Role and ownership
+Role title
+Department
+Location
+Hiring manager
+Recruiter
+Grade
+Band
+Section 2 — Workforce details
+Openings
+Employment type
+Work mode
+Target start date
+SLA days
+Section 3 — Budget
+Budget minimum
+Budget maximum
+Currency
+Section 4 — Role requirements
+Required skills
+Preferred skills
+Job-description summary
+Section 5 — Approval review
+Display:
+approval route
+hiring manager
+finance requirement
+HR requirement
+validation warnings
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+17
+
+
+--- PAGE 18 ---
+
+Validation
+Add frontend and backend validation for:
+required selections
+openings greater than zero
+valid future target date
+budget maximum greater than or equal to minimum
+three-letter currency
+SLA range
+required skills
+meaningful JD summary
+hiring manager and recruiter belonging to the tenant
+department and location belonging to the tenant
+Display field-level errors.
+Do not swallow API errors.
+Modal scrolling
+Use this structure:
+Modal container
+- Fixed modal header
+- Scrollable modal body
+- Fixed modal footer
+CSS concept:
+.requisition-dialog{
+width: min(1080px, calc(100vw- 32px));
+max-height: min(880px, calc(100dvh- 32px));
+display: grid;
+grid-template-rows: autominmax(0, 1fr) auto;
+overflow: hidden;
+}
+.requisition-dialog__body{
+overflow-y: auto;
+padding: 20px24px;
+}
+.requisition-dialog__footer{
+border-top: 1pxsolidvar(--color-border);
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+18
+
+
+--- PAGE 19 ---
+
+background: var(--color-surface);
+padding: 16px24px;
+}
+Use a subtle scrollbar only in the modal body.
+The footer and submit button must always remain visible.
+Use an icon close button rather than a large text “Close” action.
+Submission behavior
+When the user selects “Create and route for approval”:
+Validate the form.
+Generate an idempotency key.
+Submit to POST /api/requisitions.
+Use the authenticated req.tenantId; do not use a first-tenant fallback.
+Create the position, requisition, approvals and draft postings transactionally.
+Write audit and outbox events.
+Return the created requisition detail.
+Close the dialog.
+Reset the form.
+Show a success toast containing the requisition code.
+Refresh the requisition list.
+Navigate to:
+/app/requisitions/:createdId
+Open the created requisition detail.
+Display its approval route and current “Pending Approval” state.
+If submission fails:
+keep the dialog open
+preserve form values
+show an inline error summary
+show field errors where available
+show a failure toast
+do not create duplicate records
+Backend correction
+The current create endpoint uses a generic tenantId() lookup.
+1. 
+2. 
+3. 
+4. 
+5. 
+6. 
+7. 
+8. 
+9. 
+10. 
+11. 
+12. 
+1. 
+2. 
+• 
+• 
+• 
+• 
+• 
+• 
+19
+
+
+--- PAGE 20 ---
+
+Replace it with:
+req.tenantId
+Verify department, company, users and location belong to the same tenant.
+Add permission-based authorization.
+Add tests for:
+valid creation
+invalid budget
+invalid tenant entity
+duplicate idempotency request
+permission denial
+transaction rollback
+success navigation contract
+9. Make the pipeline professional and fully
+functional
+The pipeline must be a backend-owned application state machine, not only a visual board.
+Pipeline toolbar
+Add:
+requisition filter
+recruiter filter
+source filter
+stage filter
+SLA/age filter
+search
+sort by score
+sort by stage age
+clear filters
+Persist filters in the URL query string.
+Pipeline columns
+Use one horizontal board scroll region.
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+20
+
+
+--- PAGE 21 ---
+
+Do not create visible vertical scrollbars in every column.
+Column headers should show:
+stage name
+candidate count
+average days in stage
+overdue count
+Use sticky column headers only inside the board where helpful.
+Pipeline cards
+Each card must show:
+candidate name
+requisition code/title
+current stage
+match score
+source
+days in stage
+overdue/risk state
+top matched skills
+last activity
+Clicking the card must fetch and open full application details from:
+GET /api/applications/:applicationId
+Use an accessible detail drawer or route.
+Stage transitions
+Do not assume every application can move to the next stage.
+The backend must return:
+available_transitions[]
+Each transition should include:
+target_stage
+label
+requires_reason
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+21
+
+
+--- PAGE 22 ---
+
+requires_confirmation
+required_permission
+Use an action menu instead of showing one large “Move to next stage” button on every card.
+For sensitive transitions, require:
+confirmation
+optional/required reason
+permission check
+audit event
+stage-history record
+Examples:
+Shortlist
+Schedule interview
+Await feedback
+Offer preparation
+Reject
+Withdraw
+Put on hold
+Do not auto-reject using AI.
+Drag-and-drop
+Do not add drag-and-drop unless it uses the same backend transition validation.
+A controlled action menu is acceptable and preferred for the first stable version.
+Pipeline detail
+Application detail must contain tabs or sections:
+Summary
+Candidate
+Requisition
+Match analysis
+Stage history
+Interviews
+Assessments
+Offer
+Activity
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+22
+
+
+--- PAGE 23 ---
+
+Pipeline visual in requisition rows
+Replace the current decorative StageStack bars with a functional PipelineSummary.
+It must:
+show actual stage distribution
+use a clean segmented horizontal bar or compact funnel
+show total applications
+show stage names and counts in a tooltip
+be keyboard accessible
+open the Pipeline module filtered to that requisition when clicked
+Example action:
+/app/pipeline?requisitionId=123
+Do not use six unexplained blue bars.
+Pipeline aesthetics
+Use:
+consistent column width around 280–320px
+compact cards
+subtle borders
+no excessive shadows
+clear score and risk labels
+consistent stage colors
+visible empty-column states
+professional typography
+accessible contrast
+On mobile, show a stage-filtered list instead of compressing all columns.
+10. Create function-specific AI modules
+The existing generic “AI Enhancer” names are too vague.
+Replace them with the following module-specific names and purposes.
+Do not move the AI sidecar .
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+23
+
+
+--- PAGE 24 ---
+
+Command Center
+Display name:
+AI Hiring Operations Command
+Functions:
+Daily Hiring Brief
+Critical Risk Prioritizer
+Recruiter Workload Balancer
+Executive Action Queue
+Hiring Anomaly Monitor
+Required endpoints:
+POST /api/ai/command/daily-brief
+POST /api/ai/command/critical-risks
+POST /api/ai/command/workload-balance
+Requisitions
+Display name:
+AI Requisition Architect
+Functions:
+Role Requirement Extractor
+JD Quality and Inclusivity Review
+Approval Delay Risk
+Requisition SLA Forecast
+Talent Supply Readiness
+Duplicate Requisition Detector
+Endpoints:
+POST /api/ai/requisitions/:id/requirements
+POST /api/ai/requisitions/:id/jd-review
+POST /api/ai/requisitions/:id/risk
+POST /api/ai/requisitions/:id/supply-readiness
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+24
+
+
+--- PAGE 25 ---
+
+Job Postings
+Display name:
+AI Sourcing and Posting Optimizer
+Functions:
+Channel Mix Recommendation
+Job Copy Quality Review
+Localization Review
+Source Conversion Diagnostic
+Posting Readiness Check
+Endpoints:
+POST /api/ai/job-postings/:id/copy-review
+POST /api/ai/job-postings/:id/channel-recommendation
+POST /api/ai/job-postings/:id/conversion-analysis
+Applicant Portal
+Display name:
+AI Application Intake Guard
+Functions:
+Resume Intake Parser
+Application Completeness Check
+Duplicate Profile Check
+Consent and Data-Quality Check
+Best-Fit Role Suggestions
+Endpoints:
+POST /api/ai/applications/:id/parse-resume
+POST /api/ai/applications/:id/completeness
+POST /api/ai/applications/:id/duplicate-check
+POST /api/ai/applications/:id/role-suggestions
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+25
+
+
+--- PAGE 26 ---
+
+Candidates
+Display name:
+AI Talent Profile Intelligence
+Functions:
+Candidate Profile Summary
+Semantic Candidate Search
+Skill Gap Analysis
+Duplicate and Integrity Review
+Next-Best Role Matcher
+Profile Completeness Advisor
+Endpoints:
+POST /api/ai/candidates/:id/profile-summary
+POST /api/ai/candidates/search
+POST /api/ai/candidates/:id/skill-gap
+POST /api/ai/candidates/:id/integrity-review
+POST /api/ai/candidates/:id/role-match
+Pipeline
+Display name:
+AI Pipeline Flow Optimizer
+Functions:
+Stage Bottleneck Analyzer
+Application Next-Best Action
+Stale Candidate Recovery
+Shortlist Priority Ranking
+Drop-Off Risk
+Recruiter Workload Optimization
+Endpoints:
+POST /api/ai/pipeline/bottlenecks
+POST /api/ai/applications/:id/next-action
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+26
+
+
+--- PAGE 27 ---
+
+POST /api/ai/applications/:id/dropoff-risk
+POST /api/ai/pipeline/shortlist-priority
+Interviews
+Display name:
+AI Interview Intelligence
+Functions:
+Interview Kit Builder
+Interview Slot Optimizer
+Scorecard Completeness Check
+Feedback Quality Review
+Panel Consensus Summary
+Bias and Inconsistency Signals
+Endpoints:
+POST /api/ai/interviews/:id/generate-kit
+POST /api/ai/interviews/:id/slot-recommendations
+POST /api/ai/interviews/:id/feedback-quality
+POST /api/ai/interviews/:id/consensus
+Offers
+Display name:
+AI Offer Decision Support
+Functions:
+Offer Acceptance Risk
+Compensation Alignment Check
+Approval Friction Detector
+Offer Expiry Monitor
+Follow-Up Recommendation
+Endpoints:
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+27
+
+
+--- PAGE 28 ---
+
+POST /api/ai/offers/:id/acceptance-risk
+POST /api/ai/offers/:id/compensation-alignment
+POST /api/ai/offers/:id/approval-risk
+POST /api/ai/offers/:id/follow-up
+Preboarding
+Display name:
+AI Joining Readiness Coordinator
+Functions:
+Joining Readiness Score
+Missing Document Detector
+Task Delay Predictor
+Joining Drop-Off Risk
+Owner Reminder Recommendation
+Endpoints:
+POST /api/ai/preboarding/:candidateId/readiness
+POST /api/ai/preboarding/:candidateId/document-gaps
+POST /api/ai/preboarding/:candidateId/delay-risk
+Agencies
+Display name:
+AI Agency Performance Analyst
+Functions:
+Candidate Quality Score
+SLA Breach Prediction
+Fee Efficiency Analysis
+Duplicate Submission Detection
+Partner Performance Recommendation
+Endpoints:
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+28
+
+
+--- PAGE 29 ---
+
+POST /api/ai/agencies/:id/performance
+POST /api/ai/agencies/:id/sla-risk
+POST /api/ai/agencies/:id/fee-efficiency
+POST /api/ai/agencies/:id/duplicate-submissions
+Talent Pools
+Display name:
+AI Talent Rediscovery Engine
+Functions:
+Suggested Pool Builder
+Candidate Rediscovery
+Campaign Audience Prioritizer
+Consent Eligibility Check
+Role-to-Pool Matching
+Endpoints:
+POST /api/ai/talent-pools/recommend
+POST /api/ai/talent-pools/:id/rediscover
+POST /api/ai/talent-pools/:id/campaign-priority
+Analytics
+Display name:
+AI Recruitment Analytics Copilot
+Functions:
+Funnel Root-Cause Analysis
+Source ROI Analysis
+SLA Forecast
+Hiring Trend Explanation
+Executive Narrative
+Endpoints:
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+29
+
+
+--- PAGE 30 ---
+
+POST /api/ai/analytics/funnel
+POST /api/ai/analytics/source-roi
+POST /api/ai/analytics/sla-forecast
+POST /api/ai/analytics/executive-summary
+Integrations
+Display name:
+AI Integration Readiness Advisor
+Functions:
+Provider Health Diagnosis
+Failure Impact Mapping
+Configuration Readiness
+Retry and Recovery Recommendation
+Endpoints:
+POST /api/ai/integrations/:providerKey/diagnose
+POST /api/ai/integrations/:providerKey/impact
+Admin
+Display name:
+AI Governance and Configuration Advisor
+Functions:
+Scoring Weight Impact Simulator
+AI Policy Validation
+Permission-Risk Review
+Feature-Flag Review
+Model and Formula Readiness
+Endpoints:
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+30
+
+
+--- PAGE 31 ---
+
+POST /api/ai/admin/scoring-simulation
+POST /api/ai/admin/policy-review
+POST /api/ai/admin/permission-review
+Audit
+Display name:
+AI Compliance Evidence Analyst
+Functions:
+Audit Anomaly Scan
+Evidence Completeness Review
+Consent and Retention Risk
+Actor Traceability Summary
+Endpoints:
+POST /api/ai/audit/anomalies
+POST /api/ai/audit/evidence-review
+POST /api/ai/audit/privacy-risk
+AI Insights
+Rename the full workbench:
+AI Talent Optimization Studio
+Use tabs:
+Resume Intelligence
+Semantic Search
+Candidate Ranking
+Interview Intelligence
+Offer Intelligence
+Risk Intelligence
+Governance
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+31
+
+
+--- PAGE 32 ---
+
+11. Replace generic AI action behavior
+The current AI sidecar sends many unrelated operations through:
+/api/ai-insights/analytics-copilot
+This is not sufficient.
+Create a module AI action registry.
+Example:
+constmoduleAiRegistry= {
+pipeline: {
+title: "AI Pipeline Flow Optimizer",
+actions: [
+{
+key: "pipeline-bottlenecks",
+label: "Stage Bottleneck Analyzer",
+endpoint: "/api/ai/pipeline/bottlenecks",
+method: "POST"
+}
+]
+}
+};
+Every AI action must have:
+unique key
+function-specific label
+description
+dedicated endpoint
+permission
+input schema
+output schema
+loading state
+success renderer
+error renderer
+optional deep link
+audit feature name
+Do not use one generic text response component for every function.
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+32
+
+
+--- PAGE 33 ---
+
+Create result components such as:
+RiskResult
+CandidateRankingResult
+BottleneckResult
+RequirementAnalysisResult
+InterviewKitResult
+ReadinessScoreResult
+ChannelRecommendationResult
+ComplianceResult
+AI recommendations must produce usable actions.
+Each recommended action must contain:
+label
+action_type
+route
+entity_type
+entity_id
+permission
+Clicking a recommendation must:
+navigate to the relevant record
+open the relevant filter
+trigger a confirmed backend action
+or open an editable draft
+Do not display recommended-action buttons that only show explanatory text.
+12. Local AI must work without payment
+The current requirement is zero-cost local operation.
+Use:
+AI_PROVIDER=local
+OPENAI_ENABLED=false
+RUN_LIVE_OPENAI_TESTS=false
+Do not make paid OpenAI requests automatically.
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+33
+
+
+--- PAGE 34 ---
+
+Implement useful local functionality using:
+deterministic formulas
+TF-IDF or hashed vectors
+cosine similarity
+skill dictionaries
+normalized text comparison
+configurable weights
+stage-aging calculations
+rule-based risk models
+template explanations
+historical database statistics
+Keep the following interchangeable providers:
+LocalAiProvider
+MockAiProvider
+OpenAiProvider
+LocalEmbeddingProvider
+OpenAiEmbeddingProvider
+TemplateExplanationProvider
+OpenAiExplanationProvider
+When OpenAI is disabled:
+all core AI modules must still work
+local provider must return real calculated results
+UI must display Provider: Local AI
+no request may be sent to OpenAI
+When OpenAI is later enabled:
+use it for extraction, classification, summarization and explanations
+keep final numeric calculations deterministic
+redact PII
+preserve audit and governance records
+AI must never:
+automatically reject
+automatically hire
+automatically approve
+automatically merge candidates
+make hidden decisions using protected attributes
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+34
+
+
+--- PAGE 35 ---
+
+Every AI result must show:
+provider mode
+calculation/formula version
+confidence where meaningful
+evidence
+generated time
+human-review requirement
+13. Standard AI response contract
+All AI endpoints should return a consistent structure:
+{
+"success": true,
+"data": {
+"feature": "pipeline.bottleneck_analysis",
+"provider_mode": "local",
+"title": "Pipeline bottleneck analysis",
+"summary": "Interview feedback is the largest delay.",
+"severity": "medium",
+"confidence": 0.82,
+"metrics": [],
+"evidence": [],
+"recommendations": [
+{
+"label": "Open overdue interview feedback",
+"action_type": "navigate",
+"route": "/app/interviews?status=feedback-due"
+}
+],
+"formula_version": "pipeline-risk-v1",
+"generated_at": "..."
+},
+"correlation_id": "..."
+}
+Every result must be tenant-scoped and permission-checked.
+Persist important AI runs in existing AI usage, recommendation or governance tables.
+• 
+• 
+• 
+• 
+• 
+• 
+35
+
+
+--- PAGE 36 ---
+
+14. Complete the backend AI implementation
+Move AI endpoints out of server/index.js.
+server/routes/ai.routes.js must contain real routes.
+Create or complete services:
+server/services/ai/
+  command-ai.service.js
+  requisition-ai.service.js
+  posting-ai.service.js
+  candidate-ai.service.js
+  pipeline-ai.service.js
+  interview-ai.service.js
+  offer-ai.service.js
+  preboarding-ai.service.js
+  agency-ai.service.js
+  talent-pool-ai.service.js
+  analytics-ai.service.js
+  integration-ai.service.js
+  governance-ai.service.js
+  audit-ai.service.js
+Reuse existing:
+local vector service
+recommendation service
+offer risk service
+SLA prediction service
+duplicate/fraud service
+resume parser
+PII redaction
+AI governance
+AI usage logging
+Do not duplicate them unnecessarily.
+Remove obsolete inline AI endpoints after route extraction.
+Use explicit tenant context.
+Use permission middleware such as:
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+36
+
+
+--- PAGE 37 ---
+
+ai.command.read
+ai.requisition.analyze
+ai.candidate.search
+ai.pipeline.analyze
+ai.interview.generate
+ai.offer.analyze
+ai.governance.read
+15. Complete shared frontend components
+Extract real components from App.jsx.
+Create or complete:
+src/components/layout/
+  AppShell.jsx
+  Sidebar.jsx
+  TopHeader.jsx
+  PageHeader.jsx
+src/components/common/
+  Button.jsx
+  IconButton.jsx
+  Card.jsx
+  StatusBadge.jsx
+  Toast.jsx
+  NotificationDrawer.jsx
+  UserMenu.jsx
+  Modal.jsx
+  Drawer.jsx
+  DetailPanel.jsx
+  LoadingState.jsx
+  EmptyState.jsx
+  ErrorState.jsx
+  SearchResults.jsx
+src/components/ai/
+  ModuleAiPanel.jsx
+  AiActionButton.jsx
+  AiResultRenderer.jsx
+  RiskResult.jsx
+  RankingResult.jsx
+  BottleneckResult.jsx
+37
+
+
+--- PAGE 38 ---
+
+  ReadinessResult.jsx
+  GovernanceResult.jsx
+Move real module content into:
+src/modules/command/
+src/modules/requisitions/
+src/modules/job-postings/
+src/modules/candidates/
+src/modules/pipeline/
+src/modules/interviews/
+src/modules/offers/
+src/modules/preboarding/
+src/modules/agencies/
+src/modules/talent-pools/
+src/modules/analytics/
+src/modules/ai-insights/
+src/modules/integrations/
+src/modules/admin/
+src/modules/audit/
+src/modules/applicant-portal/
+Do not leave one-line placeholder module files.
+Reduce App.jsx to:
+providers
+authentication boundary
+route registration
+high-level shell
+Target App.jsx below approximately 600–800 lines.
+16. Add professional feedback
+Add a toast system.
+Use success toasts for:
+requisition created
+application stage changed
+interview updated
+offer sent
+preboarding task completed
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+38
+
+
+--- PAGE 39 ---
+
+AI analysis completed
+provider test completed
+Use error toasts for failures.
+Use inline field errors for forms.
+Use a page alert only for persistent page-wide failures.
+Every backend mutation must show:
+loading state
+disabled state
+success feedback
+error feedback
+17. Accessibility
+All clickable table rows and cards must support:
+keyboard focus
+Enter
+Space
+visible focus state
+correct ARIA role or semantic link/button
+Do not rely only on onClick on <tr> or <article>.
+Use real links for navigation where possible.
+Use buttons for actions.
+Add:
+focus trap for modals
+Escape closing
+focus restoration
+descriptive icon labels
+accessible tooltips
+status text in addition to color
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+39
+
+
+--- PAGE 40 ---
+
+18. Testing requirements
+Add frontend testing tools if not already installed:
+vitest
+@testing-library/react
+@testing-library/user-event
+jsdom
+Add browser/end-to-end testing using Playwright if feasible.
+Create tests for:
+Navigation and staticness
+every sidebar link navigates
+logo opens Command Center
+notification button opens drawer
+notification opens relevant record
+user icon opens menu
+sign out works from user menu
+global search opens a record
+candidate row opens backend detail
+pipeline card opens application detail
+interview row opens interview detail
+offer row opens offer detail
+agency row opens agency detail
+talent pool card opens pool detail
+integration row opens provider detail
+audit row opens event detail
+Requisition
+form validation
+successful creation
+error display
+no duplicate records on double submit
+success toast
+navigation to created requisition
+approval state visible
+duplicate New Requisition button removed
+Pipeline
+filters work
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+40
+
+
+--- PAGE 41 ---
+
+pipeline summary opens filtered board
+application details load
+allowed transitions display
+invalid transition is blocked
+sensitive transition requires confirmation
+stage movement refreshes board
+stage history updates
+AI
+module-specific titles render
+module-specific endpoints are called
+local provider is used when OpenAI is disabled
+AI recommendation deep links work
+no AI action routes through generic analytics endpoint unless it is an analytics action
+AI cannot automatically reject
+PII is excluded
+permissions are enforced
+Layout
+Test at:
+1440 × 900
+1280 × 800
+1024 × 768
+768 × 1024
+390 × 844
+Verify:
+fixed left navigation on desktop
+no visible sidebar scrollbar
+sidebar still scrolls
+AI sidecar stays beside module on desktop
+no horizontal page overflow
+no nested visible scrollbars
+modal footer remains visible
+pipeline board remains usable
+mobile navigation works
+Run:
+npm test
+npm run test:security
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+• 
+41
+
+
+--- PAGE 42 ---
+
+npm run test:api
+npm run test:ui
+npm run build
+19. Final acceptance criteria
+Do not report completion unless all applicable conditions are met.
+The ACME Talent Command sidebar is fixed on the left.
+Its visible scrollbar is removed while scrolling still works.
+There is one clear page-scroll architecture.
+Contradictory overflow overrides are removed.
+The AI enhancer remains in its current side-panel position.
+Every module shows a function-specific AI name.
+Every AI action calls a function-specific service/endpoint.
+Generic analytics copilot is not used for unrelated module functions.
+AI recommendations perform real navigation or actions.
+Local AI works without paid API calls.
+OpenAI remains optional and disabled by default.
+Candidate names open backend-loaded candidate details.
+Pipeline cards open backend-loaded application details.
+Requisition pipeline visuals open filtered pipeline views.
+Pipeline transitions follow backend rules.
+The pipeline is visually professional and usable.
+Notifications are functional.
+The user menu is functional.
+Global search is functional.
+No enabled static placeholder buttons remain.
+New requisition submission works end to end.
+A newly created requisition opens automatically.
+Form errors are visible.
+Form submission shows success feedback.
+Duplicate New Requisition actions are removed.
+Modal header/footer remain visible.
+No major nested ugly scrollbars remain.
+Mojibake characters are removed.
+Real module files replace placeholder modules.
+App.jsx is substantially reduced.
+styles.css is reduced to imports.
+ai.routes.js contains real routes.
+requisitions.routes.js contains real routes.
+Tenant and permission checks remain enforced.
+Tests pass.
+Build passes.
+1. 
+2. 
+3. 
+4. 
+5. 
+6. 
+7. 
+8. 
+9. 
+10. 
+11. 
+12. 
+13. 
+14. 
+15. 
+16. 
+17. 
+18. 
+19. 
+20. 
+21. 
+22. 
+23. 
+24. 
+25. 
+26. 
+27. 
+28. 
+29. 
+30. 
+31. 
+32. 
+33. 
+34. 
+35. 
+36. 
+42
+
+
+--- PAGE 43 ---
+
+20. Required Codex completion report
+After implementation, return:
+Executive summary
+Scroll/layout issues fixed
+Static controls converted to functional controls
+New frontend routes
+New backend detail endpoints
+Requisition workflow changes
+Pipeline workflow changes
+Module-specific AI names
+Module-specific AI functions
+AI endpoints added
+Local AI functions implemented
+OpenAI-ready components retained
+Files created
+Files modified
+Legacy CSS removed
+Components extracted from App.jsx
+Tests added
+Tests executed
+Build result
+Remaining static elements, if any
+Remaining provider-dependent items
+Remaining UX risks
+Do not claim a control is functional unless its route or backend action was tested.
+Do not claim an AI module is complete if it only displays static text or uses a generic placeholder response.
+1. 
+2. 
+3. 
+4. 
+5. 
+6. 
+7. 
+8. 
+9. 
+10. 
+11. 
+12. 
+13. 
+14. 
+15. 
+16. 
+17. 
+18. 
+19. 
+20. 
+21. 
+22. 
+43

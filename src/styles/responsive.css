@@ -1,0 +1,1169 @@
+@media (max-width: 1099px) {
+  .app-shell {
+    grid-template-columns: 1fr;
+  }
+
+  .sidebar {
+    position: fixed;
+    inset: 0 auto 0 0;
+    z-index: 90;
+    width: min(320px, calc(100vw - 44px));
+    height: 100dvh;
+    max-height: none;
+    overflow-y: auto;
+    border-radius: 0 18px 18px 0;
+    transform: translateX(-105%);
+    transition: transform 180ms ease;
+    box-shadow: var(--shadow-lg);
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+  }
+
+  [dir="rtl"] .sidebar {
+    inset: 0 0 0 auto;
+    border-radius: 18px 0 0 18px;
+    transform: translateX(105%);
+  }
+
+  [dir="rtl"] .sidebar.open {
+    transform: translateX(0);
+  }
+
+  .sidebar nav {
+    display: grid;
+    gap: var(--space-2);
+    padding-block-end: var(--space-1);
+  }
+
+  .nav-item {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .sidebar-foot {
+    display: flex;
+  }
+
+  .main-shell {
+    padding: var(--space-4);
+  }
+
+  .command-bar {
+    position: static;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .mobile-nav-toggle,
+  .sidebar-close {
+    display: inline-flex;
+  }
+
+  .mobile-nav-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    border: 0;
+    background: rgba(15, 23, 42, 0.42);
+    backdrop-filter: blur(2px);
+  }
+
+  .command-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .detail-panel {
+    position: static;
+    max-height: none;
+  }
+
+  .pipeline-filterbar {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Pipeline should stay compact in the final responsive cascade. */
+.focused-layout.module-pipeline .candidate-workspace,
+.focused-layout[class*="module-pipeline"] .candidate-workspace {
+  grid-template-columns: minmax(0, 1fr) !important;
+  max-width: 100%;
+}
+
+.focused-layout.module-pipeline #pipeline-board,
+.focused-layout[class*="module-pipeline"] #pipeline-board {
+  width: 100%;
+  min-height: auto !important;
+  padding: 28px !important;
+}
+
+.focused-layout.module-pipeline .pipeline-filterbar,
+.focused-layout[class*="module-pipeline"] .pipeline-filterbar {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(220px, 1fr)) !important;
+  gap: 18px !important;
+  margin-bottom: 24px !important;
+}
+
+.focused-layout.module-pipeline .pipeline-board.kanban-board,
+.focused-layout[class*="module-pipeline"] .pipeline-board.kanban-board {
+  grid-auto-columns: minmax(340px, 380px) !important;
+  gap: 20px !important;
+}
+
+.focused-layout.module-pipeline .kanban-column,
+.focused-layout[class*="module-pipeline"] .kanban-column {
+  min-height: 420px !important;
+  max-height: clamp(520px, 62vh, 720px) !important;
+  padding: 18px !important;
+}
+
+.focused-layout.module-pipeline .kanban-card,
+.focused-layout[class*="module-pipeline"] .kanban-card {
+  min-height: 0 !important;
+  gap: 13px !important;
+  padding: 18px !important;
+}
+
+.focused-layout.module-pipeline .transition-actions,
+.focused-layout[class*="module-pipeline"] .transition-actions {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+
+.focused-layout.module-pipeline .transition-actions select,
+.focused-layout[class*="module-pipeline"] .transition-actions select {
+  grid-column: 1 / -1;
+  min-width: 0 !important;
+}
+
+.focused-layout.module-interviews .priority-workspace,
+.focused-layout[class*="module-interviews"] .priority-workspace {
+  grid-template-columns: minmax(760px, 1.12fr) minmax(480px, 0.88fr) !important;
+  gap: 28px !important;
+}
+
+.focused-layout.module-interviews .priority-table-wrap,
+.focused-layout[class*="module-interviews"] .priority-table-wrap {
+  max-height: clamp(520px, 64vh, 780px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout.module-interviews .priority-grid-table,
+.focused-layout[class*="module-interviews"] .priority-grid-table {
+  min-width: 1320px !important;
+  table-layout: auto !important;
+}
+
+.focused-layout.module-interviews .priority-grid-table th,
+.focused-layout.module-interviews .priority-grid-table td,
+.focused-layout[class*="module-interviews"] .priority-grid-table th,
+.focused-layout[class*="module-interviews"] .priority-grid-table td {
+  white-space: normal !important;
+  word-break: normal !important;
+  overflow-wrap: break-word !important;
+  padding: 20px 22px !important;
+  vertical-align: top !important;
+}
+
+.focused-layout.module-interviews .priority-grid-table .record-link,
+.focused-layout[class*="module-interviews"] .priority-grid-table .record-link {
+  white-space: normal !important;
+  max-width: 220px;
+}
+
+.priority-action-stack {
+  min-width: 210px;
+}
+
+.priority-move-inline {
+  grid-template-columns: minmax(150px, 1fr) auto !important;
+}
+
+.focused-layout .source-chart-plot {
+  overflow: hidden !important;
+}
+
+.focused-layout .source-chart-bars {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(74px, 1fr)) !important;
+  gap: 24px !important;
+}
+
+.focused-layout .source-chart-bar {
+  width: 42px !important;
+  max-width: 100%;
+  border-radius: 22px !important;
+  justify-self: center;
+}
+
+.focused-layout .pipeline-stage-track,
+.focused-layout .source-chart-bar,
+.focused-layout .planner-bar-track {
+  border-radius: 24px !important;
+}
+
+@media (max-width: 1099px) {
+  .focused-layout.module-pipeline .pipeline-filterbar,
+  .focused-layout[class*="module-pipeline"] .pipeline-filterbar,
+  .focused-layout.module-interviews .priority-workspace,
+  .focused-layout[class*="module-interviews"] .priority-workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .focused-layout.module-pipeline .pipeline-board.kanban-board,
+  .focused-layout[class*="module-pipeline"] .pipeline-board.kanban-board {
+    grid-auto-columns: minmax(300px, 88vw) !important;
+  }
+}
+
+@media (max-width: 767px) {
+  .main-shell {
+    padding: var(--space-3);
+  }
+
+  .module-header {
+    padding: var(--space-4);
+  }
+
+  .module-header h1 {
+    font-size: var(--font-size-2xl);
+  }
+
+  .metrics-strip,
+  .analytics-grid,
+  .cv-optimizer-summary,
+  .optimizer-weight-grid,
+  .optimizer-rule-grid,
+  .job-detail-grid,
+  .portal-ready-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  .command-actions .primary-button {
+    width: 100%;
+  }
+
+  .select-wrap,
+  .search-box,
+  .primary-button,
+  .secondary-button,
+  .small-action {
+    min-height: 44px;
+  }
+
+  .module-task {
+    grid-template-columns: 1fr;
+  }
+
+  .table-wrap table {
+    min-width: 640px;
+  }
+
+  .modal-backdrop {
+    padding: 0;
+    align-items: stretch;
+  }
+
+  .modal {
+    min-height: 100vh;
+    max-width: 100vw;
+    border-radius: 0;
+  }
+}
+
+@media print {
+  .sidebar,
+  .command-bar,
+  .ai-sidecar,
+  .primary-button,
+  .small-action,
+  .icon-button {
+    display: none !important;
+  }
+}
+
+/* UI recovery authoritative shell: one scroll owner on the right side. */
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  overflow: hidden;
+}
+
+.app-shell {
+  width: 100%;
+  height: 100dvh;
+  display: grid;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.sidebar {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+
+.sidebar nav {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.sidebar nav::-webkit-scrollbar {
+  display: none;
+  width: 0;
+}
+
+.main-shell {
+  min-width: 0;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: var(--header-height) minmax(0, 1fr);
+  overflow: hidden;
+  padding: 0;
+}
+
+.command-bar {
+  min-height: var(--header-height);
+}
+
+.main-content-scroll {
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.main-content-scroll::-webkit-scrollbar {
+  width: 7px;
+}
+
+.main-content-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.main-content-scroll::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.focused-layout,
+.focused-layout[class*="module-"] {
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--ai-panel-width, 340px);
+  gap: 20px;
+  align-items: start;
+  overflow: visible;
+  padding: 24px;
+  box-sizing: border-box;
+}
+
+.focused-main {
+  width: 100%;
+  max-width: 1680px;
+  min-width: 0;
+  min-height: 0;
+  margin-inline: auto;
+  overflow: visible;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.module-header,
+.page-header {
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 20px;
+  box-sizing: border-box;
+}
+
+.module-header h1,
+.page-header__title {
+  margin: 0;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+
+.module-header p,
+.page-header__description {
+  margin: 8px 0 0;
+  max-width: 760px;
+}
+
+.ai-sidecar,
+.focused-layout .ai-sidecar,
+.focused-layout[class*="module-"] .ai-sidecar {
+  min-width: 0;
+  position: sticky;
+  top: 20px;
+  width: 100%;
+  max-height: calc(100dvh - var(--header-height) - 40px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  margin-top: 0;
+}
+
+.ai-sidecar::-webkit-scrollbar {
+  display: none;
+  width: 0;
+}
+
+.detail-panel,
+.candidate-profile-panel {
+  max-height: none;
+}
+
+.requisition-dialog {
+  width: min(1080px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+
+.requisition-dialog__header {
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.requisition-dialog__body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px 24px;
+}
+
+.requisition-dialog__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  padding: 16px 24px;
+  border-top: 1px solid var(--color-border);
+  background: #ffffff;
+}
+
+.action-card {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  min-height: 150px;
+  padding: 22px;
+  border: 1px solid var(--color-border);
+  border-radius: 14px;
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  text-align: left;
+  text-decoration: none;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.action-card:hover,
+.action-card:focus-visible {
+  border-color: #bfdbfe;
+  background: #f8fbff;
+  outline: none;
+}
+
+.action-card__title {
+  margin: 0;
+  font-size: 17px;
+  line-height: 1.3;
+  font-weight: 600;
+}
+
+.action-card__description {
+  grid-column: 2;
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--color-text-secondary);
+}
+
+.admin-action-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.audit-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0 0 16px;
+}
+
+.audit-filter-grid label {
+  display: grid;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.audit-row.record-link {
+  width: 100%;
+  cursor: pointer;
+}
+
+.audit-summary-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.audit-record-card {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.provider-readiness-list {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.provider-readiness-list small {
+  color: var(--color-text-secondary);
+  line-height: 1.4;
+}
+
+.field-error {
+  color: var(--color-danger);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+[aria-invalid="true"] {
+  border-color: var(--color-danger);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.08);
+}
+
+.module-tabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 0 0 16px;
+}
+
+.module-tabs button {
+  min-height: 42px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  padding: 0 16px;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.module-tabs button.active {
+  border-color: #93c5fd;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-weight: 600;
+}
+
+.priority-workspace {
+  align-items: start;
+}
+
+.priority-table-wrap table {
+  min-width: 1080px;
+}
+
+.priority-table-wrap td span {
+  display: block;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  margin-top: 4px;
+}
+
+.priority-override-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--color-border);
+}
+
+.priority-override-form label {
+  display: grid;
+  gap: 6px;
+  color: var(--color-text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+@media (max-width: 1099px) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .main-shell {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .focused-layout,
+  .focused-layout[class*="module-"] {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 16px;
+  }
+
+  .ai-sidecar,
+  .focused-layout .ai-sidecar,
+  .focused-layout[class*="module-"] .ai-sidecar {
+    position: static;
+    max-height: none;
+  }
+
+  .admin-action-grid,
+  .audit-filter-grid,
+  .audit-summary-grid,
+  .jd-comparison-grid,
+  .jd-insight-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .recent-requisition-row,
+  .pending-approval-card,
+  .requisition-queue-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .requisition-queue-row .queue-meta {
+    grid-column: auto;
+  }
+
+  .requisition-queue-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .job-postings-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .posting-queue-main {
+    grid-template-columns: minmax(0, 1fr) minmax(120px, max-content);
+  }
+
+  .posting-tag-block {
+    justify-items: start;
+  }
+}
+
+@media (max-width: 767px) {
+  .focused-layout,
+  .focused-layout[class*="module-"] {
+    padding: 12px;
+  }
+
+  .requisition-dialog {
+    width: 100vw;
+    max-height: 100dvh;
+    border-radius: 0;
+  }
+
+  .admin-action-grid,
+  .audit-filter-grid,
+  .audit-summary-grid,
+  .jd-comparison-grid,
+  .jd-insight-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .requisition-queue-summary,
+  .requisition-queue-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .requisition-queue-row .queue-meta {
+    grid-column: auto;
+    display: grid;
+    justify-content: stretch;
+    justify-items: start;
+  }
+
+  .queue-icon {
+    display: none;
+  }
+
+  .posting-queue-panel,
+  .posting-detail-panel,
+  .posting-policy-panel {
+    padding: 18px;
+  }
+
+  .posting-queue-main,
+  .posting-detail-panel .candidate-profile-facts div,
+  .candidate-card-meta,
+  .candidate-detail-panel .candidate-profile-facts div,
+  .policy-panel .health-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .posting-card-actions,
+  .posting-detail-panel .segment-actions,
+  .candidate-card-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .candidate-move-menu {
+    position: static;
+    width: 100%;
+    margin-top: 10px;
+  }
+
+  .candidate-move-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .posting-card-state {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .candidate-directory-panel,
+  .candidate-detail-panel,
+  .policy-panel {
+    padding: 18px;
+  }
+
+  .candidate-card-head {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .candidate-detail-panel .candidate-application-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Command header stabilization: the header can wrap, so the shell row must
+   follow its real height instead of clipping the page title underneath. */
+.main-shell {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.command-bar {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 24px;
+  border-bottom: 1px solid rgba(226, 232, 240, 0.88);
+}
+
+.global-search-wrap,
+.tenant-block,
+.command-actions {
+  min-width: 0;
+}
+
+.command-actions {
+  justify-content: flex-end;
+}
+
+.mobile-nav-toggle,
+.sidebar-close {
+  display: none;
+}
+
+.demo-role-preview {
+  flex: 0 1 320px;
+  width: min(320px, 100%);
+  min-width: 250px;
+}
+
+.demo-role-preview select {
+  min-width: 118px;
+}
+
+.quick-create-button {
+  flex: 0 0 auto;
+  min-width: 156px;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+@media (max-width: 1099px) {
+  .command-bar {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-auto-rows: auto;
+    padding: 12px 16px;
+  }
+
+  .mobile-nav-toggle {
+    display: inline-flex;
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .sidebar-close {
+    display: inline-flex;
+  }
+
+  .tenant-block {
+    display: none;
+  }
+
+  .global-search-wrap {
+    grid-column: 2;
+    grid-row: 1;
+    min-width: 0;
+  }
+
+  .command-actions {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+  }
+}
+
+@media (max-width: 640px) {
+  .command-bar {
+    grid-template-columns: auto minmax(0, 1fr);
+    padding: 10px 12px;
+  }
+
+  .command-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(44px, max-content)) minmax(0, 1fr);
+    width: 100%;
+  }
+
+  .demo-role-preview,
+  .quick-create-button {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .quick-create-button {
+    min-width: 0;
+  }
+}
+
+/* Shared module header card alignment. Keep this after legacy module rules so
+   page titles do not sit against the card border. */
+.module-header,
+.page-header {
+  min-height: auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  margin: 0 0 20px;
+  padding: 20px 24px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+  box-sizing: border-box;
+}
+
+.module-header > div,
+.page-header > div {
+  min-width: 0;
+}
+
+.module-header span {
+  display: block;
+  margin: 0 0 8px;
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.2;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.module-header h1,
+.page-header__title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: clamp(24px, 2vw, 32px);
+  font-weight: var(--font-weight-bold);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+
+.module-header p,
+.page-header__description {
+  margin: 10px 0 0;
+  max-width: 860px;
+  color: var(--color-text-secondary);
+  font-size: 16px;
+  line-height: 1.5;
+}
+
+.module-header > .primary-button,
+.module-header > .secondary-button,
+.module-header > .small-action {
+  align-self: start;
+  justify-self: end;
+}
+
+.focused-layout.module-job-postings,
+.focused-layout.module-candidates,
+.focused-layout.module-requisitions,
+.focused-layout.module-pipeline,
+.focused-layout.module-interviews,
+.focused-layout.module-offers,
+.focused-layout.module-preboarding,
+.focused-layout.module-agencies,
+.focused-layout.module-talent-pools,
+.focused-layout[class*="module-job-postings"],
+.focused-layout[class*="module-candidates"],
+.focused-layout[class*="module-requisitions"],
+.focused-layout[class*="module-pipeline"],
+.focused-layout[class*="module-interviews"],
+.focused-layout[class*="module-offers"],
+.focused-layout[class*="module-preboarding"],
+.focused-layout[class*="module-agencies"],
+.focused-layout[class*="module-talent-pools"] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.focused-layout.module-job-postings .ai-sidecar,
+.focused-layout.module-candidates .ai-sidecar,
+.focused-layout.module-requisitions .ai-sidecar,
+.focused-layout.module-pipeline .ai-sidecar,
+.focused-layout.module-interviews .ai-sidecar,
+.focused-layout.module-offers .ai-sidecar,
+.focused-layout.module-preboarding .ai-sidecar,
+.focused-layout.module-agencies .ai-sidecar,
+.focused-layout.module-talent-pools .ai-sidecar,
+.focused-layout[class*="module-job-postings"] .ai-sidecar,
+.focused-layout[class*="module-candidates"] .ai-sidecar,
+.focused-layout[class*="module-requisitions"] .ai-sidecar,
+.focused-layout[class*="module-pipeline"] .ai-sidecar,
+.focused-layout[class*="module-interviews"] .ai-sidecar,
+.focused-layout[class*="module-offers"] .ai-sidecar,
+.focused-layout[class*="module-preboarding"] .ai-sidecar,
+.focused-layout[class*="module-agencies"] .ai-sidecar,
+.focused-layout[class*="module-talent-pools"] .ai-sidecar {
+  position: static;
+  max-height: none;
+}
+
+.focused-layout.module-requisitions .workspace-grid,
+.focused-layout[class*="module-requisitions"] .workspace-grid {
+  grid-template-columns: minmax(0, 0.94fr) minmax(400px, 1.06fr);
+  gap: 22px;
+}
+
+.focused-layout.module-job-postings .job-postings-workspace,
+.focused-layout[class*="module-job-postings"] .job-postings-workspace {
+  grid-template-columns: minmax(0, 0.94fr) minmax(400px, 1.06fr);
+  gap: 22px;
+}
+
+.focused-layout.module-candidates .candidate-workspace,
+.focused-layout[class*="module-candidates"] .candidate-workspace {
+  grid-template-columns: minmax(0, 0.94fr) minmax(400px, 1.06fr);
+  gap: 22px;
+}
+
+.focused-layout.module-interviews .candidate-workspace,
+.focused-layout.module-offers .candidate-workspace,
+.focused-layout.module-preboarding .candidate-workspace,
+.focused-layout.module-pipeline .candidate-workspace,
+.focused-layout[class*="module-interviews"] .candidate-workspace,
+.focused-layout[class*="module-offers"] .candidate-workspace,
+.focused-layout[class*="module-preboarding"] .candidate-workspace,
+.focused-layout[class*="module-pipeline"] .candidate-workspace {
+  grid-template-columns: minmax(0, 0.94fr) minmax(400px, 1.06fr);
+  gap: 22px;
+}
+
+.focused-layout .panel {
+  overflow-wrap: anywhere;
+}
+
+.focused-layout .candidate-profile-facts > div > strong,
+.focused-layout .detail-grid strong,
+.focused-layout .mini-table td,
+.focused-layout .mini-table th {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.focused-layout .table-wrap {
+  border-radius: 14px;
+  max-height: clamp(340px, 54vh, 680px);
+}
+
+.focused-layout .table-wrap table {
+  min-width: 100%;
+  table-layout: fixed;
+}
+
+.focused-layout .table-wrap th,
+.focused-layout .table-wrap td {
+  max-width: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.focused-layout .table-wrap .row-actions {
+  flex-wrap: wrap;
+}
+
+.focused-layout .candidate-profile-panel,
+.focused-layout .detail-panel {
+  padding: 24px;
+  border-radius: 16px;
+}
+
+.focused-layout .detail-title h2 {
+  font-size: clamp(22px, 1.7vw, 28px);
+  line-height: 1.18;
+}
+
+.focused-layout .detail-grid {
+  gap: 14px;
+}
+
+.focused-layout .detail-grid div {
+  min-height: 82px;
+  display: grid;
+  align-content: center;
+  gap: 6px;
+}
+
+.focused-layout .mini-section {
+  padding-block: 20px;
+}
+
+.focused-layout .ai-sidecar {
+  margin-top: 20px;
+}
+
+.focused-layout :is(.workspace-grid, .candidate-workspace, .job-postings-workspace) > :is(.detail-panel, .candidate-profile-panel, .posting-detail-panel) {
+  position: static !important;
+  top: auto !important;
+  align-self: start;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+@media (max-width: 1099px) {
+  .focused-layout.module-requisitions .workspace-grid,
+  .focused-layout[class*="module-requisitions"] .workspace-grid,
+  .focused-layout.module-job-postings .job-postings-workspace,
+  .focused-layout[class*="module-job-postings"] .job-postings-workspace,
+  .focused-layout.module-candidates .candidate-workspace,
+  .focused-layout[class*="module-candidates"] .candidate-workspace,
+  .focused-layout.module-interviews .candidate-workspace,
+  .focused-layout.module-offers .candidate-workspace,
+  .focused-layout.module-preboarding .candidate-workspace,
+  .focused-layout.module-pipeline .candidate-workspace,
+  .focused-layout[class*="module-interviews"] .candidate-workspace,
+  .focused-layout[class*="module-offers"] .candidate-workspace,
+  .focused-layout[class*="module-preboarding"] .candidate-workspace,
+  .focused-layout[class*="module-pipeline"] .candidate-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .focused-main .workspace-grid > .detail-panel,
+  .focused-main .candidate-profile-panel {
+    position: static;
+    max-height: none;
+  }
+}
+
+@media (max-width: 767px) {
+  .module-header,
+  .page-header {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 18px;
+  }
+
+  .module-header > .primary-button,
+  .module-header > .secondary-button,
+  .module-header > .small-action {
+    width: 100%;
+    justify-self: stretch;
+  }
+}
+
+@media (min-width: 1181px) {
+  .focused-layout.module-job-postings .job-postings-workspace,
+  .focused-layout[class*="module-job-postings"] .job-postings-workspace {
+    grid-template-columns: minmax(520px, 0.95fr) minmax(540px, 1.05fr);
+    gap: 28px;
+  }
+
+  .focused-layout.module-pipeline .candidate-workspace,
+  .focused-layout.module-interviews .candidate-workspace,
+  .focused-layout.module-offers .candidate-workspace,
+  .focused-layout.module-preboarding .candidate-workspace,
+  .focused-layout[class*="module-pipeline"] .candidate-workspace,
+  .focused-layout[class*="module-interviews"] .candidate-workspace,
+  .focused-layout[class*="module-offers"] .candidate-workspace,
+  .focused-layout[class*="module-preboarding"] .candidate-workspace {
+    grid-template-columns: minmax(0, 1.08fr) minmax(500px, 0.92fr);
+    gap: 28px;
+  }
+
+  .focused-layout :is(.workspace-grid, .candidate-workspace, .job-postings-workspace) > :is(.detail-panel, .candidate-profile-panel, .posting-detail-panel, .pipeline-detail-panel) {
+    position: sticky !important;
+    top: 92px !important;
+    align-self: start;
+    max-height: calc(100dvh - 122px) !important;
+    overflow: auto !important;
+  }
+}
+
+/* Detail blocks are intentionally non-sticky after the latest workspace
+   cleanup; this prevents the right cards from slipping down during scroll. */
+.focused-layout :is(.workspace-grid, .candidate-workspace, .job-postings-workspace) > :is(.detail-panel, .candidate-profile-panel, .posting-detail-panel, .pipeline-detail-panel) {
+  position: static !important;
+  top: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+/* Pipeline should stay compact in the final responsive cascade. */
+.focused-layout.module-pipeline .pipeline-detail-panel,
+.focused-layout[class*="module-pipeline"] .pipeline-detail-panel {
+  max-height: min(640px, calc(100dvh - 118px)) !important;
+  overflow: auto !important;
+}
+
+.focused-layout.module-pipeline .pipeline-board.kanban-board,
+.focused-layout[class*="module-pipeline"] .pipeline-board.kanban-board {
+  grid-auto-columns: minmax(280px, 320px) !important;
+}
+
+.focused-layout.module-pipeline .kanban-column,
+.focused-layout[class*="module-pipeline"] .kanban-column {
+  min-height: 320px !important;
+  max-height: clamp(360px, 58vh, 620px) !important;
+}

@@ -1,0 +1,118 @@
+.primary-button,
+.secondary-button,
+.small-action,
+.icon-button {
+  min-height: var(--control-height-md);
+  border-radius: var(--radius-md);
+  font-weight: var(--font-weight-semibold);
+  line-height: 1.2;
+}
+
+.primary-button {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+}
+
+.primary-button:hover:not(:disabled) {
+  background: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+}
+
+.small-action {
+  min-height: var(--control-height-sm);
+}
+
+.icon-button {
+  width: var(--control-height-md);
+  height: var(--control-height-md);
+}
+
+.panel,
+.detail-panel,
+.modal {
+  border-color: var(--color-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-sm);
+}
+
+.panel-heading h2,
+.module-header h1 {
+  color: var(--color-text-primary);
+}
+
+.status-pill {
+  border: 1px solid transparent;
+  font-weight: var(--font-weight-semibold);
+}
+
+.status-pill.green {
+  background: var(--color-success-soft);
+  color: var(--color-success);
+}
+
+.status-pill.amber {
+  background: var(--color-warning-soft);
+  color: var(--color-warning);
+}
+
+.status-pill.red {
+  background: var(--color-danger-soft);
+  color: var(--color-danger);
+}
+
+.status-pill.blue {
+  background: #e9efff;
+  color: var(--color-primary);
+}
+
+.status-pill.muted,
+.status-pill.slate {
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  border-color: var(--color-border);
+}
+
+.table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border-radius: var(--radius-md);
+}
+
+.table-wrap table {
+  width: 100%;
+  min-width: max(720px, 100%);
+}
+
+tbody tr {
+  cursor: default;
+}
+
+tbody tr.selected,
+tbody tr[role="button"] {
+  cursor: pointer;
+}
+
+tbody tr:hover {
+  background: rgba(37, 99, 235, 0.035);
+}
+
+input,
+select,
+textarea {
+  border-color: var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+.modal-backdrop {
+  padding: var(--space-5);
+}
+
+.modal {
+  max-width: min(960px, calc(100vw - 32px));
+}
+
+.error-banner,
+.success-banner {
+  border-radius: var(--radius-md);
+}

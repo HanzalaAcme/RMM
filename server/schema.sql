@@ -1,0 +1,1231 @@
+PRAGMA foreign_keys = ON;
+PRAGMA journal_mode = WAL;
+
+CREATE TABLE IF NOT EXISTS tenants (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  region TEXT NOT NULL,
+  retention_months INTEGER NOT NULL DEFAULT 24,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS companies (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  country TEXT NOT NULL,
+  default_currency TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+);
+
+CREATE TABLE IF NOT EXISTS departments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  cost_center TEXT NOT NULL,
+  FOREIGN KEY (company_id) REFERENCES companies(id)
+);
+
+CREATE TABLE IF NOT EXISTS locations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  company_id INTEGER NOT NULL,
+  city TEXT NOT NULL,
+  country TEXT NOT NULL,
+  timezone TEXT NOT NULL,
+  supports_arabic INTEGER NOT NULL DEFAULT 1,
+  FOREIGN KEY (company_id) REFERENCES companies(id)
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  full_name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  external_subject TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  avatar_initials TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  UNIQUE (tenant_id, external_subject)
+);
+
+CREATE TABLE IF NOT EXISTS roles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS user_roles (
+  user_id INTEGER NOT NULL,
+  role_id INTEGER NOT NULL,
+  PRIMARY KEY (user_id, role_id),
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (role_id) REFERENCES roles(id)
+);
+
+CREATE TABLE IF NOT EXISTS tenant_users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  company_id INTEGER,
+  country_scope TEXT NOT NULL DEFAULT '["UAE","Saudi Arabia","Qatar"]',
+  status TEXT NOT NULL DEFAULT 'active',
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (company_id) REFERENCES companies(id),
+  UNIQUE (tenant_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS candidate_identities (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  candidate_id INTEGER NOT NULL,
+  provider TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  email_normalized TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active',
+  otp_hash TEXT,
+  otp_expires_at TEXT,
+  failed_attempts INTEGER NOT NULL DEFAULT 0,
+  locked_until TEXT,
+  last_login_at TEXT,
+  consent_required INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  UNIQUE (provider, subject),
+  UNIQUE (tenant_id, email_normalized)
+);
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  actor_type TEXT NOT NULL,
+  user_id INTEGER,
+  candidate_id INTEGER,
+  session_token_hash TEXT NOT NULL UNIQUE,
+  device_hash TEXT NOT NULL,
+  ip_hash TEXT NOT NULL,
+  user_agent_hash TEXT NOT NULL,
+  status TEXT NOT NULL,
+  issued_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  revoked_at TEXT,
+  last_seen_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id)
+);
+
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_id INTEGER NOT NULL,
+  token_hash TEXT NOT NULL UNIQUE,
+  token_family TEXT NOT NULL,
+  status TEXT NOT NULL,
+  issued_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  rotated_at TEXT,
+  revoked_at TEXT,
+  replaced_by_hash TEXT,
+  FOREIGN KEY (session_id) REFERENCES user_sessions(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS token_revocations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  actor_type TEXT NOT NULL,
+  user_id INTEGER,
+  candidate_id INTEGER,
+  token_family TEXT,
+  reason TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id)
+);
+
+CREATE TABLE IF NOT EXISTS auth_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  actor_type TEXT NOT NULL,
+  user_id INTEGER,
+  candidate_id INTEGER,
+  session_id INTEGER,
+  event_type TEXT NOT NULL,
+  auth_result TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  route TEXT NOT NULL,
+  ip_hash TEXT,
+  device_hash TEXT,
+  correlation_id TEXT,
+  details_json TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (session_id) REFERENCES user_sessions(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_actor_status ON user_sessions(actor_type, user_id, candidate_id, status);
+CREATE INDEX IF NOT EXISTS idx_refresh_family ON refresh_tokens(token_family, status);
+CREATE INDEX IF NOT EXISTS idx_auth_events_time ON auth_events(event_type, created_at);
+CREATE INDEX IF NOT EXISTS idx_auth_events_actor ON auth_events(actor_type, user_id, candidate_id, created_at);
+
+CREATE TABLE IF NOT EXISTS positions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  company_id INTEGER NOT NULL,
+  department_id INTEGER NOT NULL,
+  location_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  grade TEXT NOT NULL,
+  band TEXT NOT NULL,
+  reports_to_user_id INTEGER,
+  budget_min INTEGER NOT NULL,
+  budget_max INTEGER NOT NULL,
+  currency TEXT NOT NULL,
+  headcount INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (company_id) REFERENCES companies(id),
+  FOREIGN KEY (department_id) REFERENCES departments(id),
+  FOREIGN KEY (location_id) REFERENCES locations(id),
+  FOREIGN KEY (reports_to_user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS requisitions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  position_id INTEGER NOT NULL,
+  hiring_manager_id INTEGER NOT NULL,
+  recruiter_id INTEGER NOT NULL,
+  req_code TEXT NOT NULL UNIQUE,
+  openings INTEGER NOT NULL,
+  filled_openings INTEGER NOT NULL DEFAULT 0,
+  target_start_date TEXT NOT NULL,
+  budget_min INTEGER NOT NULL,
+  budget_max INTEGER NOT NULL,
+  currency TEXT NOT NULL,
+  employment_type TEXT NOT NULL,
+  work_mode TEXT NOT NULL,
+  sla_days INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  approval_route TEXT NOT NULL,
+  required_skills_json TEXT NOT NULL,
+  nice_to_have_json TEXT NOT NULL,
+  jd_summary TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (position_id) REFERENCES positions(id),
+  FOREIGN KEY (hiring_manager_id) REFERENCES users(id),
+  FOREIGN KEY (recruiter_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_requisitions_status_target ON requisitions(status, target_start_date);
+CREATE INDEX IF NOT EXISTS idx_requisitions_hm_status ON requisitions(hiring_manager_id, status);
+
+CREATE TABLE IF NOT EXISTS requisition_jd_versions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  requisition_id INTEGER NOT NULL,
+  title TEXT NOT NULL,
+  required_skills_json TEXT NOT NULL,
+  nice_to_have_json TEXT NOT NULL,
+  jd_summary TEXT NOT NULL,
+  provider_mode TEXT NOT NULL,
+  optimizer_result_json TEXT,
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id) ON DELETE CASCADE,
+  FOREIGN KEY (created_by) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_requisition_jd_versions_req_time ON requisition_jd_versions(tenant_id, requisition_id, created_at);
+
+CREATE TABLE IF NOT EXISTS requisition_approvals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  requisition_id INTEGER NOT NULL,
+  step_order INTEGER NOT NULL,
+  approver_role TEXT NOT NULL,
+  approver_user_id INTEGER,
+  status TEXT NOT NULL,
+  decision_at TEXT,
+  comments TEXT,
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id) ON DELETE CASCADE,
+  FOREIGN KEY (approver_user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS job_postings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  requisition_id INTEGER NOT NULL,
+  channel TEXT NOT NULL,
+  locale TEXT NOT NULL,
+  url TEXT,
+  status TEXT NOT NULL,
+  source_tag TEXT NOT NULL,
+  posted_at TEXT,
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id) ON DELETE CASCADE,
+  UNIQUE (requisition_id, channel, locale)
+);
+
+CREATE TABLE IF NOT EXISTS candidates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  full_name TEXT NOT NULL,
+  email_normalized TEXT,
+  phone_normalized TEXT,
+  nationality TEXT NOT NULL,
+  location TEXT NOT NULL,
+  work_auth TEXT NOT NULL,
+  notice_period_days INTEGER NOT NULL,
+  current_ctc INTEGER,
+  expected_ctc INTEGER,
+  currency TEXT NOT NULL,
+  skills_json TEXT NOT NULL,
+  languages_json TEXT NOT NULL,
+  resume_blob_id TEXT,
+  consent_flag INTEGER NOT NULL DEFAULT 0,
+  source TEXT NOT NULL,
+  source_ref TEXT,
+  date_of_birth TEXT,
+  profile_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  last_activity_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  UNIQUE (tenant_id, email_normalized)
+);
+
+CREATE INDEX IF NOT EXISTS idx_candidates_phone ON candidates(tenant_id, phone_normalized);
+CREATE INDEX IF NOT EXISTS idx_candidates_name_dob ON candidates(tenant_id, full_name, date_of_birth);
+
+CREATE TABLE IF NOT EXISTS candidate_consents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  candidate_id INTEGER NOT NULL,
+  consent_type TEXT NOT NULL,
+  version TEXT NOT NULL,
+  status TEXT NOT NULL,
+  captured_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS candidate_documents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  candidate_id INTEGER NOT NULL,
+  category TEXT NOT NULL,
+  blob_id TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  status TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS applications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  candidate_id INTEGER NOT NULL,
+  requisition_id INTEGER NOT NULL,
+  stage TEXT NOT NULL,
+  score INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  knockout_flags_json TEXT NOT NULL,
+  matched_skills_json TEXT NOT NULL,
+  missing_skills_json TEXT NOT NULL,
+  source TEXT NOT NULL,
+  referred_by_user_id INTEGER,
+  submitted_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id),
+  FOREIGN KEY (referred_by_user_id) REFERENCES users(id),
+  UNIQUE (candidate_id, requisition_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_applications_stage_score ON applications(stage, status, score);
+
+CREATE TABLE IF NOT EXISTS application_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  application_id INTEGER NOT NULL,
+  event_type TEXT NOT NULL,
+  from_stage TEXT,
+  to_stage TEXT,
+  actor_user_id INTEGER,
+  notes TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE,
+  FOREIGN KEY (actor_user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS interviews (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  application_id INTEGER NOT NULL,
+  type TEXT NOT NULL,
+  scheduled_start TEXT NOT NULL,
+  scheduled_end TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  location TEXT,
+  timezone TEXT NOT NULL,
+  outcome TEXT NOT NULL,
+  meeting_link TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS interview_panelists (
+  interview_id INTEGER NOT NULL,
+  user_id INTEGER NOT NULL,
+  role_label TEXT NOT NULL,
+  PRIMARY KEY (interview_id, user_id),
+  FOREIGN KEY (interview_id) REFERENCES interviews(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS scorecards (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  interview_id INTEGER NOT NULL,
+  submitted_by_user_id INTEGER NOT NULL,
+  criteria_json TEXT NOT NULL,
+  overall INTEGER NOT NULL,
+  comments TEXT NOT NULL,
+  submitted_at TEXT NOT NULL,
+  FOREIGN KEY (interview_id) REFERENCES interviews(id) ON DELETE CASCADE,
+  FOREIGN KEY (submitted_by_user_id) REFERENCES users(id),
+  UNIQUE (interview_id, submitted_by_user_id)
+);
+
+CREATE TABLE IF NOT EXISTS assessments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  application_id INTEGER NOT NULL,
+  provider TEXT NOT NULL,
+  provider_ref TEXT NOT NULL,
+  type TEXT NOT NULL,
+  score INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  completed_at TEXT,
+  FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE,
+  UNIQUE (provider, provider_ref)
+);
+
+CREATE TABLE IF NOT EXISTS offers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  application_id INTEGER NOT NULL,
+  grade TEXT NOT NULL,
+  base_amount INTEGER NOT NULL,
+  allowances_json TEXT NOT NULL,
+  benefits_json TEXT NOT NULL,
+  variable_pay INTEGER NOT NULL,
+  currency TEXT NOT NULL,
+  variance_percent REAL NOT NULL,
+  status TEXT NOT NULL,
+  letter_blob_id TEXT,
+  signature_request_count INTEGER NOT NULL DEFAULT 0,
+  expiry_date TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS offer_approvals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  offer_id INTEGER NOT NULL,
+  approver_role TEXT NOT NULL,
+  approver_user_id INTEGER,
+  status TEXT NOT NULL,
+  decision_at TEXT,
+  comments TEXT,
+  FOREIGN KEY (offer_id) REFERENCES offers(id) ON DELETE CASCADE,
+  FOREIGN KEY (approver_user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS preboarding_tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  candidate_id INTEGER NOT NULL,
+  application_id INTEGER,
+  category TEXT NOT NULL,
+  title TEXT NOT NULL,
+  owner_role TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  status TEXT NOT NULL,
+  attachments_json TEXT NOT NULL,
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id) ON DELETE CASCADE,
+  FOREIGN KEY (application_id) REFERENCES applications(id)
+);
+
+CREATE TABLE IF NOT EXISTS recruitment_tasks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT,
+  task_type TEXT NOT NULL,
+  priority TEXT NOT NULL,
+  status TEXT NOT NULL,
+  assigned_user_id INTEGER,
+  due_at TEXT,
+  completed_at TEXT,
+  related_entity_type TEXT,
+  related_entity_id INTEGER,
+  reminder_config_json TEXT NOT NULL DEFAULT '{}',
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (created_by) REFERENCES users(id),
+  FOREIGN KEY (assigned_user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_recruitment_tasks_tenant_status_due ON recruitment_tasks(tenant_id, status, due_at);
+CREATE INDEX IF NOT EXISTS idx_recruitment_tasks_assigned_due ON recruitment_tasks(tenant_id, assigned_user_id, due_at);
+CREATE INDEX IF NOT EXISTS idx_recruitment_tasks_related ON recruitment_tasks(tenant_id, related_entity_type, related_entity_id);
+
+CREATE TABLE IF NOT EXISTS planner_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  title TEXT NOT NULL,
+  description TEXT,
+  event_type TEXT NOT NULL,
+  start_at TEXT NOT NULL,
+  end_at TEXT,
+  all_day INTEGER NOT NULL DEFAULT 0,
+  timezone TEXT NOT NULL DEFAULT 'Asia/Dubai',
+  assigned_user_id INTEGER,
+  related_entity_type TEXT,
+  related_entity_id INTEGER,
+  status TEXT NOT NULL,
+  location TEXT,
+  meeting_url TEXT,
+  source_type TEXT NOT NULL DEFAULT 'manual',
+  source_id TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (created_by) REFERENCES users(id),
+  FOREIGN KEY (assigned_user_id) REFERENCES users(id),
+  UNIQUE (tenant_id, source_type, source_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_planner_events_tenant_start ON planner_events(tenant_id, start_at);
+CREATE INDEX IF NOT EXISTS idx_planner_events_assigned_start ON planner_events(tenant_id, assigned_user_id, start_at);
+CREATE INDEX IF NOT EXISTS idx_planner_events_related ON planner_events(tenant_id, related_entity_type, related_entity_id);
+
+CREATE TABLE IF NOT EXISTS planner_meetings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  title TEXT NOT NULL,
+  meeting_type TEXT NOT NULL,
+  start_at TEXT NOT NULL,
+  end_at TEXT NOT NULL,
+  timezone TEXT NOT NULL DEFAULT 'Asia/Dubai',
+  organizer_user_id INTEGER,
+  candidate_id INTEGER,
+  requisition_id INTEGER,
+  application_id INTEGER,
+  location TEXT,
+  meeting_url TEXT,
+  agenda TEXT,
+  status TEXT NOT NULL,
+  provider_mode TEXT NOT NULL DEFAULT 'local',
+  external_event_id TEXT,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (created_by) REFERENCES users(id),
+  FOREIGN KEY (organizer_user_id) REFERENCES users(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id),
+  FOREIGN KEY (application_id) REFERENCES applications(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_planner_meetings_tenant_start ON planner_meetings(tenant_id, start_at);
+CREATE INDEX IF NOT EXISTS idx_planner_meetings_candidate ON planner_meetings(tenant_id, candidate_id, start_at);
+CREATE INDEX IF NOT EXISTS idx_planner_meetings_application ON planner_meetings(tenant_id, application_id, start_at);
+
+CREATE TABLE IF NOT EXISTS planner_meeting_participants (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  meeting_id INTEGER NOT NULL,
+  user_id INTEGER,
+  candidate_id INTEGER,
+  participant_name TEXT NOT NULL,
+  email TEXT,
+  role TEXT NOT NULL,
+  status TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (created_by) REFERENCES users(id),
+  FOREIGN KEY (meeting_id) REFERENCES planner_meetings(id) ON DELETE CASCADE,
+  FOREIGN KEY (user_id) REFERENCES users(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_planner_participants_meeting ON planner_meeting_participants(tenant_id, meeting_id);
+CREATE INDEX IF NOT EXISTS idx_planner_participants_user ON planner_meeting_participants(tenant_id, user_id);
+
+CREATE TABLE IF NOT EXISTS planner_reminders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  reminder_type TEXT NOT NULL,
+  related_entity_type TEXT NOT NULL,
+  related_entity_id INTEGER NOT NULL,
+  remind_at TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  status TEXT NOT NULL,
+  payload_json TEXT NOT NULL DEFAULT '{}',
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (created_by) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_planner_reminders_due ON planner_reminders(tenant_id, status, remind_at);
+CREATE INDEX IF NOT EXISTS idx_planner_reminders_related ON planner_reminders(tenant_id, related_entity_type, related_entity_id);
+
+CREATE TABLE IF NOT EXISTS agencies (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  contract_type TEXT NOT NULL,
+  fee_model TEXT NOT NULL,
+  sla_hours INTEGER NOT NULL,
+  active INTEGER NOT NULL,
+  contacts_json TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+);
+
+CREATE TABLE IF NOT EXISTS agency_submissions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  agency_id INTEGER NOT NULL,
+  requisition_id INTEGER NOT NULL,
+  candidate_id INTEGER NOT NULL,
+  submitted_at TEXT NOT NULL,
+  status TEXT NOT NULL,
+  feedback TEXT,
+  FOREIGN KEY (agency_id) REFERENCES agencies(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  UNIQUE (agency_id, requisition_id, candidate_id)
+);
+
+CREATE TABLE IF NOT EXISTS agency_requisition_assignments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  agency_id INTEGER NOT NULL,
+  requisition_id INTEGER NOT NULL,
+  assigned_by_user_id INTEGER,
+  assigned_at TEXT NOT NULL,
+  status TEXT NOT NULL,
+  notes TEXT,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (agency_id) REFERENCES agencies(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id),
+  FOREIGN KEY (assigned_by_user_id) REFERENCES users(id),
+  UNIQUE (agency_id, requisition_id)
+);
+
+CREATE TABLE IF NOT EXISTS invoices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  agency_id INTEGER NOT NULL,
+  candidate_id INTEGER NOT NULL,
+  requisition_id INTEGER NOT NULL,
+  amount INTEGER NOT NULL,
+  currency TEXT NOT NULL,
+  status TEXT NOT NULL,
+  guarantee_until TEXT,
+  FOREIGN KEY (agency_id) REFERENCES agencies(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id)
+);
+
+CREATE TABLE IF NOT EXISTS talent_pools (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  tags_json TEXT NOT NULL,
+  status TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  UNIQUE (tenant_id, name)
+);
+
+CREATE TABLE IF NOT EXISTS talent_pool_members (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  pool_id INTEGER NOT NULL,
+  candidate_id INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  added_at TEXT NOT NULL,
+  FOREIGN KEY (pool_id) REFERENCES talent_pools(id) ON DELETE CASCADE,
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  UNIQUE (pool_id, candidate_id)
+);
+
+CREATE TABLE IF NOT EXISTS talent_campaigns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  pool_id INTEGER,
+  campaign_name TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  status TEXT NOT NULL,
+  sent_count INTEGER NOT NULL DEFAULT 0,
+  open_rate REAL NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (pool_id) REFERENCES talent_pools(id)
+);
+
+CREATE TABLE IF NOT EXISTS feature_flags (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  flag_name TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 0,
+  targeting_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  UNIQUE (tenant_id, flag_name)
+);
+
+CREATE TABLE IF NOT EXISTS integration_providers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  provider_key TEXT NOT NULL,
+  provider_name TEXT NOT NULL,
+  category TEXT NOT NULL,
+  priority TEXT NOT NULL,
+  status TEXT NOT NULL,
+  feature_flag TEXT,
+  adapter_contract TEXT NOT NULL,
+  last_checked_at TEXT,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  UNIQUE (tenant_id, provider_key)
+);
+
+CREATE TABLE IF NOT EXISTS provider_call_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  provider_key TEXT NOT NULL,
+  direction TEXT NOT NULL,
+  operation TEXT NOT NULL,
+  idempotency_key TEXT,
+  status TEXT NOT NULL,
+  latency_ms INTEGER,
+  correlation_id TEXT,
+  error_code TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+);
+
+CREATE TABLE IF NOT EXISTS candidate_feature_snapshots (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  candidate_id INTEGER NOT NULL,
+  version TEXT NOT NULL,
+  features_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  UNIQUE (tenant_id, candidate_id, version)
+);
+
+CREATE TABLE IF NOT EXISTS requisition_feature_profiles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  requisition_id INTEGER NOT NULL,
+  policy_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id),
+  UNIQUE (tenant_id, requisition_id)
+);
+
+CREATE TABLE IF NOT EXISTS recommendation_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  requisition_id INTEGER NOT NULL,
+  model_name TEXT NOT NULL,
+  model_version TEXT NOT NULL,
+  mode TEXT NOT NULL,
+  created_by_user_id INTEGER,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id),
+  FOREIGN KEY (created_by_user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS recommendation_scores (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id INTEGER NOT NULL,
+  application_id INTEGER NOT NULL,
+  candidate_id INTEGER NOT NULL,
+  score REAL NOT NULL,
+  eligibility_status TEXT NOT NULL,
+  explanation_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (run_id) REFERENCES recommendation_runs(id) ON DELETE CASCADE,
+  FOREIGN KEY (application_id) REFERENCES applications(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_recommendation_scores_run ON recommendation_scores(run_id, score);
+CREATE INDEX IF NOT EXISTS idx_recommendation_scores_candidate ON recommendation_scores(candidate_id, run_id);
+
+CREATE TABLE IF NOT EXISTS recommendation_feedback (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  requisition_id INTEGER NOT NULL,
+  candidate_id INTEGER NOT NULL,
+  application_id INTEGER,
+  action TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  actor_user_id INTEGER,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (application_id) REFERENCES applications(id),
+  FOREIGN KEY (actor_user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS model_registry (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  model_name TEXT NOT NULL,
+  model_version TEXT NOT NULL,
+  is_active INTEGER NOT NULL DEFAULT 0,
+  mode TEXT NOT NULL,
+  thresholds_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  UNIQUE (tenant_id, model_name, model_version)
+);
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  key TEXT PRIMARY KEY,
+  payload_hash TEXT NOT NULL,
+  status TEXT NOT NULL,
+  response_ref TEXT,
+  expires_at TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS webhook_receipts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  provider TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  payload_hash TEXT NOT NULL,
+  received_at TEXT NOT NULL,
+  UNIQUE (provider, event_id)
+);
+
+CREATE TABLE IF NOT EXISTS outbox_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  aggregate_type TEXT NOT NULL,
+  aggregate_id INTEGER NOT NULL,
+  event_type TEXT NOT NULL,
+  dispatch_key TEXT NOT NULL UNIQUE,
+  payload_json TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  attempts INTEGER NOT NULL DEFAULT 0,
+  available_at TEXT NOT NULL,
+  last_error TEXT,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  entity TEXT NOT NULL,
+  entity_id INTEGER NOT NULL,
+  action TEXT NOT NULL,
+  actor_user_id INTEGER,
+  before_json TEXT,
+  after_json TEXT,
+  ip_address TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (actor_user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_entity_time ON audit_logs(entity, entity_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_audit_actor_time ON audit_logs(actor_user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS document_metadata (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  candidate_id INTEGER,
+  entity_type TEXT NOT NULL,
+  entity_id INTEGER,
+  category TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  file_type TEXT NOT NULL,
+  storage_provider TEXT NOT NULL,
+  storage_path TEXT NOT NULL,
+  checksum TEXT NOT NULL,
+  uploaded_by_user_id INTEGER,
+  uploaded_by_candidate_id INTEGER,
+  retention_policy TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (uploaded_by_user_id) REFERENCES users(id),
+  FOREIGN KEY (uploaded_by_candidate_id) REFERENCES candidates(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_document_metadata_entity ON document_metadata(tenant_id, entity_type, entity_id);
+
+CREATE TABLE IF NOT EXISTS parsed_resume_profiles (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  candidate_id INTEGER NOT NULL,
+  document_id INTEGER,
+  parser_provider TEXT NOT NULL,
+  parser_version TEXT NOT NULL,
+  confidence REAL NOT NULL,
+  review_status TEXT NOT NULL,
+  parsed_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (document_id) REFERENCES document_metadata(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_parsed_resume_candidate ON parsed_resume_profiles(tenant_id, candidate_id, created_at);
+
+CREATE TABLE IF NOT EXISTS vector_index_documents (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id INTEGER NOT NULL,
+  vector_provider TEXT NOT NULL,
+  vector_document_id TEXT NOT NULL,
+  embedding_model TEXT NOT NULL,
+  source_checksum TEXT NOT NULL,
+  refresh_status TEXT NOT NULL,
+  refreshed_at TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  UNIQUE (tenant_id, entity_type, entity_id, vector_provider)
+);
+
+CREATE TABLE IF NOT EXISTS embedding_refresh_jobs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  last_error TEXT,
+  available_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_embedding_jobs_status ON embedding_refresh_jobs(status, available_at);
+
+CREATE TABLE IF NOT EXISTS ai_governance_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id INTEGER NOT NULL,
+  model_name TEXT NOT NULL,
+  model_version TEXT NOT NULL,
+  scoring_config_version TEXT NOT NULL,
+  input_feature_summary_json TEXT NOT NULL,
+  output_json TEXT NOT NULL,
+  protected_features_excluded_json TEXT NOT NULL,
+  override_reason TEXT,
+  actor_user_id INTEGER,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (actor_user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_governance_entity ON ai_governance_events(tenant_id, entity_type, entity_id, created_at);
+
+CREATE TABLE IF NOT EXISTS ai_request_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  feature TEXT NOT NULL,
+  entity_type TEXT,
+  entity_id INTEGER,
+  model TEXT NOT NULL,
+  request_id TEXT,
+  prompt_version TEXT NOT NULL,
+  input_tokens INTEGER NOT NULL DEFAULT 0,
+  output_tokens INTEGER NOT NULL DEFAULT 0,
+  total_tokens INTEGER NOT NULL DEFAULT 0,
+  estimated_cost REAL NOT NULL DEFAULT 0,
+  latency_ms INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL,
+  error_code TEXT,
+  metadata_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_request_logs_tenant_feature_time ON ai_request_logs(tenant_id, feature, created_at);
+
+CREATE TABLE IF NOT EXISTS interview_priority_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  requisition_id INTEGER,
+  provider_mode TEXT NOT NULL,
+  formula_version TEXT NOT NULL,
+  weight_config_json TEXT NOT NULL,
+  status TEXT NOT NULL,
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  completed_at TEXT,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id),
+  FOREIGN KEY (created_by) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS interview_priority_scores (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  run_id INTEGER NOT NULL,
+  application_id INTEGER NOT NULL,
+  candidate_id INTEGER NOT NULL,
+  requisition_id INTEGER NOT NULL,
+  priority_score INTEGER NOT NULL,
+  priority_category TEXT NOT NULL,
+  eligibility_status TEXT NOT NULL,
+  component_scores_json TEXT NOT NULL,
+  strongest_factors_json TEXT NOT NULL,
+  risk_factors_json TEXT NOT NULL,
+  missing_data_json TEXT NOT NULL,
+  recommended_time_window TEXT NOT NULL,
+  recommended_action TEXT NOT NULL,
+  explanation TEXT NOT NULL,
+  generated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (run_id) REFERENCES interview_priority_runs(id) ON DELETE CASCADE,
+  FOREIGN KEY (application_id) REFERENCES applications(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id)
+);
+
+CREATE TABLE IF NOT EXISTS interview_priority_overrides (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  score_id INTEGER NOT NULL,
+  application_id INTEGER NOT NULL,
+  original_category TEXT NOT NULL,
+  override_category TEXT NOT NULL,
+  reason TEXT NOT NULL,
+  overridden_by INTEGER,
+  overridden_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (score_id) REFERENCES interview_priority_scores(id),
+  FOREIGN KEY (application_id) REFERENCES applications(id),
+  FOREIGN KEY (overridden_by) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_interview_priority_runs_tenant_time ON interview_priority_runs(tenant_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_interview_priority_scores_tenant_app ON interview_priority_scores(tenant_id, application_id, generated_at);
+CREATE INDEX IF NOT EXISTS idx_interview_priority_scores_tenant_score ON interview_priority_scores(tenant_id, priority_score, priority_category);
+CREATE INDEX IF NOT EXISTS idx_interview_priority_overrides_tenant_app ON interview_priority_overrides(tenant_id, application_id, overridden_at);
+
+CREATE TABLE IF NOT EXISTS ai_fairness_audits (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  model_name TEXT NOT NULL,
+  model_version TEXT NOT NULL,
+  metric_name TEXT NOT NULL,
+  metric_value REAL NOT NULL,
+  distribution_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+);
+
+CREATE TABLE IF NOT EXISTS duplicate_fraud_reviews (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  candidate_id INTEGER,
+  match_candidate_id INTEGER,
+  risk_score INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  reasons_json TEXT NOT NULL,
+  reviewer_user_id INTEGER,
+  resolved_at TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (match_candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (reviewer_user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_duplicate_fraud_status ON duplicate_fraud_reviews(tenant_id, status, risk_score);
+
+CREATE TABLE IF NOT EXISTS offer_acceptance_risks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  offer_id INTEGER NOT NULL,
+  risk_level TEXT NOT NULL,
+  risk_score INTEGER NOT NULL,
+  reasons_json TEXT NOT NULL,
+  mitigations_json TEXT NOT NULL,
+  model_version TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (offer_id) REFERENCES offers(id)
+);
+
+CREATE TABLE IF NOT EXISTS sla_predictions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  requisition_id INTEGER NOT NULL,
+  risk_level TEXT NOT NULL,
+  risk_score INTEGER NOT NULL,
+  reasons_json TEXT NOT NULL,
+  escalation_json TEXT NOT NULL,
+  predicted_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_sla_predictions_req ON sla_predictions(tenant_id, requisition_id, predicted_at);
+
+CREATE TABLE IF NOT EXISTS graph_calendar_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  interview_id INTEGER NOT NULL,
+  provider TEXT NOT NULL,
+  external_event_id TEXT NOT NULL,
+  meeting_url TEXT,
+  sync_status TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (interview_id) REFERENCES interviews(id),
+  UNIQUE (tenant_id, provider, external_event_id)
+);
+
+CREATE TABLE IF NOT EXISTS signature_envelopes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  offer_id INTEGER NOT NULL,
+  provider TEXT NOT NULL,
+  external_envelope_id TEXT NOT NULL,
+  status TEXT NOT NULL,
+  signed_document_id INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (offer_id) REFERENCES offers(id),
+  FOREIGN KEY (signed_document_id) REFERENCES document_metadata(id),
+  UNIQUE (tenant_id, provider, external_envelope_id)
+);
+
+CREATE TABLE IF NOT EXISTS notification_deliveries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  candidate_id INTEGER,
+  user_id INTEGER,
+  channel TEXT NOT NULL,
+  template_key TEXT NOT NULL,
+  provider TEXT NOT NULL,
+  provider_message_id TEXT,
+  status TEXT NOT NULL,
+  consent_checked INTEGER NOT NULL DEFAULT 0,
+  error_code TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_notification_delivery_status ON notification_deliveries(tenant_id, status, created_at);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  user_id INTEGER,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  severity TEXT NOT NULL DEFAULT 'Info',
+  entity_type TEXT,
+  entity_id INTEGER,
+  route TEXT,
+  read_at TEXT,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_read ON notifications(tenant_id, user_id, read_at, created_at);
+
+CREATE TABLE IF NOT EXISTS external_job_postings (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  job_posting_id INTEGER NOT NULL,
+  provider TEXT NOT NULL,
+  external_posting_id TEXT,
+  external_url TEXT,
+  locale TEXT NOT NULL,
+  status TEXT NOT NULL,
+  last_error TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (job_posting_id) REFERENCES job_postings(id),
+  UNIQUE (tenant_id, job_posting_id, provider, locale)
+);
+
+CREATE TABLE IF NOT EXISTS provider_results (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  provider TEXT NOT NULL,
+  provider_ref TEXT NOT NULL,
+  subject_type TEXT NOT NULL,
+  subject_id INTEGER NOT NULL,
+  result_type TEXT NOT NULL,
+  status TEXT NOT NULL,
+  score REAL,
+  completed_at TEXT,
+  normalized_json TEXT NOT NULL,
+  raw_payload_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  UNIQUE (tenant_id, provider, provider_ref)
+);
+
+CREATE TABLE IF NOT EXISTS analytics_projection_runs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  projection_name TEXT NOT NULL,
+  status TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  completed_at TEXT,
+  error_code TEXT,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id)
+);
+
+CREATE TABLE IF NOT EXISTS analytics_pipeline_daily (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  report_date TEXT NOT NULL,
+  requisition_id INTEGER,
+  source TEXT,
+  stage TEXT,
+  application_count INTEGER NOT NULL DEFAULT 0,
+  conversion_count INTEGER NOT NULL DEFAULT 0,
+  time_to_fill_days REAL,
+  offer_acceptance_rate REAL,
+  ai_recommendation_avg_score REAL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_analytics_pipeline_daily ON analytics_pipeline_daily(tenant_id, report_date, requisition_id);

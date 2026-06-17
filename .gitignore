@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+data/
+exports/
+.codex/
+test-results/
+playwright-report/
+*.log
+*.err
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.env
+.env.*
+!.env.example

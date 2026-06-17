@@ -1,0 +1,189 @@
+openapi: 3.1.0
+info:
+  title: RMM API
+  version: 0.1.0
+servers:
+  - url: http://127.0.0.1:4141
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: rmm_session
+  schemas:
+    ApiError:
+      type: object
+      properties:
+        success:
+          type: boolean
+          const: false
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+        correlation_id:
+          type: string
+paths:
+  /api/health:
+    get:
+      summary: API health check
+      responses:
+        "200":
+          description: Health status
+  /api/ready:
+    get:
+      summary: API readiness check
+      responses:
+        "200":
+          description: Ready for traffic
+        "503":
+          description: Setup or dependency readiness is incomplete
+  /api/careers/jobs:
+    get:
+      summary: Public published jobs
+      responses:
+        "200":
+          description: Published job list
+  /api/careers/applications:
+    post:
+      summary: Submit a public candidate application
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [requisition_id, full_name, email, phone, resume]
+              properties:
+                requisition_id:
+                  type: integer
+                full_name:
+                  type: string
+                email:
+                  type: string
+                phone:
+                  type: string
+                resume:
+                  type: string
+                  format: binary
+      responses:
+        "201":
+          description: Application accepted
+  /api/candidate/me:
+    get:
+      summary: Candidate self-service workspace
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Own candidate profile, applications, interviews, offers, and documents
+        "403":
+          description: Candidate access required
+  /api/auth/csrf:
+    get:
+      summary: Issue a browser CSRF token for cookie-authenticated mutations
+      responses:
+        "200":
+          description: CSRF token and secure cookie issued
+  /api/bootstrap:
+    get:
+      summary: Staff dashboard bootstrap
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Staff dashboard data
+        "403":
+          description: Staff access required
+  /api/candidates:
+    get:
+      summary: Staff candidate directory
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Candidate list
+        "403":
+          description: Staff access required
+  /api/admin/integrations/readiness:
+    get:
+      summary: Admin-only enterprise provider readiness report
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Provider modes, feature flags, configured true/false, health timestamps, and last call status. Secret values and credential names are not returned.
+        "403":
+          description: Admin access required
+  /api/admin/ai/readiness:
+    get:
+      summary: Admin-only AI provider and governance readiness
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: AI readiness without secrets or raw prompts
+        "403":
+          description: Admin access required
+  /api/admin/ai/usage:
+    get:
+      summary: Admin-only AI usage summary
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: AI usage grouped by feature, model and status
+        "403":
+          description: Admin access required
+  /api/admin/ai/cost-summary:
+    get:
+      summary: Admin-only AI token and estimated cost summary
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Aggregate token and cost summary
+        "403":
+          description: Admin access required
+  /api/integrations/twilio/test:
+    post:
+      summary: Test Twilio account connectivity without sending a message
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Twilio account reachable or configuration skipped
+        "403":
+          description: Admin access required
+        "502":
+          description: Twilio account validation failed
+  /api/requisitions:
+    get:
+      summary: Staff requisition list
+      security:
+        - sessionCookie: []
+      responses:
+        "200":
+          description: Requisition list
+    post:
+      summary: Create requisition
+      security:
+        - sessionCookie: []
+      responses:
+        "201":
+          description: Requisition created
+  /api/webhooks/{provider}:
+    post:
+      summary: Signed provider webhook ingestion
+      parameters:
+        - name: provider
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          description: Webhook accepted or deduplicated
