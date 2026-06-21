@@ -33,6 +33,7 @@ import { createTasksRouter } from "./routes/tasks.routes.js";
 import { createCalendarRouter } from "./routes/calendar.routes.js";
 import { createMeetingsRouter } from "./routes/meetings.routes.js";
 import { createPlannerRouter } from "./routes/planner.routes.js";
+import { createRecruitmentServicesRouter } from "./modules/recruitment-services/index.js";
 import { DEFAULT_INTERVIEW_PRIORITY_WEIGHTS, INTERVIEW_PRIORITY_FORMULA_VERSION } from "./services/ai/interview-priority.service.js";
 import { allowedTransitionsFor } from "./services/pipeline-workflow.service.js";
 import { createTaskService } from "./services/task.service.js";
@@ -59,7 +60,7 @@ const rateBuckets = new Map();
 const devAuthEnabled = process.env.RMM_ENABLE_DEV_AUTH === "true";
 const resumeExtensions = new Set([".pdf", ".doc", ".docx"]);
 const requestContext = new AsyncLocalStorage();
-const allowedOrigins = (process.env.RMM_ALLOWED_ORIGINS || "http://127.0.0.1:5173,http://localhost:5173")
+const allowedOrigins = (process.env.RMM_ALLOWED_ORIGINS || "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:4173,http://localhost:4173")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
@@ -2838,6 +2839,23 @@ app.use("/api", createPlannerRouter({
   requireStaff,
   roleFromReq,
   plannerTimelineService
+}));
+app.use("/api/recruitment-services", createRecruitmentServicesRouter({
+  requireStaff,
+  requireRole,
+  apiSuccess,
+  apiError,
+  all,
+  one,
+  insert: (table, values) => insert(db, table, values),
+  update: (table, values, where, params) => update(db, table, values, where, params),
+  json,
+  parseJson,
+  nowIso,
+  tenantId,
+  actorId,
+  audit,
+  enqueue
 }));
 app.use("/api", createCandidatesRouter({
   all,

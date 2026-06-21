@@ -985,6 +985,587 @@
   display: none !important;
 }
 
+/* Final workflow gap repair.
+   Keep two-column workbench rows compact so policy, owner, and AI sections
+   sit directly below the active records instead of waiting under a tall
+   right-hand detail rail. This block must stay at the end of the stylesheet. */
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main {
+  gap: 18px !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) {
+  align-items: start !important;
+  align-content: start !important;
+  grid-auto-rows: min-content !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > * {
+  align-self: start !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack
+) {
+  max-height: clamp(340px, 44dvh, 500px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout.module-candidates .candidate-directory-list,
+.focused-layout.module-offers .offer-ledger-list,
+.focused-layout.module-preboarding .requirements-list,
+.focused-layout.module-agencies .agency-ledger-list,
+.focused-layout.module-talent-pools .pool-list,
+.focused-layout.module-job-postings .posting-list,
+.focused-layout.module-requisitions .table-wrap,
+.focused-layout.module-interviews .priority-table-wrap,
+.focused-layout.module-interviews #interview-queue .table-wrap,
+.focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
+.focused-layout.module-pipeline .pipeline-board-scroll {
+  max-height: clamp(300px, 42dvh, 480px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.module-note, .panel.module-note, .ai-module-panel, .ai-sidecar, .ai-enhancement-panel, .module-feedback, .ai-module-feedback, .dashboard-section) {
+  margin-top: 0 !important;
+  min-height: 0 !important;
+}
+
+/* Absolute final gap closer.
+   Keep long work queues readable inside their cards without reserving a huge
+   blank row before the owner, policy, and AI sections below them. */
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main {
+  gap: 16px !important;
+  align-content: start !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) {
+  gap: 18px !important;
+  align-items: start !important;
+  align-content: start !important;
+  grid-auto-rows: min-content !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+  margin-block: 0 !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > * {
+  align-self: start !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue,
+.focused-layout.module-offers #offer-ledger,
+.focused-layout.module-candidates #candidate-directory,
+.focused-layout.module-interviews #interview-queue,
+.focused-layout.module-interviews #interview-needs-scheduling,
+.focused-layout.module-interviews #interview-priority-queue,
+.focused-layout.module-pipeline #pipeline-board,
+.focused-layout.module-job-postings #posting-queue,
+.focused-layout.module-agencies #agency-records,
+.focused-layout.module-talent-pools .candidate-workspace > .panel:first-child,
+.focused-layout.module-requisitions .workspace-main > .panel {
+  max-block-size: clamp(340px, 44dvh, 500px) !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-candidates .candidate-directory-list,
+.focused-layout.module-offers .offer-ledger-list,
+.focused-layout.module-preboarding .requirements-list,
+.focused-layout.module-agencies .agency-ledger-list,
+.focused-layout.module-talent-pools .pool-grid,
+.focused-layout.module-talent-pools .pool-list,
+.focused-layout.module-job-postings .posting-list,
+.focused-layout.module-job-postings .posting-queue-list,
+.focused-layout.module-requisitions .table-wrap,
+.focused-layout.module-interviews .priority-table-wrap,
+.focused-layout.module-interviews #interview-queue .table-wrap,
+.focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
+.focused-layout.module-pipeline .pipeline-board-scroll {
+  min-block-size: 0 !important;
+  max-block-size: clamp(260px, 34dvh, 390px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack
+) {
+  max-block-size: clamp(340px, 44dvh, 500px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.module-note, .panel.module-note, .ai-module-panel, .ai-module-feedback, .module-feedback) {
+  margin-block-start: 0 !important;
+}
+
+/* Absolute final gap closer.
+   Parent workspaces were still reserving a tall two-column row before the
+   policy/owner/AI cards. Keep the records readable, but make the lists and
+   details scroll inside their own cards so the next section starts immediately. */
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main {
+  gap: 16px !important;
+  align-content: start !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) {
+  gap: 18px !important;
+  align-items: start !important;
+  align-content: start !important;
+  grid-auto-rows: min-content !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+  margin-block: 0 !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > * {
+  align-self: start !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue,
+.focused-layout.module-offers #offer-ledger,
+.focused-layout.module-candidates #candidate-directory,
+.focused-layout.module-interviews #interview-queue,
+.focused-layout.module-interviews #interview-needs-scheduling,
+.focused-layout.module-interviews #interview-priority-queue,
+.focused-layout.module-pipeline #pipeline-board,
+.focused-layout.module-job-postings #posting-queue,
+.focused-layout.module-agencies #agency-records,
+.focused-layout.module-talent-pools .candidate-workspace > .panel:first-child,
+.focused-layout.module-requisitions .workspace-main > .panel {
+  max-block-size: clamp(340px, 44dvh, 500px) !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-candidates .candidate-directory-list,
+.focused-layout.module-offers .offer-ledger-list,
+.focused-layout.module-preboarding .requirements-list,
+.focused-layout.module-agencies .agency-ledger-list,
+.focused-layout.module-talent-pools .pool-grid,
+.focused-layout.module-job-postings .posting-list,
+.focused-layout.module-job-postings .posting-queue-list,
+.focused-layout.module-requisitions .table-wrap,
+.focused-layout.module-interviews .priority-table-wrap,
+.focused-layout.module-interviews #interview-queue .table-wrap,
+.focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
+.focused-layout.module-pipeline .pipeline-board-scroll {
+  min-block-size: 0 !important;
+  max-block-size: clamp(260px, 34dvh, 390px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack
+) {
+  max-block-size: clamp(340px, 44dvh, 500px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.module-note, .panel.module-note, .ai-module-panel, .ai-module-feedback, .module-feedback) {
+  margin-block-start: 0 !important;
+}
+
+/* Absolute final gap closer.
+   Parent workspaces were still reserving a tall two-column row before the
+   policy/owner/AI cards. Keep the records readable, but make the lists and
+   details scroll inside their own cards so the next section starts immediately. */
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main {
+  gap: 16px !important;
+  align-content: start !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) {
+  gap: 18px !important;
+  align-items: start !important;
+  align-content: start !important;
+  grid-auto-rows: min-content !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+  margin-block: 0 !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > * {
+  align-self: start !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue,
+.focused-layout.module-offers #offer-ledger,
+.focused-layout.module-candidates #candidate-directory,
+.focused-layout.module-interviews #interview-queue,
+.focused-layout.module-interviews #interview-needs-scheduling,
+.focused-layout.module-interviews #interview-priority-queue,
+.focused-layout.module-pipeline #pipeline-board,
+.focused-layout.module-job-postings #posting-queue,
+.focused-layout.module-agencies #agency-records,
+.focused-layout.module-talent-pools .candidate-workspace > .panel:first-child,
+.focused-layout.module-requisitions .workspace-main > .panel {
+  max-block-size: clamp(340px, 44dvh, 500px) !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-candidates .candidate-directory-list,
+.focused-layout.module-offers .offer-ledger-list,
+.focused-layout.module-preboarding .requirements-list,
+.focused-layout.module-agencies .agency-ledger-list,
+.focused-layout.module-talent-pools .pool-grid,
+.focused-layout.module-job-postings .posting-list,
+.focused-layout.module-job-postings .posting-queue-list,
+.focused-layout.module-requisitions .table-wrap,
+.focused-layout.module-interviews .priority-table-wrap,
+.focused-layout.module-interviews #interview-queue .table-wrap,
+.focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
+.focused-layout.module-pipeline .pipeline-board-scroll {
+  min-block-size: 0 !important;
+  max-block-size: clamp(260px, 34dvh, 390px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack
+) {
+  max-block-size: clamp(340px, 44dvh, 500px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.module-note, .panel.module-note, .ai-module-panel, .ai-module-feedback, .module-feedback) {
+  margin-block-start: 0 !important;
+}
+
+/* Final workflow gap repair.
+   Keep two-column workbench rows compact so policy, owner, and AI sections
+   sit directly below the active records instead of waiting under a tall
+   right-hand detail rail. */
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main {
+  gap: 18px !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) {
+  align-items: start !important;
+  align-content: start !important;
+  grid-auto-rows: min-content !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > * {
+  align-self: start !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack
+) {
+  max-height: clamp(340px, 44dvh, 500px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout.module-candidates .candidate-directory-list,
+.focused-layout.module-offers .offer-ledger-list,
+.focused-layout.module-preboarding .requirements-list,
+.focused-layout.module-agencies .agency-ledger-list,
+.focused-layout.module-talent-pools .pool-list,
+.focused-layout.module-job-postings .posting-list,
+.focused-layout.module-requisitions .table-wrap,
+.focused-layout.module-interviews .priority-table-wrap,
+.focused-layout.module-interviews #interview-queue .table-wrap,
+.focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
+.focused-layout.module-pipeline .pipeline-board-scroll {
+  max-height: clamp(300px, 42dvh, 480px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.module-note, .panel.module-note, .ai-module-panel, .ai-sidecar, .ai-enhancement-panel, .module-feedback, .ai-module-feedback, .dashboard-section) {
+  margin-top: 0 !important;
+  min-height: 0 !important;
+}
+
 /* RMM final visual clamp.
    Keep this as the last block: it normalizes the repeated module workspaces
    after all legacy/experimental overrides above. */
@@ -2463,4 +3044,110 @@
 
 .brand .acme-logo.full-brand .acme-logo-copy {
   display: none !important;
+}
+
+/* Final workflow gap repair.
+   Keep two-column workbench rows compact so policy, owner, and AI sections
+   sit directly below the active records instead of waiting under a tall
+   right-hand detail rail. This block must stay at the end of the stylesheet. */
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main {
+  gap: 18px !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) {
+  align-items: start !important;
+  align-content: start !important;
+  grid-auto-rows: min-content !important;
+  margin: 0 !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > * {
+  align-self: start !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack
+) {
+  max-height: clamp(340px, 44dvh, 500px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout.module-candidates .candidate-directory-list,
+.focused-layout.module-offers .offer-ledger-list,
+.focused-layout.module-preboarding .requirements-list,
+.focused-layout.module-agencies .agency-ledger-list,
+.focused-layout.module-talent-pools .pool-list,
+.focused-layout.module-job-postings .posting-list,
+.focused-layout.module-requisitions .table-wrap,
+.focused-layout.module-interviews .priority-table-wrap,
+.focused-layout.module-interviews #interview-queue .table-wrap,
+.focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
+.focused-layout.module-pipeline .pipeline-board-scroll {
+  max-height: clamp(300px, 42dvh, 480px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.module-note, .panel.module-note, .ai-module-panel, .ai-sidecar, .ai-enhancement-panel, .module-feedback, .ai-module-feedback, .dashboard-section) {
+  margin-top: 0 !important;
+  min-height: 0 !important;
 }

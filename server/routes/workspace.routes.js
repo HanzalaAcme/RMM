@@ -251,45 +251,341 @@ export function createWorkspaceRouter({
     const query = z.string().min(1).max(120).parse(req.query.q || "");
     const term = like(query);
     const role = roleFromReq(req);
-    const requisitions = all(`
-      SELECT r.id, r.req_code, p.title
+    const tenant = tenantId();
+    const lowerQuery = query.toLowerCase();
+    const safeRows = (resolver) => {
+      try {
+        return resolver();
+      } catch {
+        return [];
+      }
+    };
+    const compact = (...parts) => parts.filter((part) => part !== undefined && part !== null && String(part).trim()).join(" - ");
+    const includes = (...parts) => compact(...parts).toLowerCase().includes(lowerQuery);
+    const normalizeSkills = (skills) => Array.isArray(skills) ? skills.join(" ") : skills || "";
+
+    const requisitions = safeRows(() => all(`
+      SELECT r.id, r.req_code, r.status, r.grade, r.required_skills_json, p.title, d.name AS department, l.city, l.country
       FROM requisitions r
       JOIN positions p ON p.id = r.position_id
-      WHERE r.tenant_id = ? AND (LOWER(r.req_code) LIKE ? OR LOWER(p.title) LIKE ?)
+      LEFT JOIN departments d ON d.id = p.department_id
+      LEFT JOIN locations l ON l.id = r.location_id
+      WHERE r.tenant_id = ?
+        AND (
+          LOWER(r.req_code) LIKE ?
+          OR LOWER(r.status) LIKE ?
+          OR LOWER(COALESCE(r.grade, '')) LIKE ?
+          OR LOWER(COALESCE(r.required_skills_json, '')) LIKE ?
+          OR LOWER(p.title) LIKE ?
+          OR LOWER(COALESCE(d.name, '')) LIKE ?
+          OR LOWER(COALESCE(l.city, '')) LIKE ?
+          OR LOWER(COALESCE(l.country, '')) LIKE ?
+        )
       ORDER BY r.updated_at DESC
       LIMIT 8
-    `, tenantId(), term, term).map((row) => ({ type: "requisition", id: row.id, label: `${row.req_code} - ${row.title}`, route: `/app/requisitions/${row.id}` }));
+    `, tenant, term, term, term, term, term, term, term, term).map((row) => ({
+      type: "requisition",
+      id: row.id,
+      label: `${row.req_code} - ${row.title}`,
+      subtitle: compact(row.department, row.city || row.country, row.status),
+      route: `/app/requisitions/${row.id}`
+    })));
     const candidates = candidateRows(role)
-      .filter((candidate) => `${candidate.full_name} ${candidate.email || ""} ${(candidate.skills || []).join(" ")}`.toLowerCase().includes(query.toLowerCase()))
+      .filter((candidate) => includes(candidate.full_name, candidate.email, candidate.phone, candidate.location, candidate.source, normalizeSkills(candidate.skills)))
       .slice(0, 8)
-      .map((candidate) => ({ type: "candidate", id: candidate.id, label: candidate.full_name, route: `/app/candidates/${candidate.id}` }));
-    const applications = all(`
-      SELECT a.id, c.full_name, r.req_code, p.title
+      .map((candidate) => ({
+        type: "candidate",
+        id: candidate.id,
+        label: candidate.full_name,
+        subtitle: compact(candidate.location, candidate.source, candidate.email),
+        route: `/app/candidates/${candidate.id}`
+      }));
+    const applications = safeRows(() => all(`
+      SELECT a.id, a.stage, a.status, c.full_name, c.email, r.req_code, p.title
       FROM applications a
       JOIN candidates c ON c.id = a.candidate_id
       JOIN requisitions r ON r.id = a.requisition_id
       JOIN positions p ON p.id = r.position_id
-      WHERE a.tenant_id = ? AND (LOWER(c.full_name) LIKE ? OR LOWER(r.req_code) LIKE ? OR LOWER(p.title) LIKE ?)
+      WHERE a.tenant_id = ?
+        AND (
+          LOWER(c.full_name) LIKE ?
+          OR LOWER(COALESCE(c.email, '')) LIKE ?
+          OR LOWER(r.req_code) LIKE ?
+          OR LOWER(p.title) LIKE ?
+          OR LOWER(a.stage) LIKE ?
+          OR LOWER(a.status) LIKE ?
+        )
       ORDER BY a.updated_at DESC
       LIMIT 8
-    `, tenantId(), term, term, term).map((row) => ({ type: "application", id: row.id, label: `${row.full_name} - ${row.req_code}`, route: `/app/pipeline/applications/${row.id}` }));
+    `, tenant, term, term, term, term, term, term).map((row) => ({
+      type: "application",
+      id: row.id,
+      label: `${row.full_name} - ${row.req_code}`,
+      subtitle: compact(row.title, row.stage, row.status),
+      route: `/app/pipeline/applications/${row.id}`
+    })));
     const interviews = interviewRows(role)
-      .filter((row) => `${row.candidate_name} ${row.req_code} ${row.requisition_title}`.toLowerCase().includes(query.toLowerCase()))
+      .filter((row) => includes(row.candidate_name, row.req_code, row.requisition_title, row.interview_type, row.mode, row.status, row.start_time))
       .slice(0, 6)
-      .map((row) => ({ type: "interview", id: row.id, label: `${row.candidate_name} interview`, route: `/app/interviews/${row.id}` }));
+      .map((row) => ({
+        type: "interview",
+        id: row.id,
+        label: `${row.candidate_name} interview`,
+        subtitle: compact(row.req_code, row.requisition_title, row.status),
+        route: `/app/interviews/${row.id}`
+      }));
     const offers = offerRows(role)
-      .filter((row) => `${row.candidate_name} ${row.req_code} ${row.requisition_title}`.toLowerCase().includes(query.toLowerCase()))
+      .filter((row) => includes(row.candidate_name, row.req_code, row.requisition_title, row.status, row.currency, row.package_amount))
       .slice(0, 6)
-      .map((row) => ({ type: "offer", id: row.id, label: `${row.candidate_name} offer`, route: `/app/offers/${row.id}` }));
+      .map((row) => ({
+        type: "offer",
+        id: row.id,
+        label: `${row.candidate_name} offer`,
+        subtitle: compact(row.req_code, row.status, row.currency && row.package_amount ? `${row.currency} ${row.package_amount}` : null),
+        route: `/app/offers/${row.id}`
+      }));
+    const preboarding = preboardingRows(role)
+      .filter((row) => includes(row.candidate_name, row.req_code, row.requisition_title, row.title, row.owner, row.status, row.due_date))
+      .slice(0, 6)
+      .map((row) => ({
+        type: "preboarding_task",
+        id: row.id,
+        label: `${row.candidate_name} - ${row.title}`,
+        subtitle: compact(row.req_code, row.owner, row.status),
+        route: `/app/preboarding/${row.id}`
+      }));
+    const job_postings = jobPostingRows()
+      .filter((row) => includes(row.req_code, row.requisition_title, row.title, row.channel, row.source_tag, row.url, row.status, row.city, row.country))
+      .slice(0, 8)
+      .map((row) => ({
+        type: "job_posting",
+        id: row.id,
+        label: `${row.req_code} - ${row.channel}`,
+        subtitle: compact(row.requisition_title || row.title, row.status, row.city || row.country),
+        route: `/app/job-postings/${row.id}`
+      }));
     const agencies = agencyRows()
-      .filter((row) => row.name.toLowerCase().includes(query.toLowerCase()))
+      .filter((row) => includes(row.name, row.contact_email, row.status, row.fee_model))
       .slice(0, 6)
-      .map((row) => ({ type: "agency", id: row.id, label: row.name, route: `/app/agencies/${row.id}` }));
+      .map((row) => ({
+        type: "agency",
+        id: row.id,
+        label: row.name,
+        subtitle: compact(row.status, row.fee_model, row.contact_email),
+        route: `/app/agencies/${row.id}`
+      }));
     const talent_pools = talentPoolRows().pools
-      .filter((row) => row.name.toLowerCase().includes(query.toLowerCase()))
+      .filter((row) => includes(row.name, row.description, row.owner_name, row.tags))
       .slice(0, 6)
-      .map((row) => ({ type: "talent_pool", id: row.id, label: row.name, route: `/app/talent-pools/${row.id}` }));
-    res.json({ query, groups: { requisitions, candidates, applications, interviews, offers, agencies, talent_pools } });
+      .map((row) => ({
+        type: "talent_pool",
+        id: row.id,
+        label: row.name,
+        subtitle: compact(row.owner_name, row.description),
+        route: `/app/talent-pools/${row.id}`
+      }));
+    const integrations = safeRows(() => all(`
+      SELECT id, provider_key, provider_name, category, priority, status, adapter_contract
+      FROM integration_providers
+      WHERE tenant_id = ?
+        AND (
+          LOWER(provider_key) LIKE ?
+          OR LOWER(provider_name) LIKE ?
+          OR LOWER(category) LIKE ?
+          OR LOWER(priority) LIKE ?
+          OR LOWER(status) LIKE ?
+          OR LOWER(adapter_contract) LIKE ?
+        )
+      ORDER BY priority, category, provider_name
+      LIMIT 8
+    `, tenant, term, term, term, term, term, term).map((row) => ({
+      type: "provider",
+      id: row.id,
+      label: row.provider_name,
+      subtitle: compact(row.category, row.status, row.adapter_contract),
+      route: `/app/integrations/${row.id}`
+    })));
+    const audit = safeRows(() => all(`
+      SELECT audit_logs.id, audit_logs.entity, audit_logs.entity_id, audit_logs.action, audit_logs.created_at, users.full_name AS actor_name
+      FROM audit_logs
+      LEFT JOIN users ON users.id = audit_logs.actor_user_id
+      WHERE audit_logs.tenant_id = ?
+        AND (
+          LOWER(audit_logs.entity) LIKE ?
+          OR LOWER(audit_logs.action) LIKE ?
+          OR LOWER(COALESCE(users.full_name, '')) LIKE ?
+          OR LOWER(COALESCE(audit_logs.after_json, '')) LIKE ?
+          OR LOWER(COALESCE(audit_logs.before_json, '')) LIKE ?
+        )
+      ORDER BY audit_logs.created_at DESC
+      LIMIT 8
+    `, tenant, term, term, term, term, term).map((row) => ({
+      type: "audit",
+      id: row.id,
+      label: `${row.entity} #${row.entity_id} - ${row.action}`,
+      subtitle: compact(row.actor_name || "System", row.created_at),
+      route: `/app/audit/${row.id}`
+    })));
+    const service_clients = safeRows(() => all(`
+      SELECT id, client_code, name, industry, region, primary_contact_name, primary_contact_email, status
+      FROM service_clients
+      WHERE tenant_id = ?
+        AND (
+          LOWER(client_code) LIKE ?
+          OR LOWER(name) LIKE ?
+          OR LOWER(COALESCE(industry, '')) LIKE ?
+          OR LOWER(COALESCE(region, '')) LIKE ?
+          OR LOWER(COALESCE(primary_contact_name, '')) LIKE ?
+          OR LOWER(COALESCE(primary_contact_email, '')) LIKE ?
+          OR LOWER(status) LIKE ?
+        )
+      ORDER BY updated_at DESC, id DESC
+      LIMIT 8
+    `, tenant, term, term, term, term, term, term, term).map((row) => ({
+      type: "service_client",
+      id: row.id,
+      label: `${row.client_code} - ${row.name}`,
+      subtitle: compact(row.industry, row.region, row.status),
+      route: `/app/client-accounts?clientId=${row.id}`
+    })));
+    const service_requirements = safeRows(() => all(`
+      SELECT sr.id, sr.requirement_code, sr.title, sr.department, sr.location, sr.priority, sr.status, sc.name AS client_name
+      FROM service_requirements sr
+      JOIN service_clients sc ON sc.id = sr.service_client_id
+      WHERE sr.tenant_id = ?
+        AND (
+          LOWER(sr.requirement_code) LIKE ?
+          OR LOWER(sr.title) LIKE ?
+          OR LOWER(COALESCE(sr.department, '')) LIKE ?
+          OR LOWER(COALESCE(sr.location, '')) LIKE ?
+          OR LOWER(COALESCE(sr.priority, '')) LIKE ?
+          OR LOWER(sr.status) LIKE ?
+          OR LOWER(sc.name) LIKE ?
+        )
+      ORDER BY sr.updated_at DESC, sr.id DESC
+      LIMIT 8
+    `, tenant, term, term, term, term, term, term, term).map((row) => ({
+      type: "service_requirement",
+      id: row.id,
+      label: `${row.requirement_code} - ${row.title}`,
+      subtitle: compact(row.client_name, row.department, row.status),
+      route: `/app/client-requirements?requirementId=${row.id}`
+    })));
+    const service_assignments = safeRows(() => all(`
+      SELECT sra.id, sra.status, sra.priority, sr.requirement_code, sr.title AS requirement_title, sc.name AS client_name, users.full_name AS recruiter_name
+      FROM service_recruiter_assignments sra
+      JOIN service_requirements sr ON sr.id = sra.service_requirement_id
+      JOIN service_clients sc ON sc.id = sr.service_client_id
+      LEFT JOIN users ON users.id = sra.primary_recruiter_id
+      WHERE sra.tenant_id = ?
+        AND (
+          LOWER(sra.status) LIKE ?
+          OR LOWER(COALESCE(sra.priority, '')) LIKE ?
+          OR LOWER(sr.requirement_code) LIKE ?
+          OR LOWER(sr.title) LIKE ?
+          OR LOWER(sc.name) LIKE ?
+          OR LOWER(COALESCE(users.full_name, '')) LIKE ?
+        )
+      ORDER BY sra.updated_at DESC, sra.id DESC
+      LIMIT 8
+    `, tenant, term, term, term, term, term, term).map((row) => ({
+      type: "service_assignment",
+      id: row.id,
+      label: `${row.requirement_code} assignment`,
+      subtitle: compact(row.client_name, row.recruiter_name, row.status),
+      route: `/app/service-assignments?assignmentId=${row.id}`
+    })));
+    const service_submissions = safeRows(() => all(`
+      SELECT scs.id, scs.submission_code, scs.title, scs.status, sc.name AS client_name, sr.requirement_code, sr.title AS requirement_title
+      FROM service_client_submissions scs
+      JOIN service_clients sc ON sc.id = scs.service_client_id
+      JOIN service_requirements sr ON sr.id = scs.service_requirement_id
+      WHERE scs.tenant_id = ?
+        AND (
+          LOWER(scs.submission_code) LIKE ?
+          OR LOWER(COALESCE(scs.title, '')) LIKE ?
+          OR LOWER(scs.status) LIKE ?
+          OR LOWER(sc.name) LIKE ?
+          OR LOWER(sr.requirement_code) LIKE ?
+          OR LOWER(sr.title) LIKE ?
+        )
+      ORDER BY scs.updated_at DESC, scs.id DESC
+      LIMIT 8
+    `, tenant, term, term, term, term, term, term).map((row) => ({
+      type: "service_submission",
+      id: row.id,
+      label: `${row.submission_code} - ${row.title || row.requirement_title}`,
+      subtitle: compact(row.client_name, row.requirement_code, row.status),
+      route: `/app/client-submissions?submissionId=${row.id}`
+    })));
+    const service_placements = safeRows(() => all(`
+      SELECT sp.id, sp.placement_code, sp.status, sp.billable_amount, sp.currency, sc.name AS client_name, sr.requirement_code, sr.title AS requirement_title, c.full_name AS candidate_name
+      FROM service_placements sp
+      JOIN service_clients sc ON sc.id = sp.service_client_id
+      JOIN service_requirements sr ON sr.id = sp.service_requirement_id
+      LEFT JOIN candidates c ON c.id = sp.candidate_id
+      WHERE sp.tenant_id = ?
+        AND (
+          LOWER(sp.placement_code) LIKE ?
+          OR LOWER(sp.status) LIKE ?
+          OR LOWER(sc.name) LIKE ?
+          OR LOWER(sr.requirement_code) LIKE ?
+          OR LOWER(sr.title) LIKE ?
+          OR LOWER(COALESCE(c.full_name, '')) LIKE ?
+        )
+      ORDER BY sp.updated_at DESC, sp.id DESC
+      LIMIT 8
+    `, tenant, term, term, term, term, term, term).map((row) => ({
+      type: "service_placement",
+      id: row.id,
+      label: `${row.placement_code} - ${row.candidate_name || row.client_name}`,
+      subtitle: compact(row.requirement_code, row.status, row.currency && row.billable_amount ? `${row.currency} ${row.billable_amount}` : null),
+      route: `/app/placement-finance?placementId=${row.id}`
+    })));
+    const service_invoices = safeRows(() => all(`
+      SELECT si.id, si.invoice_number, si.status, si.total_amount, si.currency, si.due_date, sp.placement_code, sc.name AS client_name
+      FROM service_invoices si
+      LEFT JOIN service_placements sp ON sp.id = si.service_placement_id
+      LEFT JOIN service_clients sc ON sc.id = sp.service_client_id
+      WHERE si.tenant_id = ?
+        AND (
+          LOWER(si.invoice_number) LIKE ?
+          OR LOWER(si.status) LIKE ?
+          OR LOWER(COALESCE(si.due_date, '')) LIKE ?
+          OR LOWER(COALESCE(sp.placement_code, '')) LIKE ?
+          OR LOWER(COALESCE(sc.name, '')) LIKE ?
+        )
+      ORDER BY si.updated_at DESC, si.id DESC
+      LIMIT 8
+    `, tenant, term, term, term, term, term).map((row) => ({
+      type: "service_invoice",
+      id: row.id,
+      label: `${row.invoice_number} - ${row.client_name || "Service invoice"}`,
+      subtitle: compact(row.status, row.currency && row.total_amount ? `${row.currency} ${row.total_amount}` : null, row.due_date),
+      route: `/app/placement-finance?invoiceId=${row.id}`
+    })));
+    res.json({
+      query,
+      groups: {
+        requisitions,
+        candidates,
+        applications,
+        interviews,
+        preboarding,
+        offers,
+        job_postings,
+        agencies,
+        talent_pools,
+        service_clients,
+        service_requirements,
+        service_assignments,
+        service_submissions,
+        service_placements,
+        service_invoices,
+        integrations,
+        audit
+      }
+    });
   });
 
   router.get("/notifications", requireStaff, (req, res) => {

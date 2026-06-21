@@ -1,0 +1,1230 @@
+# Extracted context from ACME_Global_Recruitment_Services_Portal_Approval_Integration_and_Delivery_Plan.pdf
+Pages: 28
+
+
+## Page 1
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 1
+ACME GLOBAL
+Recruitment Services Portal Expansion
+Approval, Integration and Delivery Plan
+A detailed decision document for expanding the current ACME 
+recruitment trial into a client-facing, revenue-enabled, production-
+oriented platform without destabilizing the existing internal system.
+CURRENT RECRUITMENT CORE  +  CLIENT PORTAL  +  SALES  +  FINANCE  +  MANAGEMENT 
+INTELLIGENCE
+Prepared for: ACME Global
+Prepared by: Zain Abdul Hai
+Date: 17 June 2026
+Decision purpose: Study, approve and authorize a controlled expansion of the existing software
+Source requirement: ACME Global Recruitment Services Portal specification, Modules 1-17
+CONFIDENTIAL - INTERNAL REVIEW AND APPROVAL
+
+
+## Page 2
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 2
+Document Purpose and Approval Request
+This report converts the newly issued ACME Global Recruitment Services Portal requirements into a practical  
+implementation plan. It is designed for management study and approval before the development team makes  
+major changes to the existing Recruitment Management Module. The plan explains what should be built, where  
+the new capabilities should be integrated, how the current frontend and backend should evolve, how data should  
+remain connected, how regressions should be prevented, and how the work can be scheduled through controlled  
+decision gates.
+The central recommendation is to preserve the current software as the protected recruitment-delivery core and  
+expand  it  additively.  The  current  requisition,  candidate,  application,  pipeline,  interview,  offer,  pre-boarding,  
+planner, analytics,  AI,  integration,  audit  and security components remain valuable.  The new  client,  affiliate,  
+commercial, sales, placement, billing, invoice and collection capabilities should be connected around that core  
+rather than replacing it.
+Approval requested
+Approve a phased expansion programme that begins with architecture and baseline protection, proceeds 
+through client and commercial foundations, then extends recruitment delivery, and only afterward adds 
+placement, billing, invoicing, collections, dashboards and production deployment. Approval should be 
+conditional on regression evidence at every phase.
+How to Use This Report
+Management can use Sections 1-5 to understand the business case and target operating model. Product and  
+technical reviewers can use Sections 6-15 to assess integration, architecture, data, security and deployment. The  
+detailed schedule in Sections 16-19 provides phase durations, dependencies, deliverables and approval gates.  
+The final sections contain risks, decisions required and a complete requirement-to-delivery mapping.
+Contents
+1. Executive Decision Summary
+2. Current Software Baseline and Protected Assets
+3. New Business Scope and Target Operating Model
+4. Recommended Product and Workspace Architecture
+5. End-to-End Business Workflow
+6. Integration with the Existing Frontend
+7. Integration with the Existing Backend
+8. Data Model and Migration Strategy
+9. Detailed Module Integration Plan
+10. AI, Sourcing and Communications Strategy
+11. Security, Privacy and Governance
+12. Regression Prevention and Internal-System Protection
+13. Environments, Deployment and Production Readiness
+14. Testing, UAT and Release Management
+15. Team, Governance and Decision Rights
+16. Detailed Programme Schedule
+
+
+## Page 3
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 3
+17. Phase-by-Phase Delivery Instructions
+18. Risk Register and Mitigation Plan
+19. Approval Gates and Management Decisions
+20. Requirement-to-Implementation Traceability
+Appendices: acceptance criteria, terminology and launch checklist
+1. Executive Decision Summary
+The new requirements change the nature of the product. The current ACME RMM primarily manages internal  
+recruitment delivery: requisitions, candidates, applications, interviews, offers and pre-boarding. The target product  
+must  also  serve  external  corporate  clients  and  affiliate  companies,  support  commercial  validation  before  
+recruitment begins, manage client submissions and decisions, confirm placements, generate billing instructions,  
+issue invoices, track collections and provide revenue and profitability dashboards.
+The correct target is not a set of disconnected portals. The recommended design is one shared platform with role-
+based  workspaces.  ACME  staff,  corporate  clients,  affiliates,  candidates,  sales  users,  finance  users  and  
+management should use different interfaces but operate on the same controlled data model. A requirement  
+created by a client must remain connected to the contract that authorized it, the recruiter who delivered it, the  
+candidates submitted against it, the placement that resulted from it, and the invoice and payment that completed  
+the commercial lifecycle.
+A direct rewrite would create unacceptable risk. The current software already contains working recruitment flows  
+and supporting security, audit and event foundations. Rewriting those areas while simultaneously adding 17 new  
+modules would make it difficult to distinguish new-feature defects from regressions. The recommended approach  
+is additive domain expansion, backward-compatible interfaces, feature flags, isolated migrations, parallel testing  
+and a staged release sequence.
+Recommended decision
+Proceed, but through controlled phases
+Approve the concept and architecture now. Approve development funding and staffing in increments. Do not 
+approve a single large all-at-once rewrite. Require a working demonstration, regression evidence and 
+management acceptance at the end of each major phase before releasing the next budget or activating the 
+next production capability.
+Expected strategic outcomes
+ A single platform for internal ACME recruitment, affiliate recruitment and external client recruitment services.
+ A controlled client experience for requirement submission, candidate review, interviews, offers, onboarding visibility 
+and invoice tracking.
+ Commercial discipline through contract, rate-card, SLA and sales approval checks before recruiters begin work.
+ Traceable recruitment revenue from successful placement through billing instruction, invoice, payment allocation 
+and revenue recognition.
+ Management visibility into recruiter productivity, client performance, profitability, aging, collection efficiency and 
+operational risk.
+ A production-oriented architecture that can move from local trial mode into a secure company-managed 
+deployment.
+
+
+## Page 4
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 4
+Planning assumption
+A realistic baseline programme is approximately 32-36 weeks for a controlled enterprise implementation using two 
+parallel delivery squads plus shared quality, security and platform support. A smaller single-team implementation  
+may require 40 weeks or more. An accelerated 24-26 week programme  is possible only if  ACME assigns  
+experienced frontend, backend, database, DevOps, QA, security and business owners from the beginning and  
+avoids repeated scope changes.
+2. Current Software Baseline and Protected Assets
+The current software should be treated as an asset rather than disposable prototype code. Its recruitment core  
+already provides the structure needed for the new portal. Before expansion begins, the team must create a  
+verified baseline so that every later change can be compared against a known working state.
+Existing capabilities to preserve
+Protected area Current value Expansion approach
+Requisitions Role demand, approval routing, job details 
+and operational ownership
+Extend with client ownership, contracts, 
+sales review and commercial fields.
+Candidates Permanent talent profiles, documents, skills 
+and candidate history
+Reuse as the master candidate record 
+across internal, affiliate and client 
+recruitment.
+Applications and Pipeline Candidate-to-requisition relationship and 
+stage movement
+Extend with sourcing, engagement, client 
+submission and richer status rules.
+Interviews Scheduling, panel participation and 
+feedback
+Extend with client interview types, external 
+meeting providers, recording and 
+transcription controls.
+Offers Compensation, approval and status tracking Extend to support client-issued and ACME-
+issued offers, signature and commercial 
+consequences.
+Pre-boarding Joining tasks and readiness Expand into country/client-specific 
+onboarding cases.
+Planner Tasks, meetings, deadlines and timeline Use as the shared operational work queue 
+across all new domains.
+AI and recommendations Local scoring and assisted analysis 
+foundations
+Expand into requirement intelligence, 
+sourcing, engagement and screening with 
+governance.
+Audit and outbox Traceability and asynchronous event 
+foundations
+Use for every client, commercial, finance 
+and integration action.
+Role and tenant controls User access and tenant-aware data 
+boundaries
+Extend into organization-level access and 
+separation of duties.
+Mandatory baseline actions before coding
+1. Create a Git tag for the latest verified working build and a dedicated feature branch for the portal expansion.
+2. Create a full source backup, database backup and environment inventory. Store the backup outside the active  
+development folder.
+3. Run the existing build, unit, API, security, UI and end-to-end tests and save the results as baseline evidence.
+
+
+## Page 5
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 5
+4. Record every current route, backend endpoint, database table, role, permission, provider configuration and  
+known defect.
+5. Record the current workflows with screenshots or short videos so that later UI changes can be compared  
+against the baseline.
+6. Define which current modules are frozen, which may be extended, and which may only be changed through an  
+approved technical decision.
+Non-negotiable protection rule
+No developer or AI coding agent should remove, rename, relocate or broadly rewrite a working module 
+merely to make the new architecture look cleaner. Refactoring is permitted only when it is necessary, is 
+covered by regression tests, and can be rolled back independently.
+3. New Business Scope and Target Operating Model
+The specification requires support for corporate client recruitment requests, affiliate-company recruitment, internal  
+ACME recruitment, AI-assisted recruitment operations, recruitment revenue, billing and collections. This expands  
+the platform from an applicant-tracking tool into a recruitment services operating system.
+Figure 1. Recommended target operating model.
+Organizational model
+ACME should remain the platform operator. External clients and affiliate companies should be represented as  
+organizations inside the ACME tenant or platform domain. This structure allows authorized ACME users to work  
+across organizations while ensuring that each client sees only its own requirements, submissions, interviews,  
+offers, invoices and payments.
+
+
+## Page 6
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 6
+The  organization  model  should  distinguish  internal  ACME  entities,  affiliates,  corporate  clients,  partners  and 
+agencies. It should also distinguish the requesting organization, hiring organization, employing organization and  
+billing organization because these may differ in outsourced staffing or affiliate arrangements.
+Primary workspaces
+Workspace Users Purpose
+ACME Internal Workspace Recruitment, sales, finance, management 
+and administration users
+Full operational control according to role and 
+organization access.
+Client and Affiliate Portal Client administrators, HR, hiring managers, 
+interviewers and finance viewers
+Requirement submission, candidate review, 
+interviews, offers, onboarding visibility and 
+invoice status.
+Candidate Portal Applicants and selected candidates Application, profile, documents, interview, 
+offer, consent and onboarding activities.
+Management Intelligence Executives and authorized managers Cross-domain reporting, profitability, 
+productivity, client performance, risk and 
+collections.
+Why one shared platform is essential
+Separate applications would force duplicate records and synchronization. A client requirement might exist in one  
+portal, the candidate pipeline in another, and the invoice in a finance system with no reliable link between them.  
+The shared platform model preserves one business identity chain from client and contract through requirement,  
+candidate application, placement, billing, invoice and payment. This improves operational control and provides  
+trustworthy management reporting.
+4. Recommended Product and Workspace Architecture
+The frontend should remain a React/Vite application using a shared design system, API client, authentication  
+framework and route shell. New role-based layouts can be added without duplicating the entire frontend. The  
+backend should remain Node.js/Express in the near term but should be reorganized into domain modules so that  
+commercial and finance logic does not become mixed into existing recruitment routes.
+Frontend architecture
+The existing ACME internal shell should remain the primary staff workspace. The new client portal should reuse  
+shared  components  such  as  authentication,  form  controls,  tables,  dialogs,  notifications,  error  handling  and  
+responsive  layout,  while  exposing  a  simpler  client-specific  navigation.  Candidate  screens  should  remain  
+separated from staff and client routes. Shared code should be located in common component, service and  
+design-token folders; business-specific screens should remain inside domain modules.
+ Preserve existing internal routes and URLs during the expansion period.
+ Add new route groups such as /client, /commercial, /placements, /billing, /invoices and /collections.
+ Use feature flags to hide incomplete modules in normal user sessions.
+ Use role and organization guards at route entry, while relying on the backend as the final authorization layer.
+ Use one API client with standard correlation IDs, error envelopes, CSRF/session handling and retry rules.
+ Keep dashboard cards connected to filtered source records rather than static totals.
+
+
+## Page 7
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 7
+Backend architecture
+The backend should be divided into clear domains: organizations, commercial terms, requisitions, assignments,  
+sourcing, engagement, screening, client submissions, interviews, offers, onboarding, placements, billing, invoices, 
+collections, dashboards, AI, integrations and audit. Each domain should contain routes, validation schemas,  
+services, repositories, permissions, events and tests. This prevents a large server entry file from becoming the  
+location for every new rule.
+Backend layer Responsibility Rule
+Route/controller HTTP contract, parsing and response 
+creation
+Must remain thin; no long business 
+calculations.
+Validator Request shape, data type and required-field 
+validation
+Reject invalid data before business 
+processing.
+Service Business rules, state transitions and 
+orchestration
+Owns the decision logic and transaction 
+boundary.
+Repository Tenant- and organization-scoped database 
+access
+No unscoped data reads.
+Permission policy Role, organization and record authorization Backend enforcement is mandatory.
+Event/outbox Deferred email, AI, calendar and provider 
+work
+External provider failure must not corrupt 
+core records.
+Audit Actor, action, entity, before/after and result High-value actions must always be 
+traceable.
+5. End-to-End Business Workflow
+
+
+
+## Page 8
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 8
+Figure 2. Complete business lifecycle required by the expanded platform.
+The workflow must be implemented as connected state machines rather than independent screen actions. A  
+requirement cannot enter recruitment delivery until the client is approved and the commercial review has passed.  
+A placement cannot become billable until joining is confirmed. An invoice cannot be issued until an approved  
+billing instruction exists. A payment cannot close an invoice until it has been allocated. Each stage therefore has  
+explicit prerequisites, permissions, state transitions and evidence.
+Business identity chain
+Record Role in the lifecycle
+Organization The client, affiliate or internal ACME entity requesting the 
+service.
+Contract and rate card The commercial authority for the recruitment service and fee.
+Requirement The approved hiring demand.
+Application The candidate-to-requirement relationship that moves through 
+recruitment stages.
+Client submission The deliberate presentation of selected candidates to the 
+requesting organization.
+Interview and offer The evaluation and hiring-decision records.
+Onboarding case The activities required for joining.
+Placement The confirmed successful joining event and commercial 
+outcome.
+Billing instruction The operational request to finance to invoice the placement.
+Invoice and payment The receivable, collection and allocation records.
+Revenue recognition The accounting recognition event defined by finance policy.
+State transition principles
+ Statuses must be changed through approved service methods, not arbitrary database updates.
+ Every transition must verify the current state, requested state, actor permission and prerequisite records.
+ High-risk transitions require confirmation, reason and supporting evidence.
+ The previous state, new state, actor, time and correlation ID must be retained.
+ Notifications and external integrations should be triggered through outbox events after the business transaction 
+commits.
+ Dashboard metrics should be derived from the same state records used by the operational workflow.
+6. Integration with the Existing Frontend
+The frontend integration should occur through new modules and route groups rather than by rebuilding the current 
+screens. The existing sidebar, top navigation, command center and recruitment modules can remain visible to  
+current internal users. New client, commercial and finance screens can be introduced behind feature flags and  
+permissions.
+
+
+## Page 9
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 9
+Where the new modules should appear
+Capability Integration location UI responsibility
+Clients & Affiliates New internal module near Administration or 
+Sales
+Organization list, registration approvals, 
+contacts, billing profiles and client health.
+Contracts & Rate Cards New Sales/Commercial section Contract versions, fees, SLA and validity.
+Requirements Extend existing Requisitions Add client, contract, sales status and service 
+ownership.
+Recruiter Assignment Extend Requisitions and Command Center Unassigned work queue, workload and 
+assignment recommendations.
+Sourcing & Engagement New recruitment modules linked to 
+Candidates and Pipeline
+Provider search, source tracking, messages 
+and structured responses.
+Client Submissions New module between Pipeline and 
+Interviews
+Submission batches, client decisions and 
+review history.
+Placements New module after Onboarding Joining confirmation, fee calculation and 
+guarantee period.
+Billing, Invoices, Collections New Finance navigation group Commercial processing and receivable 
+management.
+Client Portal Separate role-based shell Client-only dashboard and workflow pages.
+Management Dashboards Extend Analytics Recruitment, sales, finance and profitability 
+views.
+Frontend compatibility rules
+1. Do not remove or rename an existing route until an automated redirect and regression test exist.
+2. Do not replace a working list or form with a new shared component until the shared component has equivalent  
+validation, loading, empty, success and error states.
+3. Do not expose incomplete backend actions as active buttons. Hide them behind feature flags or label them as  
+configuration required.
+4. Keep the current internal role preview or demo functionality restricted to development and test environments.
+5. Add client and finance routes as separate lazy-loaded modules to reduce the risk of breaking the main  
+recruitment bundle.
+6. Use consistent detail drawers or pages so selecting a client, requirement, candidate, placement or invoice  
+always opens the related backend record.
+7. Add navigation tests for every clickable card, table row, action button and dashboard metric.
+Client portal integration
+The client portal should not be implemented by exposing the internal ACME workspace with hidden menus. It  
+should  use  a  dedicated  route  shell  and  client-specific  components  because  the  information  hierarchy  and  
+permissions differ. However, it can reuse the design system, API client, authentication components, document  
+viewer,  tables,  dialogs  and  notifications.  This  balance  avoids  code  duplication  without  exposing  internal  
+operations.
+
+
+## Page 10
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 10
+7. Integration with the Existing Backend
+The backend must remain the authoritative owner of business rules. The browser may suggest allowed actions,  
+but the server decides whether the action is permitted. New domains should be mounted beside existing routes  
+and use shared middleware for authentication, tenant context, organization access, correlation IDs, security  
+headers, CSRF, rate limiting and error handling.
+Recommended module structure
+Domain New or extended Primary responsibilities
+Organizations New Client and affiliate identity, contacts, 
+verification, approval and user membership.
+Commercial New Contracts, rate cards, SLA and sales 
+approval.
+Requisitions Extended Client ownership, commercial readiness and 
+expanded status model.
+Assignments New/extended Recruiter workload, expertise, priority and 
+target dates.
+Sourcing New External and internal provider abstraction, 
+source evidence and imports.
+Candidates/Applications Extended Engagement fields, source tracking and 
+client-delivery context.
+Screening New Questionnaires, voice sessions, transcript 
+and recruiter review.
+Client Submissions New Submitted candidate batches and client 
+decisions.
+Interviews/Offers/Onboarding Extended Client workflows, provider events and 
+employment model.
+Placements New Joining confirmation, fee calculation, 
+guarantee and billing eligibility.
+Billing/Invoices/Collections New Instruction, receivable, payment allocation, 
+aging and escalation.
+Dashboards Extended Backend-owned aggregations and traceable 
+drill-down.
+AI/Integrations/Audit Extended Governed AI runs, provider readiness, retry 
+and traceability.
+Transaction boundaries
+High-value operations must be transactional. For example, approving a client requirement should update the  
+commercial review, requirement state, approval history, audit record and outbox events together. Confirming a  
+placement should create or update the placement, fee calculation, billing eligibility, requirement fill count, audit  
+evidence and notification event together. If any mandatory part fails, the transaction should roll back instead of  
+leaving partial data.
+
+
+## Page 11
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 11
+Backward-compatible API strategy
+Existing endpoints should continue returning their current required fields while new fields are added as optional or  
+versioned extensions. When a response shape must change materially, create a new endpoint or API version  
+rather than silently breaking the current frontend. Deprecation should be documented and tested before old  
+endpoints are removed.
+8. Data Model and Migration Strategy
+The expanded platform requires new data domains, but migration must remain additive. Existing tables should not 
+be dropped or renamed during early phases. New nullable foreign keys and new tables can be added first,  
+populated and verified, then made mandatory only after all active records have valid values.
+Core new entities
+Entity group Purpose
+organizations, organization_contacts, organization_users Client, affiliate and internal organizational identity and access.
+client_contracts, rate_cards, service_level_agreements Commercial authority, pricing and delivery commitments.
+recruiter_assignments, recruiter_expertise Work allocation and advisory assignment.
+engagement_threads, engagement_messages, 
+delivery_attempts
+Multi-channel candidate communications.
+screening_sessions, responses, transcripts, evaluations Structured and AI-assisted screening evidence.
+client_submissions, client_review_decisions Controlled disclosure and client decisions.
+placements, placement_fee_calculations Successful joining and commercial value.
+billing_instructions, invoices, invoice_lines, invoice_events Finance workflow and receivable records.
+payments, payment_allocations, collection_actions Collections and aging.
+revenue_recognition_events Finance-approved recognition history.
+Safe migration sequence
+1. Create new tables and indexes without changing current application behavior.
+2. Add optional organization and commercial references to requisitions and related records.
+3. Create a default ACME Internal organization and backfill current records into it.
+4. Run data-quality reports to identify missing or invalid references.
+5. Update backend repositories to read new references while maintaining legacy fallback behavior.
+6. Update frontend screens to display organization and commercial data behind feature flags.
+7. After verification, require the new references for newly created records.
+8. Only after production stabilization should legacy fallback paths be deprecated.
+Production database direction
+The local trial can continue using SQLite during early development, but the expanded production service should  
+use a managed relational database with automated backup, point-in-time recovery, encryption, monitoring and  
+controlled migrations. The migration runner must support both local and production dialects or the project should  
+
+
+## Page 12
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 12
+adopt one production database early enough to test all SQL, indexes, transactions and concurrency behavior  
+before launch.
+9. Detailed Module Integration Plan
+9.1 Client and Affiliate Portal
+Build a separate client-facing workspace connected to the shared backend. Registration creates an organization,  
+primary contact, user account, verification records and approval case. Email and mobile verification should be  
+completed before ACME reviews the organization. Approval, rejection, suspension and clarification must be  
+explicit states with audit history. After approval, the client dashboard should display only records belonging to that  
+organization.
+ Registration and verification
+ ACME approval queue
+ Company profile and billing profile
+ Client user administration
+ Dashboard and requirement submission
+ Organization-scoped permissions
+9.2 Contracts, Rate Cards and Sales Approval
+Commercial terms should be a first-class domain. Requirements should reference active contracts and rate cards  
+rather than copying unverified fee fields. Sales approval should check contract validity, pricing, SLA, currency,  
+payment terms and relevant exceptions. Blocking issues should prevent recruitment assignment until resolved.
+ Contract versions and documents
+ Rate-card items
+ SLA definitions
+ Commercial readiness service
+ Sales approval history
+ Exception and escalation workflow
+9.3 Requirement and Recruiter Assignment
+Extend  the  existing  requisition  model  with  organization  ownership,  client  contact,  sales  owner,  recruitment  
+manager,  commercial  references  and  expanded  state  transitions.  Generate  requirement  numbers  on  the  
+backend. After sales approval, the recruitment manager should assign recruiter, sourcer, priority, SLA and target  
+closure date using workload and expertise information.
+ Client requirement form
+ Backend numbering
+ Commercial gate
+ Assignment dashboard
+ Workload and expertise calculation
+ Planner and notification creation
+9.4 AI Requirement Analysis and Candidate Sourcing
+Expand  the  current  JD  optimizer  into  requirement  intelligence  that  extracts  skills,  certifications,  experience, 
+industry,  salary  and  location,  then  produces  search  keywords,  Boolean  strings,  matching  rules,  screening  
+questions and an interview framework. Sourcing should use provider adapters for job boards, SharePoint, talent  
+pools, previous applicants and referrals. Until credentials exist, providers must report mock, sandbox or not  
+configured status honestly.
+ Versioned analysis runs
+
+
+## Page 13
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 13
+ Human review and apply action
+ Provider abstraction
+ Source tracking
+ Duplicate detection
+ Provider health and retry
+9.5 Candidate Engagement and AI Screening
+Add a unified communication thread across email, WhatsApp, SMS and portal messages. Candidate responses  
+should be stored as both messages and structured fields such as interest, notice period, salary expectation and  
+availability. Voice or automated screening should require explicit consent, save question and response evidence,  
+and produce a recruiter-reviewable evaluation. No automated rejection should be irreversible without human  
+confirmation.
+ Communication consent
+ Templates and delivery attempts
+ Structured response extraction
+ Screening sessions
+ Recording and transcript retention
+ Recruiter review and decision
+9.6 Client Submission and Interview Management
+Introduce a client submission record so clients can see only candidates intentionally submitted to them. The client  
+can shortlist, reject, hold, request more profiles or request an interview. The existing interview module should  
+support client interview types and external meeting providers. Internal interview records should commit before  
+provider calls, which should be processed asynchronously through the outbox.
+ Submission batches
+ Masked candidate views
+ Client decisions
+ Interview request and availability
+ Teams/Zoom/Meet adapters
+ Scorecards, recordings and summaries
+9.7 Offer and Onboarding Extension
+Extend offers to distinguish the hiring organization, employing organization, offer issuer and billing organization.  
+Support client approval and digital signature without forcing every offer through the same route. Expand pre-
+boarding into onboarding cases generated from templates based on country, client, employment model and visa  
+requirements.
+ Offer versions
+ Approval and signature events
+ Offer status history
+ Onboarding templates
+ Document and verification tasks
+ Joining confirmation
+9.8 Placement, Billing and Revenue
+Create a placement when joining is confirmed. The placement links the client, requirement, candidate, application, 
+recruiter, contract and joining date. Fee calculation must retain inputs, formula and version. An approved billing  
+instruction then allows finance to create an invoice. Payments must be stored separately and allocated to one or  
+more invoices. Revenue recognition should follow finance-approved policy and should not be assumed to be  
+identical to invoice or payment date.
+
+
+## Page 14
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 14
+ Placement confirmation
+ Fee calculation evidence
+ Billing instruction approval
+ Invoice and status history
+ Payments and allocations
+ Aging, collections and recognition
+9.9 Dashboards and Management Reporting
+Build dashboards only after the operational records exist. Metrics should be returned by backend aggregation  
+APIs and every card should drill into the filtered source records. Recruitment, recruiter, sales, finance and  
+management dashboards must use consistent definitions, date ranges, currencies and organization filters.
+ Operational funnel
+ Productivity and SLA
+ Revenue and profitability
+ Invoices and aging
+ Client and affiliate performance
+ Traceable drill-down
+10. AI, Sourcing and Communications Strategy
+The  new  requirements  include  AI  requirement  analysis,  sourcing,  matching,  engagement,  voice  screening,  
+interview support, transcription and evaluation. These should not be implemented as unrelated API calls scattered 
+across routes. ACME should maintain one governed AI service layer with provider adapters, prompt and model  
+versions, cost controls, redaction, evidence, fallback and human review.
+AI architecture principles
+Principle Implementation expectation
+Deterministic core Scoring and eligibility rules should remain reproducible and 
+testable where possible.
+Provider abstraction OpenAI, Azure OpenAI or another approved provider can be 
+selected without changing business routes.
+Human review AI recommendations do not approve clients, reject candidates 
+permanently, issue offers or create invoices.
+Evidence Outputs show factors, missing data, confidence, prompt/model 
+version and reviewer action.
+Privacy Only necessary data is sent to providers; PII is redacted where 
+possible.
+Fallback Core workflows remain usable when external AI is unavailable.
+Cost control Usage is logged by tenant, organization, module, user and 
+model.
+Auditability Input reference, output, action and final human decision are 
+traceable.
+
+
+## Page 15
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 15
+Sourcing provider strategy
+Each external sourcing platform should be integrated through a documented adapter. Development can proceed  
+without live credentials by using mock payloads, sandbox fixtures, provider contract tests and health statuses. A  
+provider should never be displayed as live solely because configuration fields exist. Production activation requires  
+credentials, legal or commercial permission, successful sandbox tests, rate-limit handling, webhook verification  
+and monitoring.
+Communication strategy
+Email, WhatsApp, SMS and portal messages should share a common communication model. The system should  
+retain the channel, template, sender, recipient, provider reference, delivery state, consent basis and response.  
+Structured candidate information extracted from messages should be flagged as suggested until confirmed when  
+confidence is low. Retention and access rules must differ for operational messages, recordings and financial  
+communications.
+11. Security, Privacy and Governance
+The  expanded  platform  will  contain  candidate  personal  data,  client  commercial  terms,  compensation,  tax  
+information, invoices, payments, recordings and AI outputs. Its security model must therefore be stronger than a  
+demonstration application. Security should be built into the data model, permissions, workflows and deployment  
+rather than added only before launch.
+Access-control model
+Authorization must evaluate the authenticated user, platform tenant, organization memberships, role, permission,  
+record organization, action and current workflow state. Client users should never gain access to the broader  
+candidate database. Finance users should not automatically receive candidate screening details. Recruiters  
+should not automatically receive write-off authority. Separation of duties should apply to commercial approval,  
+placement confirmation, billing approval, invoice issue, payment allocation and write-off.
+Required security controls
+ Enterprise authentication for staff and secure verified access for clients and candidates.
+ Organization-level and object-level authorization on every backend query and mutation.
+ PII masking and role-scoped document access.
+ Encrypted transport, managed secrets and encrypted storage.
+ CSRF protection, secure cookies, session rotation, rate limiting and security headers.
+ Document type and size validation, malware scanning and signed access links.
+ Consent, retention and deletion controls for communications, recordings and AI processing.
+ Immutable or append-only status histories for finance and audit-critical actions.
+ Correlation IDs and centralized monitoring for security and operational investigation.
+ Independent penetration testing and remediation before production launch.
+Privacy and retention decisions required
+ACME must decide how long candidate profiles, unsuccessful applications, messages, recordings, transcripts,  
+onboarding documents, offers, invoices and audit evidence are retained. The software can enforce approved  
+policies,  but  legal,  HR,  finance  and  information-security  owners  must  define  those  policies.  Regional  data  
+residency and cross-border transfer requirements should be reviewed for the countries in which ACME and its  
+clients operate.
+
+
+## Page 16
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 16
+12. Regression Prevention and Internal-System Protection
+Figure 3. Safe integration and release model.
+Preventing disruption requires technical and procedural controls. The existing internal system should continue  
+running while the new modules are built and tested. Incomplete features should be disabled by default. Database  
+migrations should be forward-only and reversible through backups or compensating migrations. Each phase  
+should be deployable independently and should not require all later phases to be completed.
+Required engineering controls
+Control How it protects the existing system
+Protected baseline Tag and archive the latest working version; preserve test 
+evidence and known-defect list.
+Feature branches Develop new domains outside the release branch and merge 
+only after review.
+Feature flags Allow new routes, buttons and background jobs to be disabled 
+instantly.
+Backward-compatible migrations Add tables/columns first; avoid destructive changes during 
+active development.
+Contract tests Verify frontend-backend and provider contracts before 
+integration.
+Regression suite Run build, unit, API, security, UI and end-to-end tests after 
+every merge.
+Staging data Use synthetic multi-organization data; never test with 
+uncontrolled real records.
+
+
+## Page 17
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 17
+Control How it protects the existing system
+Pilot release Enable new modules for a small authorized group before 
+general rollout.
+Rollback package Maintain the prior application image, database backup and 
+rollback procedure.
+Observability Use logs, metrics, traces and correlation IDs to detect failure 
+quickly.
+Change rules for Codex and developers
+ Audit before editing. Confirm the current behavior and tests of a module before changing it.
+ Prefer extension points and new files over editing a large number of unrelated existing files.
+ Do not move business logic into the frontend to avoid backend work.
+ Do not bypass permissions or tenant filters to make a demo succeed.
+ Do not create fake successful provider responses in production mode.
+ Do not mark a phase complete without test output, changed-file summary, migration notes and remaining 
+limitations.
+ Do not combine major UI refactoring, database restructuring and business-rule changes in the same release.
+13. Environments, Deployment and Production Readiness
+Figure 4. Recommended production deployment architecture.
+
+
+## Page 18
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 18
+Environment model
+Environment Purpose Data and provider rules
+Development Daily engineering and automated tests Local or isolated database, mock providers, 
+synthetic data.
+Integration/Test Shared API, provider and migration testing Synthetic data, sandbox providers, frequent 
+reset.
+Staging/UAT Production-like user acceptance and 
+performance testing
+Managed database, production-like security, 
+no uncontrolled real data.
+Production Official company and client use Independent database, storage, secrets, 
+monitoring, backups and approved 
+providers.
+Disaster Recovery Recovery or regional failover where required Replicated or restorable data and 
+documented activation procedure.
+Recommended deployment components
+The React frontend can be deployed through a managed static web or application hosting service. The Node.js  
+API and background workers should be deployed as managed containers or application services. Production  
+should use a managed relational database, managed object storage for documents, a secret manager, a queue  
+or messaging service for provider work, centralized monitoring, HTTPS, a web application firewall and company-
+controlled DNS. Azure is a logical option if ACME already uses Microsoft 365, Entra ID, Teams and Microsoft  
+Graph, but the architecture can be implemented on another approved cloud.
+Production launch prerequisites
+ Company-controlled domain and valid TLS certificates.
+ Managed production database with tested backup and point-in-time restore.
+ Object storage with malware scanning and access logging.
+ Secret manager with separate development, staging and production credentials.
+ Enterprise identity, MFA and approved client authentication model.
+ CI/CD pipeline with tests, security scans, migration validation and approval gates.
+ Central logs, metrics, traces, alerts and on-call ownership.
+ Documented incident response, recovery and rollback procedures.
+ User acceptance sign-off, privacy approval, penetration-test closure and support readiness.
+14. Testing, UAT and Release Management
+Testing must verify business behavior rather than only page rendering. Every new module should include unit  
+tests for business rules, repository tests for organization scoping, API tests for permissions and errors, frontend  
+tests for interaction and accessibility, and end-to-end tests for the connected workflow. Financial calculations and  
+status transitions require especially strong automated coverage.
+Minimum test layers
+Test layer Examples
+Unit Fee calculations, status rules, assignment scoring, aging buckets, 
+AI fallback.
+
+
+## Page 19
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 19
+Test layer Examples
+Repository/data Tenant and organization filters, joins, indexes, transaction rollback.
+API Validation, permissions, idempotency, error envelopes and audit 
+creation.
+Frontend component Forms, tables, dialogs, loading states, field errors and route guards.
+End-to-end Client registration through requirement, placement, invoice and 
+payment.
+Security IDOR, cross-organization access, session, CSRF, upload and rate-
+limit tests.
+Performance Large candidate lists, dashboard aggregations, concurrent 
+submissions and invoice aging.
+Recovery Database restore, provider outage, queue retry and application 
+rollback.
+UAT scenarios
+User acceptance testing should be performed by real representatives from sales, recruitment, HR, finance,  
+information security, management and a pilot client or affiliate. Each scenario should start with a business  
+objective and end with verified data and audit evidence. Button-level testing alone is insufficient.
+ Register, verify and approve a new corporate client.
+ Create a contract and rate card, then submit and commercially approve a requirement.
+ Assign a recruiter and verify planner, notification and workload updates.
+ Analyze the requirement, source candidates, engage them and complete screening.
+ Submit candidates to the client, record shortlist decisions and schedule interviews.
+ Complete scorecards, create and accept an offer, and finish onboarding.
+ Confirm placement, calculate the fee, approve billing instruction and issue an invoice.
+ Record partial and full payment, verify allocation, aging and management dashboards.
+ Attempt unauthorized cross-client access and verify denial and audit evidence.
+ Simulate provider failure and confirm the core workflow remains intact.
+15. Team, Governance and Decision Rights
+The programme requires business ownership as well as development. Technology cannot decide contract rules,  
+replacement  guarantees,  revenue  recognition,  invoice  approval  authority,  candidate  retention  or  recording  
+consent. ACME should establish a programme steering group and a working product team with clear decision  
+rights.
+Recommended roles
+Role Primary responsibility
+Executive sponsor Approves scope, budget, policy and launch risk.
+Product owner Prioritizes requirements, accepts features and resolves business 
+ambiguity.
+Recruitment process owner Defines delivery workflow, SLA and recruiter responsibilities.
+Sales/commercial owner Defines contract, rate-card and approval rules.
+
+
+## Page 20
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 20
+Role Primary responsibility
+Finance owner Defines billing, invoice, payment, aging and recognition policy.
+Technical lead Owns architecture, code quality, migration and release integrity.
+Frontend and backend engineers Build modules and tests through agreed interfaces.
+Database/DevOps engineer Owns environments, database, CI/CD, backups and monitoring.
+QA lead Maintains regression evidence and release acceptance.
+Security/privacy owner Approves access, data handling, recording, providers and launch 
+controls.
+Change and training owner Prepares users, support material and rollout communication.
+Decision process
+The product owner should approve functional acceptance, while the technical lead and QA lead approve technical  
+readiness. Security and privacy owners should approve sensitive capabilities such as recordings, AI processing,  
+cross-border providers and document retention. Finance should approve fee and revenue calculations. A phase  
+should not be promoted to staging or production without the required signatures.
+16. Detailed Programme Schedule
+The following schedule is a baseline for planning and approval. It assumes two delivery squads working in  
+parallel: one focused on client/commercial/recruitment expansion and one focused on placement/finance/platform  
+capabilities, supported by shared QA, security and DevOps. Exact dates should be finalized after the baseline  
+audit and team assignment.
+Phase Work package Weeks Duration Dependency Approval deliverable
+0 Baseline protection 
+and architecture
+1-2 2 wks All later phases Approved 
+architecture, baseline 
+tests, data and API 
+inventory
+1 Organization, client 
+and affiliate 
+foundation
+3-6 4 wks Phase 0 Registration, 
+verification, approval, 
+client shell
+2 Contracts, rate cards 
+and sales approval
+5-9 5 wks Phase 0-1 Commercial domain 
+and requirement gate
+3 Requirement 
+extension and 
+recruiter assignment
+7-12 6 wks Phase 1-2 Client requirements, 
+numbering, workload, 
+assignment
+4 Requirement 
+intelligence and 
+sourcing foundation
+10-15 6 wks Phase 3 AI analysis, internal 
+sourcing, provider 
+framework
+5 Engagement and 
+screening
+13-19 7 wks Phase 3-4 Communications, 
+structured responses, 
+screening
+6 Client submissions 
+and interview 
+extension
+17-22 6 wks Phase 5 Client review, 
+interview scheduling 
+and decisions
+
+
+## Page 21
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 21
+Phase Work package Weeks Duration Dependency Approval deliverable
+7 Offer and onboarding 
+extension
+20-25 6 wks Phase 6 Offer models, 
+signature adapter, 
+onboarding cases
+8 Placement and fee 
+calculation
+22-27 6 wks Phase 7 Placement, fee 
+evidence, billing 
+eligibility
+9 Billing, invoices and 
+collections
+25-31 7 wks Phase 8 Billing instruction, 
+receivables, 
+payments and aging
+10 Dashboards and 
+management 
+reporting
+28-32 5 wks Operational data 
+available
+Recruitment, sales, 
+finance and 
+management 
+dashboards
+11 Production hardening, 
+UAT and launch
+30-36 7 wks All core phases Managed 
+infrastructure, 
+security, UAT, 
+deployment and 
+support
+Schedule interpretation
+The weeks overlap intentionally. Commercial work can continue while the client shell is being finalized, and  
+platform hardening can begin before all dashboards are complete. However, the dependency gates remain strict.  
+Client submissions should not be finalized before client access and application permissions are stable. Billing  
+should not be implemented against an undefined placement model. Dashboards should not be accepted until their 
+source transactions and definitions are stable.
+Management review cadence
+Cadence Purpose Expected output
+Weekly delivery review Progress, blockers, defects and next-week 
+plan
+Updated plan, risk actions and demo 
+evidence.
+Fortnightly product review Business acceptance of completed 
+capabilities
+Accepted stories, clarifications and change 
+decisions.
+Monthly steering committee Scope, budget, risk, dependencies and 
+provider readiness
+Go/hold/replan decisions and executive 
+actions.
+End-of-phase gate Formal acceptance before the next release 
+stage
+Signed acceptance, regression report and 
+rollback readiness.
+Pre-launch readiness review Confirm operational, security, support and 
+recovery readiness
+Production authorization or documented 
+launch blockers.
+17. Phase-by-Phase Delivery Instructions
+Phase 0 - Baseline Protection and Architecture
+Objective: Protect the current system and make the expansion technically governable.
+
+
+## Page 22
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 22
+Work to complete:  Inventory current frontend modules, backend routes, database tables, roles, permissions,  
+providers, tests and defects. Create the target domain map, organization model, status definitions, API standards,  
+migration rules and release controls. Establish feature flags and define the branches and environments.
+Required  deliverable:  Architecture  decision  record,  baseline  test  report,  data  model  draft,  API  inventory,  
+migration approach, risk register and approved phase plan.
+Approval  gate:  Management,  product,  technical,  QA  and  security  owners  approve  the  baseline  and  no-
+regression rules.
+Phase 1 - Organization, Client and Affiliate Foundation
+Objective: Create secure organization and client-user capabilities without changing recruitment delivery.
+Work  to  complete:  Add  organization  tables  and  permissions.  Build  registration,  email/mobile  verification  
+abstraction, ACME approval queue, company profile, billing profile, client user membership and client portal shell.  
+Backfill existing records into ACME Internal.
+Required deliverable: Approved client can log in and see only its own empty dashboard; current internal users  
+continue working unchanged.
+Approval gate: Security tests prove organization isolation; product owner accepts registration and approval.
+Phase 2 - Contracts, Rate Cards and Sales Approval
+Objective: Create the commercial authority required before recruitment work begins.
+Work to complete: Build contract versions, rate cards, SLA, payment terms, documents, commercial readiness  
+checks, sales review and exceptions. Extend requirements with commercial references but keep legacy internal  
+recruitment supported.
+Required deliverable:  A client requirement with no valid contract is blocked with a clear reason; approved  
+commercial terms allow progression.
+Approval gate: Sales and finance owners sign off rules and test calculations.
+Phase 3 - Requirement Extension and Recruiter Assignment
+Objective: Connect client requirements to the existing requisition core and operational ownership.
+Work to complete:  Extend forms and APIs with organization, contacts, service ownership, priority, SLA and  
+target closure. Generate requirement numbers on the backend. Add unassigned queue, workload, expertise,  
+assignment, reassignment and planner events.
+Required deliverable: Approved requirement appears in the correct internal dashboards and can be assigned  
+without breaking existing requisitions.
+Approval gate: Recruitment owner accepts workflow; QA confirms internal-requisition regression.
+Phase 4 - Requirement Intelligence and Sourcing Foundation
+Objective: Improve recruiter preparation and create a safe provider framework.
+Work to complete: Expand JD analysis, store versioned outputs, add Boolean search and screening framework,  
+build internal talent search and provider adapters with mock/sandbox states. Add source identity, campaign and  
+consent tracking.
+Required deliverable:  Recruiter can analyze and approve a sourcing plan and search internal data; provider  
+status is honest and testable.
+
+
+## Page 23
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 23
+Approval gate: AI governance owner and recruitment owner approve evidence and fallback.
+Phase 5 - Engagement and Screening
+Objective: Create traceable candidate contact and structured screening.
+Work to complete: Build communication threads, templates, delivery attempts, candidate responses, consent,  
+structured field extraction and screening sessions. Add voice-provider abstraction without requiring live activation.  
+Add recruiter review and audited decisions.
+Required deliverable: Recruiter can contact, record a response and complete screening while all messages and  
+decisions remain traceable.
+Approval gate: Privacy and recruitment owners approve consent and human review.
+Phase 6 - Client Submission and Interview Extension
+Objective: Give clients controlled access to selected candidates and interview decisions.
+Work  to  complete:  Build  submission  batches,  masked  client  candidate  views,  shortlist/reject/hold/request  
+actions, notifications and interview requests. Extend interviews for client panels and meeting providers through  
+outbox jobs.
+Required deliverable: Client sees only submitted candidates and can request an interview; internal pipeline and  
+planner update correctly.
+Approval gate: Pilot client, security and recruitment owners approve.
+Phase 7 - Offer and Onboarding Extension
+Objective: Support different employment and offer models and structured joining readiness.
+Work to complete:  Add hiring, employing and billing organizations to offers, version offer documents, add  
+signature  adapter  and  client  approvals.  Expand  pre-boarding  to  onboarding  templates,  task  dependencies,  
+document evidence and joining confirmation.
+Required  deliverable:  Accepted  candidate  progresses  through  a  complete  onboarding  case  without  losing 
+linkage to the client requirement.
+Approval gate: HR, legal/privacy and recruitment owners approve.
+Phase 8 - Placement and Fee Calculation
+Objective: Turn successful joining into a controlled commercial placement.
+Work to complete:  Create placements, guarantee periods, recruiter credit, fee calculations, adjustments and  
+billing eligibility. Ensure formulas are versioned and traceable to contract and salary inputs.
+Required deliverable: Joining confirmation produces a placement and explainable billing amount but does not  
+create an invoice automatically.
+Approval gate: Sales and finance owners approve calculations and controls.
+Phase 9 - Billing, Invoices and Collections
+Objective: Manage receivables from billing instruction through payment allocation.
+Work to complete: Build billing instructions, finance approval, invoices, lines, documents, status events, payment 
+records, allocations, aging, reminders, disputes, write-offs and revenue recognition events.
+Required deliverable: Finance can issue an invoice, record partial/full payment and trace every balance change.
+
+
+## Page 24
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 24
+Approval gate: Finance controller and auditor approve; security confirms separation of duties.
+Phase 10 - Dashboards and Reporting
+Objective: Provide trustworthy operational and financial management views.
+Work to complete: Create backend aggregation endpoints, date and currency rules, role-specific dashboards,  
+drill-down filters and export permissions. Reconcile totals to source records.
+Required deliverable: Every dashboard total can be traced to filtered source data and reconciled by owners.
+Approval gate: Management, sales, recruitment and finance owners approve metric definitions.
+Phase 11 - Production Hardening, UAT and Launch
+Objective: Move the expanded platform from controlled staging into company use.
+Work to complete: Provision managed infrastructure, identity, storage, secrets, monitoring, backups and CI/CD.  
+Run load, security, accessibility, recovery and end-to-end tests. Complete UAT, training, support procedures, pilot  
+rollout, data migration and rollback rehearsal.
+Required deliverable: Production readiness checklist is complete; launch decision is formally authorized.
+Approval gate: Executive sponsor, product, technical, QA, security and operations approve.
+18. Risk Register and Mitigation Plan
+Risk Impact Mitigation
+Existing system regression High Protected baseline, feature flags, additive 
+changes, full regression suite and pilot 
+release.
+Scope expansion beyond 17 modules High Formal change control, prioritization and 
+phase budget gates.
+Incorrect organization isolation Critical Backend organization policies, cross-client 
+security tests and penetration testing.
+Commercial or fee miscalculation Critical Versioned formulas, finance-owned 
+acceptance cases and immutable 
+calculation evidence.
+Provider credentials unavailable Medium Mock/sandbox adapters, readiness status 
+and phased activation.
+AI privacy or unfair decisions High Data minimization, protected-attribute 
+exclusion, human review and audit.
+Recording without valid consent Critical Explicit consent gate, configurable retention 
+and access logging.
+Migration data loss Critical Backups, dry runs, reconciliation, rollback 
+and staged cutover.
+Dashboard totals inconsistent High Shared definitions, backend aggregations 
+and source reconciliation.
+Finance process not agreed High Finance policy workshops before billing 
+development.
+Insufficient QA capacity High Dedicated QA lead, automation targets and 
+
+
+## Page 25
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 25
+Risk Impact Mitigation
+release blockers.
+Unclear ownership after launch High Support model, service owners, escalation 
+and operational runbooks.
+Performance degradation Medium Indexes, pagination, background jobs, 
+caching and load tests.
+Security incident after launch Critical Monitoring, alerts, incident response, least 
+privilege and backups.
+Change control
+Any  request  that  changes  the  organization  model,  finance  policy,  recruitment  lifecycle,  provider  family  or  
+production  architecture  should  be  assessed  for  schedule,  security,  migration  and  regression  impact  before  
+approval. Small UI changes can follow normal product prioritization, but data-model and workflow changes require 
+an architecture or product decision record.
+19. Approval Gates and Management Decisions
+Management approval should be specific. Approving the concept does not automatically authorize production  
+launch or all external provider spending. The following decisions should be recorded separately.
+ID Decision What is being approved
+A1 Approve target operating model One shared platform with internal, client, 
+candidate, finance and management 
+workspaces.
+A2 Approve protected-core approach Current recruitment modules remain and are 
+extended additively.
+A3 Approve organization model ACME platform operator with internal, 
+affiliate and corporate-client organizations.
+A4 Approve programme baseline 32-36 week controlled programme with 
+gated funding and parallel workstreams.
+A5 Assign business owners Recruitment, sales, finance, security, 
+privacy and product owners.
+A6 Approve phase 0-3 funding Baseline, client foundation, commercial 
+controls and recruiter assignment.
+A7 Approve AI governance Human review, evidence, privacy and 
+provider-control requirements.
+A8 Approve finance policy workshops Fee, billing, invoice, collection and 
+recognition rules before implementation.
+A9 Approve production hosting direction Preferred cloud, managed database, 
+identity, storage and monitoring.
+A10 Define launch authorization Required sign-offs, pilot criteria and 
+production acceptance threshold.
+
+
+## Page 26
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 26
+Recommended immediate authorization
+Authorize Phase 0 first
+The safest immediate approval is a two-week Phase 0 architecture and baseline exercise. It will produce the 
+verified current-state inventory, final organization model, database expansion map, security boundaries, 
+detailed backlog, staffing estimate and refined schedule. Management can then approve the build phases 
+with materially better confidence.
+20. Requirement-to-Implementation Traceability
+Required module Implementation response Planned phase
+1 Client & Affiliate Portal Organizations, verification, approval, client 
+shell and dashboard
+Phases 1 and 11
+2 Resource Requisition Extend current requisitions with client and 
+commercial ownership
+Phase 3
+3 Sales Review Contracts, rate cards, SLA and commercial 
+approval
+Phase 2
+4 Recruiter Assignment Workload, expertise, priority, assignment and 
+notifications
+Phase 3
+5 AI Requirement Analysis Versioned requirement intelligence and review Phase 4
+6 Candidate Sourcing Provider abstraction, internal search and 
+source tracking
+Phase 4
+7 Candidate Engagement Unified messages, consent and structured 
+responses
+Phase 5
+8 AI Screening & Interviews Screening sessions, voice abstraction, review 
+and status
+Phases 5-6
+9 Client Shortlist Review Client submissions and review decisions Phase 6
+10 Interview Management Extended interview types and meeting 
+providers
+Phase 6
+11 Offer Management Employer/client models, versioning and 
+signature
+Phase 7
+12 Onboarding Template-based cases, verification and joining Phase 7
+13 Recruitment Revenue Placement and fee calculation Phase 8
+14 Billing Instruction Operational-to-finance approval workflow Phase 9
+15 Invoice Management Invoice, lines, documents and status history Phase 9
+16 Payment Collection Payments, allocation, aging, reminders and 
+write-off
+Phase 9
+17 Management Dashboards Recruitment, recruiter, sales, finance and 
+management views
+Phase 10
+
+
+## Page 27
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 27
+Appendix A - Phase Acceptance Evidence
+Each phase should produce a consistent evidence pack. This prevents subjective completion claims and allows  
+management to compare planned and delivered scope.
+ Demonstration of the approved business scenario.
+ Changed-file and migration summary.
+ API and data-model documentation.
+ Automated test output and regression comparison.
+ Security and organization-isolation test results.
+ Known limitations and provider-readiness status.
+ Deployment and rollback notes.
+ Business-owner acceptance and unresolved decisions.
+ Updated risk register and schedule.
+Appendix B - Definition of Production Ready
+The product should be described as production ready only when it runs on company-controlled infrastructure and  
+domain names; uses a managed, backed-up database; stores documents securely; protects secrets; enforces  
+enterprise identity and organization isolation; provides monitoring and alerts; supports rollback and recovery; has  
+passed security, performance and user acceptance testing; has approved privacy and financial controls; and has  
+named operational support owners.
+Appendix C - Launch Checklist
+ [ ] Production domain and HTTPS validated
+ [ ] Managed database provisioned and restore tested
+ [ ] Object storage and malware scanning validated
+ [ ] Production secrets stored outside source code
+ [ ] Staff, client and candidate authentication approved
+ [ ] Organization isolation and permissions tested
+ [ ] Financial calculations reconciled and signed off
+ [ ] Provider credentials tested in staging
+ [ ] Monitoring, alerts and dashboards active
+ [ ] Backups, disaster recovery and rollback rehearsed
+ [ ] Performance and security testing completed
+ [ ] UAT completed with recruitment, sales, finance and pilot client
+ [ ] Training, support and escalation procedures published
+ [ ] Data migration reconciled
+ [ ] Executive launch approval recorded
+Appendix D - Final Recommendation
+ACME should proceed with the expanded Recruitment Services Portal because it creates a clear connection  
+between recruitment delivery and commercial outcomes. The concept is viable when implemented as an additive  
+evolution of the current system. The company should not authorize a broad rewrite or immediate all-module build.  
+It should authorize the architecture and baseline phase, appoint business owners, confirm the organization and  
+finance models, and then release development through gated phases with regression, security and acceptance  
+evidence.
+Recommended next action
+
+
+## Page 28
+
+ACME Global Recruitment Services Portal - Approval, Integration and Delivery Plan
+Prepared by Zain Abdul Hai for ACME Global   |   17 June 2026   |   Page 28
+Approve the two-week Phase 0 baseline and architecture exercise, assign the product, recruitment, sales, 
+finance, security and technical owners, and schedule the first end-of-phase approval meeting before coding 
+begins on client registration or finance modules.
+Primary requirements source: ACME Global Recruitment Services Portal specification supplied for this review. This plan also incorporates the 
+previously documented current-state ACME RMM architecture and workflow analysis.
+Management Approval Record
+This  record  should  be  completed  after  management  reviews  the  target  operating  model,  protected-core  
+integration approach, programme schedule, risks, decision gates and Phase 0 deliverables. Approval of the  
+concept does not by itself authorize production launch or live provider activation; those decisions remain subject  
+to the approval gates defined in this report.
+Decision:  [ ] Approve Phase 0   [ ] Approve programme subject to phase gates   [ ] Defer for revision   [ ] Reject
+Executive sponsor Date
+Product owner Date
+Recruitment process owner Date
+Finance / commercial owner Date
+Conditions / notes

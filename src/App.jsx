@@ -69,9 +69,19 @@ import PlannerModule from "./modules/Planner/index.jsx";
 import PreboardingModule from "./modules/Preboarding/index.jsx";
 import RequisitionsModule from "./modules/Requisitions/index.jsx";
 import TalentPoolsModule from "./modules/TalentPools/index.jsx";
+import RecruitmentServicesModule from "./modules/recruitment-services/index.jsx";
 
 const appMode = import.meta.env.VITE_APP_MODE || import.meta.env.MODE || "development";
 const demoRolePreviewEnabled = appMode !== "production";
+const recruitmentServicesRouteKeys = new Set([
+  "recruitment-services",
+  "client-onboarding",
+  "client-accounts",
+  "client-requirements",
+  "service-assignments",
+  "client-submissions",
+  "placement-finance"
+]);
 
 function roleProfile(role) {
   return roleProfiles[role] || roleProfiles.Recruiter;
@@ -785,6 +795,25 @@ function CommandBar({ tenant, role, onRoleChange, locale, setLocale, search, set
   const [notifications, setNotifications] = useState({ notifications: [], unread_count: 0 });
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const groupedResults = searchResults?.groups ? Object.entries(searchResults.groups).flatMap(([group, rows]) => rows.map((row) => ({ ...row, group }))) : [];
+  const readableSearchGroup = (group) => ({
+    requisitions: "Requisitions",
+    candidates: "Candidates",
+    applications: "Pipeline applications",
+    interviews: "Interviews",
+    preboarding: "Pre-boarding",
+    offers: "Offers",
+    job_postings: "Job postings",
+    agencies: "Agencies",
+    talent_pools: "Talent pools",
+    service_clients: "Client accounts",
+    service_requirements: "Client requirements",
+    service_assignments: "Service assignments",
+    service_submissions: "Client submissions",
+    service_placements: "Placements",
+    service_invoices: "Service invoices",
+    integrations: "Integrations",
+    audit: "Audit trail"
+  }[group] || group.replaceAll("_", " "));
 
   useEffect(() => {
     if (!search.trim() || search.trim().length < 2) {
@@ -857,21 +886,21 @@ function CommandBar({ tenant, role, onRoleChange, locale, setLocale, search, set
             onFocus={() => setSearchOpen(Boolean(groupedResults.length))}
             onKeyDown={(event) => {
               if (event.key === "Escape") setSearchOpen(false);
-              if (event.key === "Enter" && groupedResults[0]) openSearchResult(groupedResults[0]);
-            }}
-            placeholder="Search talent records"
+            if (event.key === "Enter" && groupedResults[0]) openSearchResult(groupedResults[0]);
+          }}
+            placeholder="Search every module, client, requisition, candidate, invoice..."
           />
           {searchBusy && <Loader2 className="spin" size={15} />}
         </label>
         {searchOpen && search.trim().length >= 2 && (
           <div className="search-results-popover" role="listbox">
-            {groupedResults.length ? groupedResults.slice(0, 12).map((result) => (
+            {groupedResults.length ? groupedResults.slice(0, 18).map((result) => (
               <button key={`${result.type}-${result.id}`} type="button" onClick={() => openSearchResult(result)}>
                 <span>{result.label}</span>
-                <small>{result.group.replaceAll("_", " ")}</small>
+                <small>{readableSearchGroup(result.group)}{result.subtitle ? ` - ${result.subtitle}` : ""}</small>
               </button>
             )) : (
-              <div className="empty-popover">No matching tenant records</div>
+              <div className="empty-popover">No matching records across this tenant</div>
             )}
           </div>
         )}
@@ -1790,6 +1819,9 @@ export default function App() {
       loadModuleData("candidates");
       loadModuleData("pipeline");
     }} />;
+    if (recruitmentServicesRouteKeys.has(active)) {
+      return <RecruitmentServicesModule section={active} onNavigate={navigateForRole} />;
+    }
     if (active === "candidates") {
       return (
         <CandidatesModuleInteractive
@@ -1979,7 +2011,7 @@ export default function App() {
                   </ModuleErrorBoundary>
                 )}
               </div>
-              {!routeOnlyDetail && (
+              {!routeOnlyDetail && (!recruitmentServicesRouteKeys.has(active) || active === "recruitment-services") && (
                 <AiEnhancementPanel
                   moduleKey={active}
                   bootstrap={bootstrap}

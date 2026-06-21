@@ -39,6 +39,11 @@ function ensureRuntimeMigrations(dbRef) {
     dbRef.exec("ALTER TABLE offers ADD COLUMN signature_request_count INTEGER NOT NULL DEFAULT 0");
   }
   dbRef.exec("UPDATE offers SET signature_request_count = 1 WHERE status = 'Signature Requested' AND signature_request_count = 0");
+
+  const serviceClientColumns = dbRef.prepare("PRAGMA table_info(service_clients)").all().map((column) => column.name);
+  if (!serviceClientColumns.includes("client_type")) {
+    dbRef.exec("ALTER TABLE service_clients ADD COLUMN client_type TEXT NOT NULL DEFAULT 'Corporate Client'");
+  }
 }
 
 export function json(value) {

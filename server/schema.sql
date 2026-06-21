@@ -247,6 +247,142 @@ CREATE TABLE IF NOT EXISTS requisition_jd_versions (
 
 CREATE INDEX IF NOT EXISTS idx_requisition_jd_versions_req_time ON requisition_jd_versions(tenant_id, requisition_id, created_at);
 
+CREATE TABLE IF NOT EXISTS service_clients (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  client_code TEXT NOT NULL,
+  name TEXT NOT NULL,
+  industry TEXT NOT NULL,
+  region TEXT NOT NULL,
+  client_type TEXT NOT NULL DEFAULT 'Corporate Client',
+  primary_contact_name TEXT,
+  primary_contact_email TEXT,
+  primary_contact_phone TEXT,
+  status TEXT NOT NULL,
+  notes TEXT,
+  metadata_json TEXT NOT NULL,
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (created_by) REFERENCES users(id),
+  UNIQUE (tenant_id, client_code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_clients_tenant_status ON service_clients(tenant_id, status, name);
+
+CREATE TABLE IF NOT EXISTS service_contracts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_client_id INTEGER NOT NULL,
+  contract_code TEXT NOT NULL,
+  fee_model TEXT NOT NULL,
+  fee_percentage REAL NOT NULL DEFAULT 0,
+  currency TEXT NOT NULL,
+  replacement_days INTEGER NOT NULL DEFAULT 0,
+  payment_terms_days INTEGER NOT NULL DEFAULT 30,
+  start_date TEXT NOT NULL,
+  end_date TEXT,
+  status TEXT NOT NULL,
+  rate_card_json TEXT NOT NULL,
+  terms_json TEXT NOT NULL,
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_client_id) REFERENCES service_clients(id) ON DELETE CASCADE,
+  FOREIGN KEY (created_by) REFERENCES users(id),
+  UNIQUE (tenant_id, contract_code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_contracts_client_status ON service_contracts(tenant_id, service_client_id, status);
+
+CREATE TABLE IF NOT EXISTS service_requirements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_client_id INTEGER NOT NULL,
+  service_contract_id INTEGER,
+  requisition_id INTEGER,
+  requirement_code TEXT NOT NULL,
+  title TEXT NOT NULL,
+  department TEXT NOT NULL,
+  location TEXT NOT NULL,
+  headcount INTEGER NOT NULL,
+  priority TEXT NOT NULL,
+  status TEXT NOT NULL,
+  required_skills_json TEXT NOT NULL,
+  experience_level TEXT NOT NULL,
+  work_mode TEXT NOT NULL,
+  budget_min INTEGER,
+  budget_max INTEGER,
+  currency TEXT NOT NULL,
+  target_start_date TEXT,
+  fulfillment_strategy_json TEXT NOT NULL,
+  risk_summary_json TEXT NOT NULL,
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_client_id) REFERENCES service_clients(id) ON DELETE CASCADE,
+  FOREIGN KEY (service_contract_id) REFERENCES service_contracts(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id),
+  FOREIGN KEY (created_by) REFERENCES users(id),
+  UNIQUE (tenant_id, requirement_code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_requirements_tenant_status ON service_requirements(tenant_id, status, priority, target_start_date);
+CREATE INDEX IF NOT EXISTS idx_service_requirements_client_status ON service_requirements(tenant_id, service_client_id, status);
+
+CREATE TABLE IF NOT EXISTS service_recruiter_assignments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_requirement_id INTEGER NOT NULL,
+  requisition_id INTEGER,
+  primary_recruiter_id INTEGER NOT NULL,
+  sourcer_id INTEGER,
+  secondary_recruiter_id INTEGER,
+  priority TEXT NOT NULL,
+  target_closure_date TEXT,
+  status TEXT NOT NULL,
+  workload_snapshot_json TEXT NOT NULL,
+  recommendation_json TEXT NOT NULL,
+  assigned_by INTEGER,
+  assigned_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_requirement_id) REFERENCES service_requirements(id) ON DELETE CASCADE,
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id),
+  FOREIGN KEY (primary_recruiter_id) REFERENCES users(id),
+  FOREIGN KEY (sourcer_id) REFERENCES users(id),
+  FOREIGN KEY (secondary_recruiter_id) REFERENCES users(id),
+  FOREIGN KEY (assigned_by) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_assignments_tenant_status ON service_recruiter_assignments(tenant_id, status, priority, target_closure_date);
+CREATE INDEX IF NOT EXISTS idx_service_assignments_recruiter ON service_recruiter_assignments(tenant_id, primary_recruiter_id, status);
+CREATE INDEX IF NOT EXISTS idx_service_assignments_requirement ON service_recruiter_assignments(tenant_id, service_requirement_id, status);
+
+CREATE TABLE IF NOT EXISTS service_requirement_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_requirement_id INTEGER NOT NULL,
+  previous_status TEXT,
+  new_status TEXT NOT NULL,
+  event_type TEXT NOT NULL,
+  reason TEXT,
+  actor_user_id INTEGER,
+  correlation_id TEXT,
+  metadata_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_requirement_id) REFERENCES service_requirements(id) ON DELETE CASCADE,
+  FOREIGN KEY (actor_user_id) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_requirement_events_req_time ON service_requirement_events(tenant_id, service_requirement_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_service_requirement_events_type_time ON service_requirement_events(tenant_id, event_type, created_at);
+
 CREATE TABLE IF NOT EXISTS requisition_approvals (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   requisition_id INTEGER NOT NULL,
@@ -361,6 +497,275 @@ CREATE TABLE IF NOT EXISTS application_events (
   FOREIGN KEY (application_id) REFERENCES applications(id) ON DELETE CASCADE,
   FOREIGN KEY (actor_user_id) REFERENCES users(id)
 );
+
+CREATE TABLE IF NOT EXISTS service_client_submissions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_requirement_id INTEGER NOT NULL,
+  service_client_id INTEGER NOT NULL,
+  submission_code TEXT NOT NULL,
+  title TEXT NOT NULL,
+  status TEXT NOT NULL,
+  recruiter_comments TEXT,
+  masking_policy_json TEXT NOT NULL,
+  submitted_by INTEGER,
+  submitted_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_requirement_id) REFERENCES service_requirements(id) ON DELETE CASCADE,
+  FOREIGN KEY (service_client_id) REFERENCES service_clients(id) ON DELETE CASCADE,
+  FOREIGN KEY (submitted_by) REFERENCES users(id),
+  UNIQUE (tenant_id, submission_code)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_client_submissions_tenant_status ON service_client_submissions(tenant_id, status, submitted_at);
+CREATE INDEX IF NOT EXISTS idx_service_client_submissions_requirement ON service_client_submissions(tenant_id, service_requirement_id, status);
+
+CREATE TABLE IF NOT EXISTS service_submission_candidates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_client_submission_id INTEGER NOT NULL,
+  application_id INTEGER NOT NULL,
+  candidate_id INTEGER NOT NULL,
+  suitability_score INTEGER NOT NULL,
+  status TEXT NOT NULL,
+  profile_snapshot_json TEXT NOT NULL,
+  recruiter_comments TEXT,
+  submitted_at TEXT NOT NULL,
+  decision_at TEXT,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_client_submission_id) REFERENCES service_client_submissions(id) ON DELETE CASCADE,
+  FOREIGN KEY (application_id) REFERENCES applications(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  UNIQUE (service_client_submission_id, application_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_submission_candidates_status ON service_submission_candidates(tenant_id, status, updated_at);
+CREATE INDEX IF NOT EXISTS idx_service_submission_candidates_application ON service_submission_candidates(tenant_id, application_id);
+
+CREATE TABLE IF NOT EXISTS service_client_decisions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_client_submission_id INTEGER NOT NULL,
+  service_submission_candidate_id INTEGER NOT NULL,
+  application_id INTEGER NOT NULL,
+  candidate_id INTEGER NOT NULL,
+  decision TEXT NOT NULL,
+  reason TEXT,
+  comments TEXT,
+  decided_by INTEGER,
+  decided_at TEXT NOT NULL,
+  metadata_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_client_submission_id) REFERENCES service_client_submissions(id) ON DELETE CASCADE,
+  FOREIGN KEY (service_submission_candidate_id) REFERENCES service_submission_candidates(id) ON DELETE CASCADE,
+  FOREIGN KEY (application_id) REFERENCES applications(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (decided_by) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_client_decisions_submission ON service_client_decisions(tenant_id, service_client_submission_id, decided_at);
+CREATE INDEX IF NOT EXISTS idx_service_client_decisions_application ON service_client_decisions(tenant_id, application_id, decided_at);
+CREATE INDEX IF NOT EXISTS idx_service_client_decisions_decision ON service_client_decisions(tenant_id, decision, decided_at);
+
+CREATE TABLE IF NOT EXISTS service_placements (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_requirement_id INTEGER NOT NULL,
+  service_client_id INTEGER NOT NULL,
+  service_contract_id INTEGER,
+  requisition_id INTEGER NOT NULL,
+  application_id INTEGER NOT NULL,
+  candidate_id INTEGER NOT NULL,
+  offer_id INTEGER,
+  placement_code TEXT NOT NULL,
+  status TEXT NOT NULL,
+  joined_on TEXT NOT NULL,
+  billable_amount INTEGER NOT NULL,
+  currency TEXT NOT NULL,
+  joining_notes TEXT,
+  evidence_json TEXT NOT NULL,
+  confirmed_by INTEGER,
+  confirmed_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_requirement_id) REFERENCES service_requirements(id) ON DELETE CASCADE,
+  FOREIGN KEY (service_client_id) REFERENCES service_clients(id) ON DELETE CASCADE,
+  FOREIGN KEY (service_contract_id) REFERENCES service_contracts(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id),
+  FOREIGN KEY (application_id) REFERENCES applications(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (offer_id) REFERENCES offers(id),
+  FOREIGN KEY (confirmed_by) REFERENCES users(id),
+  UNIQUE (tenant_id, placement_code),
+  UNIQUE (tenant_id, application_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_placements_status ON service_placements(tenant_id, status, joined_on);
+CREATE INDEX IF NOT EXISTS idx_service_placements_requirement ON service_placements(tenant_id, service_requirement_id, status);
+
+CREATE TABLE IF NOT EXISTS service_fee_calculations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_placement_id INTEGER NOT NULL,
+  service_contract_id INTEGER,
+  fee_model TEXT NOT NULL,
+  fee_percentage REAL NOT NULL DEFAULT 0,
+  billable_amount INTEGER NOT NULL,
+  fee_amount INTEGER NOT NULL,
+  currency TEXT NOT NULL,
+  status TEXT NOT NULL,
+  calculation_json TEXT NOT NULL,
+  calculated_by INTEGER,
+  calculated_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_placement_id) REFERENCES service_placements(id) ON DELETE CASCADE,
+  FOREIGN KEY (service_contract_id) REFERENCES service_contracts(id),
+  FOREIGN KEY (calculated_by) REFERENCES users(id),
+  UNIQUE (tenant_id, service_placement_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_fee_calculations_status ON service_fee_calculations(tenant_id, status, calculated_at);
+
+CREATE TABLE IF NOT EXISTS service_billing_instructions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_placement_id INTEGER NOT NULL,
+  service_fee_calculation_id INTEGER NOT NULL,
+  instruction_code TEXT NOT NULL,
+  status TEXT NOT NULL,
+  billing_amount INTEGER NOT NULL,
+  currency TEXT NOT NULL,
+  billing_contact_name TEXT NOT NULL,
+  billing_contact_email TEXT NOT NULL,
+  purchase_order_ref TEXT,
+  notes TEXT,
+  metadata_json TEXT NOT NULL,
+  approved_by INTEGER,
+  approved_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_placement_id) REFERENCES service_placements(id) ON DELETE CASCADE,
+  FOREIGN KEY (service_fee_calculation_id) REFERENCES service_fee_calculations(id),
+  FOREIGN KEY (approved_by) REFERENCES users(id),
+  UNIQUE (tenant_id, instruction_code),
+  UNIQUE (tenant_id, service_placement_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_billing_instructions_status ON service_billing_instructions(tenant_id, status, approved_at);
+
+CREATE TABLE IF NOT EXISTS service_invoices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_billing_instruction_id INTEGER NOT NULL,
+  service_placement_id INTEGER NOT NULL,
+  invoice_number TEXT NOT NULL,
+  status TEXT NOT NULL,
+  invoice_date TEXT NOT NULL,
+  due_date TEXT NOT NULL,
+  subtotal_amount INTEGER NOT NULL,
+  tax_amount INTEGER NOT NULL DEFAULT 0,
+  total_amount INTEGER NOT NULL,
+  amount_paid INTEGER NOT NULL DEFAULT 0,
+  balance_due INTEGER NOT NULL,
+  currency TEXT NOT NULL,
+  metadata_json TEXT NOT NULL,
+  issued_by INTEGER,
+  issued_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_billing_instruction_id) REFERENCES service_billing_instructions(id) ON DELETE CASCADE,
+  FOREIGN KEY (service_placement_id) REFERENCES service_placements(id) ON DELETE CASCADE,
+  FOREIGN KEY (issued_by) REFERENCES users(id),
+  UNIQUE (tenant_id, invoice_number),
+  UNIQUE (tenant_id, service_billing_instruction_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_invoices_status_due ON service_invoices(tenant_id, status, due_date);
+CREATE INDEX IF NOT EXISTS idx_service_invoices_placement ON service_invoices(tenant_id, service_placement_id, status);
+
+CREATE TABLE IF NOT EXISTS service_invoice_lines (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_invoice_id INTEGER NOT NULL,
+  line_type TEXT NOT NULL,
+  description TEXT NOT NULL,
+  quantity INTEGER NOT NULL DEFAULT 1,
+  unit_amount INTEGER NOT NULL,
+  line_amount INTEGER NOT NULL,
+  metadata_json TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_invoice_id) REFERENCES service_invoices(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_invoice_lines_invoice ON service_invoice_lines(tenant_id, service_invoice_id);
+
+CREATE TABLE IF NOT EXISTS service_payments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  payment_reference TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  currency TEXT NOT NULL,
+  method TEXT NOT NULL,
+  status TEXT NOT NULL,
+  received_on TEXT NOT NULL,
+  notes TEXT,
+  received_by INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (received_by) REFERENCES users(id),
+  UNIQUE (tenant_id, payment_reference)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_payments_status_received ON service_payments(tenant_id, status, received_on);
+
+CREATE TABLE IF NOT EXISTS service_payment_allocations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_payment_id INTEGER NOT NULL,
+  service_invoice_id INTEGER NOT NULL,
+  allocated_amount INTEGER NOT NULL,
+  allocated_at TEXT NOT NULL,
+  allocated_by INTEGER,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_payment_id) REFERENCES service_payments(id) ON DELETE CASCADE,
+  FOREIGN KEY (service_invoice_id) REFERENCES service_invoices(id) ON DELETE CASCADE,
+  FOREIGN KEY (allocated_by) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_payment_allocations_invoice ON service_payment_allocations(tenant_id, service_invoice_id, allocated_at);
+CREATE INDEX IF NOT EXISTS idx_service_payment_allocations_payment ON service_payment_allocations(tenant_id, service_payment_id);
+
+CREATE TABLE IF NOT EXISTS service_collection_actions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  service_invoice_id INTEGER NOT NULL,
+  action_type TEXT NOT NULL,
+  status TEXT NOT NULL,
+  due_date TEXT,
+  notes TEXT,
+  metadata_json TEXT NOT NULL,
+  created_by INTEGER,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (service_invoice_id) REFERENCES service_invoices(id) ON DELETE CASCADE,
+  FOREIGN KEY (created_by) REFERENCES users(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_service_collection_actions_invoice ON service_collection_actions(tenant_id, service_invoice_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_service_collection_actions_status ON service_collection_actions(tenant_id, status, due_date);
 
 CREATE TABLE IF NOT EXISTS interviews (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

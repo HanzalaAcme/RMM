@@ -20,4 +20,13 @@ The final local demonstration must prove:
 
 ## Status
 
-Not started. Gate 0 e2e defects must be resolved before final acceptance evidence can be trusted.
+In progress by protected gate. Gate 5 now covers items 1 through 10 at the local backend/runtime level: service client, contract, requirement, linked internal requisition, recruiter assignment, controlled client submission, client decision, application history, recruiter task, placement confirmation, fee calculation, billing instruction, invoice issue, partial payment, full payment, collection action history, audit rows, outbox events, and cross-tenant/security regression evidence from the protected suite.
+
+Gate 5 deliberately reuses the existing `requisitions`, `candidates`, `applications`, `offers`, and pre-boarding context instead of creating a second recruitment engine. The finance path is locally demonstrable and traceable from a joined application into placement, billing, invoice, payment allocation, and paid placement status.
+
+Remaining acceptance work before the entire Recruitment Services module can be marked fully complete:
+
+- Gate 6 dashboard-quality coverage across every planned services route.
+- Explicit service-context UI views for interview, offer, and onboarding drill-downs beyond the local backend links.
+- Provider-side proof for any live client portal, ERP/accounting, payment gateway, messaging, or document-delivery integration that ACME chooses to enable.
+- Final full protected regression evidence for Gate 5 and the later controlled-release gate.

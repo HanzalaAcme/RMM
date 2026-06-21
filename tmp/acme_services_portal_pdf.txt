@@ -1,0 +1,121 @@
+
+
+--- PAGE 1 ---
+ACME Global Recruitment Services 
+Portal
+https://talentforce.acmeglobal.tech  |  sales@acmeglobal.tech
+SUMMARY
+The Recruitment Management System shall support: Corporate Client Recruitment Requests, Almoayyed Group 
+Affiliate Company Recruitment Requests, Internal ACME Global Recruitment, AI-Assisted Recruitment Operations, 
+Recruitment Revenue Management, Billing & Collections Tracking. The system shall provide a complete lifecycle 
+from Client Registration to Requirement Closure, including onboarding, billing, invoice submission, and payment 
+collection.
+TECHNICAL SKILLS
+Corporate Client Recruitment Requests
+Affiliate Company Recruitment Requests
+Internal Recruitment
+AI-Assisted Recruitment Operations
+Recruitment Revenue Management
+Billing & Collections Tracking
+Client Registration
+Resource Requirement Submission
+Recruiter Assignment
+Candidate Sourcing
+Screening
+Interviews
+Selection
+Offer Management
+Onboarding Management
+Invoice Management
+Payment Collection Management
+Management Dashboards
+Naukri India
+Naukri Gulf
+LinkedIn
+Bayt
+GulfTalent
+Monster
+Dice
+SharePoint Resume Repository
+Talent Pool Database
+WhatsApp Messages
+Email Communications
+SMS Notifications
+AI Screening
+Teams
+
+--- PAGE 2 ---
+Zoom
+Google Meet
+Digital Signature
+MODULE 1 – CLIENT & AFFILIATE PORTAL
+User Registration: Corporate Clients and Affiliate Companies shall receive a portal URL. Users create accounts using 
+Company Name, Contact Person, Email, Mobile Number, Country, Company Website, Industry, Billing Details, Tax 
+Registration Number. Verification: Email Verification, Mobile OTP Verification. Approval: Pending Approval, 
+Approved, Rejected, Suspended. Client Dashboard shall display Open Requirements, Profiles Submitted, Interviews 
+Scheduled, Offers Released, Positions Closed, Billing History, Invoice Status.
+MODULE 2 – RESOURCE REQUISITION MANAGEMENT
+New Requirement Submission with mandatory fields: Position Information, Technical Requirements, Experience, 
+Education, Budget, Work Location, Joining Timeline, Job Description upload. Requisition Workflow: System 
+generates REQ-2026-001245; status Submitted; automatic email trigger to sales@acmeglobal.tech, Recruitment 
+Manager, Business Unit Head.
+MODULE 3 – SALES REVIEW & APPROVAL
+Sales Team reviews Existing Contract, Rate Card, Recruitment Fee %, Service Level Agreement. Actions: Approve, 
+Reject, Clarification Required. Status: Approved for Recruitment.
+MODULE 4 – RECRUITER ASSIGNMENT
+Recruitment Manager Dashboard displays Unassigned Requirements, Recruiter Workload, Current Open Positions, 
+Skill-wise Recruiter Expertise. Assignment Process: Select Recruiter, Assign Priority, Assign Target Closure Date, 
+Assign SLA. Recruiter receives Email, Portal Notification, Teams Notification.
+MODULE 5 – AI REQUIREMENT ANALYSIS
+AI Agent analyzes JD and identifies Skills, Certifications, Experience, Industry Domain, Salary Range, Location. 
+Generates Search Keywords, Boolean Search Strings, Candidate Matching Rules, Screening Questionnaire, Interview 
+Framework.
+MODULE 6 – CANDIDATE SOURCING
+Sources include external platforms (Naukri India, Naukri Gulf, LinkedIn, Bayt, GulfTalent, Monster, Dice), internal 
+sources (SharePoint Resume Repository, Talent Pool Database, Previous Applicants), and referrals (Employee 
+Referrals, Partner Referrals). AI Sourcing matches resumes, ranks candidates, calculates match percentages, and 
+generates Overall Candidate Suitability Score.
+MODULE 7 – CANDIDATE ENGAGEMENT
+AI Agent initiates WhatsApp Messages, Email Communications, SMS Notifications. Queries Interest, Availability, 
+Notice Period, Current Salary, Expected Salary, Relocation. Responses automatically stored.
+MODULE 8 – AI SCREENING & INTERVIEWS
+AI V oice Agent performs Initial Screening, Candidate Validation, Technical Questions, Behavioral Questions. 
+Recruiter reviews results. Status Flow: New → Screened → Shortlisted → Submitted to Client.
+MODULE 9 – CLIENT SHORTLIST REVIEW
+
+--- PAGE 3 ---
+Client Portal displays Submitted Candidates, Candidate Profiles, Suitability Scores, Recruiter Comments, AI 
+Evaluation Reports. Actions: Shortlist, Reject, Request More Profiles, Schedule Interview, Hold.
+MODULE 10 – INTERVIEW MANAGEMENT
+Interview types: HR, Technical, Managerial, Client, Final. Integrations: Teams, Zoom, Google Meet. AI features 
+include Interview Scheduling, Recording, Transcription, Evaluation, Summary.
+MODULE 11 – OFFER MANAGEMENT
+After selection: Recruiter creates offer. System generates Offer Letter, Compensation Details, Approval Workflow. 
+Includes Client Approval, Candidate Acceptance, Digital Signature, Offer Status Tracking.
+MODULE 12 – ONBOARDING MANAGEMENT
+Activities: Document Collection, Background Verification, Medical Verification, Visa Processing, Joining 
+Confirmation, Asset Requests, Employee Creation. Status: Onboarded.
+MODULE 13 – RECRUITMENT REVENUE MANAGEMENT
+Upon candidate joining, recruiter marks placement successful. System creates placement record with Client, 
+Requirement, Candidate, Joining Date, Recruiter, Fee %, Fixed Fee, Currency, Invoice Amount.
+MODULE 14 – BILLING INSTRUCTION WORKFLOW
+Recruiter initiates billing. System generates Billing Instruction Number FIN-BILL-2026-000345 and sends to Finance 
+Team, Accounts Team, Sales Team.
+MODULE 15 – INVOICE MANAGEMENT
+Finance module creates invoice and captures Invoice Number, Invoice Date, Amount, Tax, Currency, Due Date, 
+Supporting Documents. Invoice workflow: Draft → Submitted → Acknowledged → Approved → Paid.
+MODULE 16 – PAYMENT COLLECTION MANAGEMENT
+Tracks Invoice Submission Date, Client Acknowledgement, Due Date, Collection Date, Payment Reference. Status: 
+Pending, Due, Partially Paid, Paid, Overdue, Written Off. Automatic alerts at 7 days before due, due date, 15/30/60 
+days overdue.
+MODULE 17 – MANAGEMENT DASHBOARDS
+Recruitment Dashboard: Open Positions, Candidates Sourced, Interviews Conducted, Offers Released, Placements 
+Completed. Recruiter Dashboard: Open Requisitions, Candidate Pipeline, Placement Revenue, Closure Ratio. Sales 
+Dashboard: Revenue by Client/Recruiter/Country, Active Contracts. Finance Dashboard: Invoices Raised, Outstanding 
+Payments, Collection Efficiency, Aging Analysis. Management Dashboard: Total Recruitment Revenue, Profitability, 
+Recruiter Productivity, Client Performance, Affiliate Company Performance.
+COMPLETE END-TO-END WORKFLOW
+Client Registration → Requirement Submission → Sales Approval → Recruiter Assignment → AI Requirement 
+Analysis → Candidate Sourcing → AI Matching → Candidate Screening → Client Submission → Interviews → 
+Selection → Offer → Onboarding → Placement Confirmation → Billing Instruction → Invoice Generation → Invoice 
+Submission → Payment Collection → Revenue Recognition → Requirement Closure.

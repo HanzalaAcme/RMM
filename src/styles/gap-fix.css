@@ -1,0 +1,567 @@
+/* Final spacing guard for record-heavy modules.
+   The main list/detail workspaces should scroll internally instead of holding
+   a tall empty row before the policy, owner, and AI sections below them. */
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main {
+  gap: 16px !important;
+  align-content: start !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) {
+  gap: 18px !important;
+  align-items: start !important;
+  align-content: start !important;
+  grid-auto-rows: min-content !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+  margin-block: 0 !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > * {
+  align-self: start !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue,
+.focused-layout.module-offers #offer-ledger,
+.focused-layout.module-candidates #candidate-directory,
+.focused-layout.module-interviews #interview-queue,
+.focused-layout.module-interviews #interview-needs-scheduling,
+.focused-layout.module-interviews #interview-priority-queue,
+.focused-layout.module-pipeline #pipeline-board,
+.focused-layout.module-job-postings #posting-queue,
+.focused-layout.module-agencies #agency-records,
+.focused-layout.module-talent-pools .candidate-workspace > .panel:first-child,
+.focused-layout.module-requisitions .workspace-main > .panel {
+  max-block-size: clamp(340px, 44dvh, 500px) !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-candidates .candidate-directory-list,
+.focused-layout.module-offers .offer-ledger-list,
+.focused-layout.module-preboarding .requirements-list,
+.focused-layout.module-agencies .agency-ledger-list,
+.focused-layout.module-talent-pools .pool-grid,
+.focused-layout.module-talent-pools .pool-list,
+.focused-layout.module-job-postings .posting-list,
+.focused-layout.module-job-postings .posting-queue-list,
+.focused-layout.module-requisitions .table-wrap,
+.focused-layout.module-interviews .priority-table-wrap,
+.focused-layout.module-interviews #interview-queue .table-wrap,
+.focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
+.focused-layout.module-pipeline .pipeline-board-scroll {
+  min-block-size: 0 !important;
+  max-block-size: clamp(260px, 34dvh, 390px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack
+) {
+  max-block-size: clamp(340px, 44dvh, 500px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.module-note, .panel.module-note, .ai-module-panel, .ai-module-feedback, .module-feedback) {
+  margin-block-start: 0 !important;
+}
+
+/* Client-services KPI strip: keep every tile readable in one sleek row. */
+.rs-summary-grid {
+  display: grid !important;
+  grid-template-columns: repeat(10, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  overflow-x: visible !important;
+  overflow-y: visible !important;
+  padding: 2px 0 12px !important;
+  scroll-padding-inline: 0 !important;
+}
+
+.rs-metric {
+  align-content: center !important;
+  align-items: center !important;
+  display: flex !important;
+  flex: none !important;
+  flex-direction: column !important;
+  justify-content: center !important;
+  inline-size: 100% !important;
+  min-block-size: 112px !important;
+  min-inline-size: 0 !important;
+  padding: 12px 10px !important;
+  text-align: center !important;
+}
+
+.rs-metric-icon {
+  block-size: 38px !important;
+  border-radius: 12px !important;
+  inline-size: 38px !important;
+  margin: 0 auto 2px !important;
+}
+
+.rs-metric-copy {
+  align-items: center !important;
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 4px !important;
+  justify-content: center !important;
+  text-align: center !important;
+}
+
+.rs-metric-label,
+.rs-metric strong,
+.rs-metric small {
+  inline-size: 100% !important;
+  margin-inline: auto !important;
+  text-align: center !important;
+}
+
+.rs-metric-label {
+  font-size: 0.6rem !important;
+  letter-spacing: 0.045em !important;
+  line-height: 1.15 !important;
+  max-inline-size: 12ch !important;
+  overflow-wrap: normal !important;
+  word-break: normal !important;
+}
+
+.rs-metric strong {
+  font-size: 1.45rem !important;
+  line-height: 0.95 !important;
+}
+
+.rs-metric small {
+  font-size: 0.66rem !important;
+  line-height: 1.18 !important;
+  max-inline-size: 12ch !important;
+  overflow-wrap: normal !important;
+}
+
+@media (min-width: 1500px) {
+  .rs-metric {
+    min-block-size: 112px !important;
+  }
+}
+
+@media (min-width: 1750px) {
+  .rs-metric {
+    min-block-size: 116px !important;
+  }
+}
+
+@media (max-width: 1350px) {
+  .rs-summary-grid {
+    display: flex !important;
+    overflow-x: auto !important;
+    padding-inline-end: 18px !important;
+  }
+
+  .rs-metric {
+    flex: 0 0 112px !important;
+  }
+}
+
+/* Tighten master/detail workspaces: list cards should not leave a large empty floor,
+   and selected-record details should not be trapped in a tiny internal viewport. */
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) {
+  align-items: start !important;
+  grid-auto-rows: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(.panel, .candidate-profile-panel, .candidate-detail-panel, .detail-panel, .posting-detail-panel, .pipeline-detail-panel, .interview-detail-stack) {
+  align-self: start !important;
+  block-size: auto !important;
+  height: auto !important;
+  min-block-size: 0 !important;
+  min-height: 0 !important;
+  max-block-size: none !important;
+  max-height: none !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(.candidate-profile-panel, .candidate-detail-panel, .detail-panel, .posting-detail-panel, .pipeline-detail-panel, .interview-detail-stack) {
+  max-block-size: none !important;
+  overflow: visible !important;
+}
+
+.focused-layout.module-job-postings #posting-queue {
+  block-size: auto !important;
+  height: auto !important;
+  min-block-size: 0 !important;
+  min-height: 0 !important;
+  max-block-size: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.focused-layout.module-job-postings .job-postings-workspace {
+  grid-template-columns: minmax(660px, 0.95fr) minmax(720px, 1.05fr) !important;
+  gap: 28px !important;
+  align-items: start !important;
+}
+
+.focused-layout.module-job-postings .posting-queue-main {
+  grid-template-columns: minmax(330px, 1.35fr) minmax(150px, 0.45fr) minmax(260px, 0.85fr) !important;
+  column-gap: 28px !important;
+}
+
+.focused-layout.module-job-postings .posting-list,
+.focused-layout.module-job-postings .posting-queue-list {
+  block-size: clamp(430px, 54dvh, 640px) !important;
+  height: clamp(430px, 54dvh, 640px) !important;
+  min-block-size: 430px !important;
+  min-height: 430px !important;
+  max-block-size: 640px !important;
+  max-height: 640px !important;
+  overflow: auto !important;
+}
+
+.focused-layout.module-candidates .candidate-directory-list,
+.focused-layout.module-offers .offer-ledger-list,
+.focused-layout.module-preboarding .requirements-list,
+.focused-layout.module-agencies .agency-ledger-list,
+.focused-layout.module-talent-pools .pool-grid,
+.focused-layout.module-talent-pools .pool-list,
+.focused-layout.module-requisitions .table-wrap,
+.focused-layout.module-interviews .priority-table-wrap,
+.focused-layout.module-interviews #interview-queue .table-wrap,
+.focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
+.focused-layout.module-pipeline .pipeline-board-scroll {
+  block-size: clamp(430px, 54dvh, 640px) !important;
+  height: clamp(430px, 54dvh, 640px) !important;
+  min-block-size: 430px !important;
+  min-height: 430px !important;
+  max-block-size: 640px !important;
+  max-height: 640px !important;
+  overflow: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(.candidate-profile-panel, .candidate-detail-panel, .detail-panel, .posting-detail-panel, .pipeline-detail-panel, .interview-detail-stack) {
+  min-inline-size: min(620px, 100%) !important;
+  overflow: visible !important;
+}
+
+@media (max-width: 1500px) {
+  .focused-layout.module-job-postings .job-postings-workspace {
+    grid-template-columns: minmax(560px, 0.95fr) minmax(620px, 1.05fr) !important;
+  }
+}
+
+@media (max-width: 1180px) {
+  .focused-layout.module-job-postings .job-postings-workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+/* Pipeline width fix: keep the main 5173 pipeline board full-width. */
+.focused-layout.module-pipeline .candidate-workspace {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  gap: 18px !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board,
+.focused-layout.module-pipeline .pipeline-detail-panel {
+  grid-column: 1 / -1 !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board {
+  max-block-size: none !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-pipeline .pipeline-filterbar {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(220px, 1fr)) !important;
+  gap: 14px !important;
+  width: 100% !important;
+  max-width: none !important;
+}
+
+.focused-layout.module-pipeline .pipeline-board-scroll {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  min-block-size: 520px !important;
+  max-block-size: min(68dvh, 760px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout.module-pipeline .pipeline-board.kanban-board {
+  display: grid !important;
+  grid-auto-flow: column !important;
+  grid-auto-columns: minmax(360px, 1fr) !important;
+  gap: 18px !important;
+  width: max-content !important;
+  min-width: 100% !important;
+}
+
+.focused-layout.module-pipeline .kanban-column {
+  min-width: 360px !important;
+  max-width: 420px !important;
+}
+
+/* Pipeline-only rescue: the shared anti-gap rules above are useful for simple
+   list/detail screens, but the pipeline needs a wide kanban + detail layout. */
+.focused-layout.module-pipeline .focused-main {
+  overflow-x: hidden !important;
+}
+
+.focused-layout.module-pipeline .candidate-workspace {
+  display: grid !important;
+  grid-template-columns: minmax(720px, 1.35fr) minmax(520px, 0.9fr) !important;
+  gap: 24px !important;
+  align-items: start !important;
+  align-content: start !important;
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  block-size: auto !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board,
+.focused-layout.module-pipeline .pipeline-detail-panel {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+  max-block-size: none !important;
+  max-height: none !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board {
+  overflow: hidden !important;
+}
+
+.focused-layout.module-pipeline .pipeline-board-scroll {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  block-size: auto !important;
+  height: auto !important;
+  min-block-size: 520px !important;
+  max-block-size: min(68dvh, 760px) !important;
+  max-height: min(68dvh, 760px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout.module-pipeline .pipeline-board.kanban-board {
+  display: grid !important;
+  grid-auto-flow: column !important;
+  grid-auto-columns: minmax(320px, 1fr) !important;
+  gap: 18px !important;
+  width: max-content !important;
+  min-width: 100% !important;
+  align-items: stretch !important;
+}
+
+.focused-layout.module-pipeline .kanban-column {
+  min-width: 320px !important;
+  max-width: 380px !important;
+}
+
+.focused-layout.module-pipeline .pipeline-detail-panel {
+  overflow: auto !important;
+  max-block-size: min(68dvh, 760px) !important;
+  max-height: min(68dvh, 760px) !important;
+}
+
+@media (max-width: 1280px) {
+  .focused-layout.module-pipeline .candidate-workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .focused-layout.module-pipeline .pipeline-detail-panel {
+    max-block-size: none !important;
+    max-height: none !important;
+  }
+}
+
+/* Last-mile anti-gap override: keep master/detail pages natural height.
+   Lists scroll only when they truly have many rows; they should not reserve
+   a giant empty viewport before the policy and AI sections below. */
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) {
+  align-items: start !important;
+  align-content: start !important;
+  grid-auto-rows: max-content !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-offers,
+  .module-preboarding,
+  .module-interviews,
+  .module-requisitions,
+  .module-pipeline,
+  .module-job-postings,
+  .module-agencies,
+  .module-talent-pools
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(.panel, .candidate-profile-panel, .candidate-detail-panel, .detail-panel, .posting-detail-panel, .pipeline-detail-panel, .interview-detail-stack) {
+  align-self: start !important;
+  block-size: auto !important;
+  height: auto !important;
+  min-block-size: 0 !important;
+  min-height: 0 !important;
+  max-block-size: none !important;
+  max-height: none !important;
+}
+
+.focused-layout.module-job-postings .job-postings-workspace {
+  grid-template-columns: minmax(580px, 1fr) minmax(680px, 1.08fr) !important;
+  gap: 22px !important;
+}
+
+.focused-layout.module-job-postings .posting-queue-main {
+  grid-template-columns: minmax(300px, 1.35fr) minmax(150px, 0.42fr) minmax(240px, 0.82fr) !important;
+  column-gap: 22px !important;
+}
+
+.focused-layout.module-job-postings .posting-list,
+.focused-layout.module-job-postings .posting-queue-list,
+.focused-layout.module-candidates .candidate-directory-list,
+.focused-layout.module-offers .offer-ledger-list,
+.focused-layout.module-preboarding .requirements-list,
+.focused-layout.module-agencies .agency-ledger-list,
+.focused-layout.module-talent-pools .pool-grid,
+.focused-layout.module-talent-pools .pool-list,
+.focused-layout.module-requisitions .table-wrap,
+.focused-layout.module-interviews .priority-table-wrap,
+.focused-layout.module-interviews #interview-queue .table-wrap,
+.focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
+.focused-layout.module-pipeline .pipeline-board-scroll {
+  block-size: auto !important;
+  height: auto !important;
+  min-block-size: 0 !important;
+  min-height: 0 !important;
+  max-block-size: min(58dvh, 640px) !important;
+  max-height: min(58dvh, 640px) !important;
+  overflow: auto !important;
+}
+
+.focused-layout.module-job-postings .posting-detail-panel,
+.focused-layout.module-job-postings .detail-panel {
+  min-inline-size: min(680px, 100%) !important;
+  overflow: visible !important;
+}
+
+@media (max-width: 1500px) {
+  .focused-layout.module-job-postings .job-postings-workspace {
+    grid-template-columns: minmax(520px, 0.95fr) minmax(560px, 1.05fr) !important;
+  }
+}
+
+@media (max-width: 1180px) {
+  .focused-layout.module-job-postings .job-postings-workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}

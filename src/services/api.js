@@ -5,14 +5,44 @@ export const API_BASE = import.meta.env.VITE_API_BASE || (
 );
 let csrfToken = null;
 
-function errorMessage(body) {
+async function parseErrorBody(response) {
+  const contentType = response.headers.get("content-type") || "";
+  if (contentType.includes("application/json")) {
+    return response.json().catch(() => ({}));
+  }
+  const text = await response.text().catch(() => "");
+  return text ? { error: text.slice(0, 300) } : {};
+}
+
+function detailMessage(details) {
+  if (!details) return "";
+  if (typeof details === "string") return details;
+  if (Array.isArray(details)) return details.filter(Boolean).join("; ");
+  if (typeof details === "object") {
+    return Object.entries(details)
+      .filter(([, value]) => value !== undefined && value !== null && value !== "")
+      .map(([key, value]) => `${key}: ${typeof value === "object" ? JSON.stringify(value) : value}`)
+      .join("; ");
+  }
+  return "";
+}
+
+function errorMessage(body, response, path) {
   const error = body?.error;
-  const message = typeof error === "object" ? error.message : error;
+  const message = typeof error === "object" ? error.message : error || body?.message || response?.statusText;
+  const code = typeof error === "object" ? error.code : body?.code;
+  const details = typeof error === "object" ? error.details : body?.details;
   const issues = error?.issues || body?.issues;
   const issueText = Array.isArray(issues)
     ? issues.map((issue) => `${issue.path?.join(".") || "field"}: ${issue.message}`).join("; ")
     : "";
-  return issueText ? `${message || "Request failed"} - ${issueText}` : message || "Request failed";
+  const parts = [message || "Request failed"];
+  if (code) parts.push(`(${code})`);
+  if (issueText) parts.push(`- ${issueText}`);
+  const detailText = detailMessage(details);
+  if (detailText) parts.push(`- ${detailText}`);
+  if (response?.status) parts.push(`[${response.status} ${path}]`);
+  return parts.join(" ");
 }
 
 function normalizeApiBody(body) {
@@ -43,8 +73,8 @@ export async function api(path, options = {}) {
     cache: "no-store"
   });
   if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(errorMessage(body));
+    const body = await parseErrorBody(response);
+    throw new Error(errorMessage(body, response, path));
   }
   return normalizeApiBody(await response.json());
 }
@@ -62,8 +92,8 @@ export async function apiForm(path, formData, options = {}) {
     cache: "no-store"
   });
   if (!response.ok) {
-    const body = await response.json().catch(() => ({}));
-    throw new Error(errorMessage(body));
+    const body = await parseErrorBody(response);
+    throw new Error(errorMessage(body, response, path));
   }
   return normalizeApiBody(await response.json());
 }

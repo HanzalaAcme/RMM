@@ -1,0 +1,670 @@
+# Extracted context from ACME_RMM_Existing_Software_Integration_and_Implementation_Report.pdf
+Pages: 13
+
+
+## Page 1
+
+ACME GLOBAL  |  Two-Week Integration Plan
+Page 1
+ACME GLOBAL
+Recruitment Services Portal 
+Integration Report
+How to implement the expanded operating model inside the existing ACME RMM 
+without destabilizing the running system
+Prepared for ACME Global
+Prepared by Zain Abdul Hai
+Date 17 June 2026
+Delivery window Two-week accelerated implementation sprint
+Classification Decision and Implementation Document
+Purpose: provide an approval-ready, technically grounded plan for expanding the current ACME 
+Recruitment Management Module into the Recruitment Services Portal while protecting every 
+working internal workflow.
+
+
+## Page 2
+
+ACME GLOBAL  |  Two-Week Integration Plan
+Page 2
+Document decision summary
+Recommended decision: approve a two-week controlled MVP integration sprint, not a claim of full 
+production completion. The sprint will add the client, commercial and finance foundations around the 
+protected recruitment core, while provider-dependent capabilities remain mock or sandbox until 
+credentials and formal testing are available.
+The expanded model is implementable because the current application already contains the central recruitment 
+lifecycle: requisitions, candidates, applications, pipeline transitions, interviews, offers, pre-boarding, planner 
+records, AI advisory services, audit logging, notifications, provider-readiness reporting and event/outbox 
+foundations. The safest strategy is therefore additive. New client, contract, submission, placement and finance 
+domains should connect to existing entity IDs and services rather than duplicating or replacing the working 
+recruitment core.
+A complete production implementation of all 17 modules, every job-board connector, WhatsApp/SMS, voice 
+screening, meeting recording, transcription, digital signature, managed cloud infrastructure, security accreditation 
+and finance integration cannot responsibly be completed in ten working days. The two-week target must be 
+defined as an approval-ready integrated MVP with real local workflows, database persistence, permissions, audit 
+history, tests and provider interfaces. Live external providers and production deployment follow as controlled 
+activation work.
+Two-week delivery outcome
+ Client and affiliate organization records, user registration, verification states and ACME approval workflow.
+ Basic contracts, rate cards, SLA records and sales/commercial review before recruitment begins.
+ Extension of the existing requisition so it can belong to a client or affiliate and move through sales approval 
+and recruiter assignment.
+ Local AI requirement analysis that reuses existing deterministic AI and prompt-governance services.
+ Client submission and client review workflow connected to existing candidates, applications and interviews.
+ Placement confirmation connected to an accepted offer/onboarding record.
+ Billing instruction, invoice, payment allocation and collection status MVP with audit history.
+ Role-based client and finance navigation, management summary endpoints and traceable dashboard cards.
+ Provider adapters and readiness states for future job boards, messaging, meetings, voice AI and signatures, 
+without falsely presenting them as live.
+ Regression-tested packaging, rollback instructions and a demonstration scenario for approval.
+Evidence and source basis
+This report is based on the supplied “ACME Global Recruitment Services Portal” requirement document and the 
+June 15, 2026 ACME RMM project snapshot. The requirement defines 17 target modules from client registration 
+through revenue recognition and requirement closure. The current project snapshot shows a React 19/Vite 7 
+frontend, a Node.js/Express 5 backend, SQLite local persistence through node:sqlite, a 76-table schema, 
+extracted business modules, route modules, security middleware, audit logging, outbox events, provider 
+readiness controls and automated regression tests.
+Important archive warning: the supplied project ZIP is flattened and contains repeated files, logs, environment 
+files and candidate documents. Development must take place in the original working project directory or a 
+correctly preserved Git clone, not by editing the flattened archive. The archive may be used for analysis and 
+backup only.
+1. Current system that must be protected
+The June 15 project is already a functioning modular recruitment application rather than an empty prototype. Its 
+frontend is a React single-page application built by Vite. App.jsx acts as the shell for authentication, route state, 
+
+
+## Page 3
+
+ACME GLOBAL  |  Two-Week Integration Plan
+Page 3
+command-center coordination and shared layout, while business screens are imported from dedicated modules 
+for Requisitions, Candidates, Pipeline, Interviews, Offers, Preboarding, Job Postings, Agencies, Talent Pools, 
+Planner, Analytics, AI Insights, Integrations, Audit and Administration.
+The backend is a Node.js and Express application. It uses request middleware for correlation IDs, security 
+headers, no-store API behavior, CORS allow-listing, rate limiting, JSON verification, authentication, tenant 
+context, role checks, PII masking and webhook signatures. It already mounts dedicated route modules for 
+candidates, integrations, reports, pipeline, interviews, offers, pre-boarding, agencies, applications, AI, requisitions, 
+workspace records, interview priority, tasks, calendar, meetings and planner functions.
+Local persistence uses SQLite through Node’s built-in node:sqlite DatabaseSync implementation. The current 
+schema contains 76 tables covering identity, sessions, positions, requisitions, approvals, postings, candidates, 
+applications, interviews, scorecards, offers, pre-boarding, planner items, agencies, invoices, talent pools, provider 
+logs, recommendations, audit records, outbox events, AI governance, notification delivery and analytics 
+projections. This is sufficient to support an additive design but must not be confused with a fully validated 
+production database.
+The snapshot contains API smoke tests, React test files, Playwright configuration and browser-regression 
+evidence. Its visible package.json currently exposes npm test and npm run build, while some previously reported 
+specialist test commands are not present in that package file. Before editing, the team must reconcile the original 
+Git working copy and package scripts. Only commands actually defined in the verified package.json may be 
+claimed as executed; existing test files and Playwright coverage should then be wired or invoked through 
+approved scripts and used as the safety boundary for every new change.
+Protected capabilities
+Existing capability Current implementation role Protection rule
+Requisitions and approvals Creates demand, approval routes, 
+postings, audit and events
+Extend with organization/contract 
+references; do not replace existing create 
+flow.
+Candidates and applications Central candidate identity and requisition-
+specific application state
+Never create a separate client candidate 
+database. Client submissions must 
+reference existing application IDs.
+Pipeline Backend-owned stages and audited 
+transitions
+Keep current stage machine. Add client-
+review events around it rather than 
+rewriting it.
+Interviews Schedules interviews and records 
+outcomes/panel data
+Add client-request context and provider 
+events without changing existing 
+interview records.
+Offers and pre-boarding Handles approval, signature readiness 
+and joining tasks
+Add employing/billing organization and 
+placement links; preserve existing 
+statuses.
+Planner and notifications Cross-module tasks, meetings, reminders 
+and timeline
+New modules publish events into these 
+services instead of building separate 
+schedulers.
+AI and governance Local deterministic scoring, PII redaction, 
+prompt/version logs
+Reuse provider boundary and human-
+review rules. Do not permit AI to approve, 
+reject or invoice.
+Audit and outbox Traceability and retryable external side 
+effects
+Every new state change writes audit and 
+outbox records in the same transaction.
+
+
+## Page 4
+
+ACME GLOBAL  |  Two-Week Integration Plan
+Page 4
+Figure 1. The expanded model is integrated around the protected recruitment core.
+2. Target operating model
+The target is one platform with role-specific workspaces, not four disconnected applications. ACME internal users, 
+external clients and affiliates, candidates, sales and finance users should all use the same identity, organization, 
+API, audit and data platform. Their menus and permissions differ, but they operate on the same controlled 
+business records.
+Workspace Users Primary responsibilities Shared records
+ACME Recruitment 
+Operations
+Recruitment manager, 
+recruiter, sourcer, coordinator
+Assignment, sourcing, 
+screening, pipeline, 
+interviews, offers and 
+onboarding
+Organizations, requirements, 
+candidates, applications, 
+submissions, interviews and 
+placements
+Client & Affiliate Portal
+Client admin, HR, hiring 
+manager, interviewer, finance 
+viewer
+Submit requirements, review 
+profiles, request interviews, 
+monitor delivery and invoices
+Own organization, 
+requirements, submitted 
+candidates, interviews, offers 
+and invoices
+Sales & Finance Operations Sales, business head, 
+finance, accounts receivable
+Contract validation, 
+commercial approval, 
+placement billing, invoices 
+and collections
+Contracts, rate cards, 
+placements, billing 
+instructions, invoices, 
+payments
+Management Intelligence Executives and authorized 
+managers
+Delivery, revenue, profitability, 
+productivity, client and 
+collection performance
+Aggregated organization-
+scoped operational and 
+finance data
+
+
+## Page 5
+
+ACME GLOBAL  |  Two-Week Integration Plan
+Page 5
+Figure 2. Target lifecycle from client registration to requirement closure.
+3. Integration principles that prevent regressions
+The most important implementation decision is to preserve backward compatibility. Existing internal users must 
+be able to create and process internal requisitions exactly as they do today. New client and commercial fields 
+should initially be optional and activated only when a requirement type is external or affiliate. This allows current 
+records and screens to continue functioning while new workflows are introduced.
+1. Create a protected Git baseline before editing. Tag the current working version and create a new feature 
+branch. Never develop directly in the only working folder.
+2. Run npm ci when a lockfile-compatible clean install is appropriate, otherwise npm install, followed by npm run 
+build and npm test. Inspect package.json and run any additional existing UI, security or Playwright scripts only 
+when they are actually defined. Save all baseline logs as evidence.
+3. Use additive schema migrations only. Do not drop, rename or repurpose existing columns during the two-
+week sprint.
+4. Introduce new functionality behind feature flags. The default flag state must preserve the current internal-
+recruitment experience.
+5. Keep existing API paths and response fields stable. Add new fields or new endpoints rather than silently 
+changing existing meanings.
+6. Use organization-scoped access in addition to the existing tenant scope. Client users can access only their 
+organization; ACME users receive explicitly assigned cross-organization permissions.
+7. Use transactions for multi-record changes and the existing outbox pattern for notifications and external calls.
+8. Retain local deterministic fallbacks for AI and provider functions. Missing credentials must produce a clear 
+readiness message, not a broken page or false success.
+9. Run the complete regression suite after every vertical slice. Do not wait until the end of the sprint to discover 
+that the internal workflow is broken.
+10. Create a rollback checkpoint after each completed vertical slice and a release candidate only after a clean 
+database restore and regression pass.
+Feature-flag strategy
+Feature flag Default Effect when enabled
+
+
+## Page 6
+
+ACME GLOBAL  |  Two-Week Integration Plan
+Page 6
+services_portal.organizations off Shows client/affiliate organization 
+administration and portal registration.
+services_portal.commercial off Enables contracts, rate cards, SLA and 
+sales review.
+services_portal.client_submission off Enables intentional submission of 
+applications to client reviewers.
+services_portal.placement_billing off Enables placement confirmation and 
+billing instruction.
+services_portal.invoices_collections off Enables invoice, payment and aging 
+workflows.
+services_portal.external_providers off Allows sandbox/live provider adapters 
+only after readiness checks.
+4. Where each new requirement integrates into the current 
+software
+Requirement module Integration location Implementation method
+1. Client & Affiliate Portal New frontend workspace and organization 
+domain
+Uses current auth/session, tenant context, 
+audit, notifications and route shell. Adds 
+organization-specific access.
+2. Resource Requisition Extend current Requisitions module
+Adds requesting organization, client contact, 
+contract, rate card, SLA and requirement 
+type while preserving existing internal fields.
+3. Sales Review New Commercial module before current 
+approval/assignment
+Adds commercial validation and sales 
+decision events. Approved requirement 
+enters existing recruitment flow.
+4. Recruiter Assignment Extend requisition and planner services
+Adds workload/expertise view, assignment 
+history, priority, target closure and planner 
+task.
+5. AI Requirement Analysis Extend current JD optimizer and AI routes Reuses local AI, PII redaction, prompt 
+registry, usage logging and human review.
+6. Candidate Sourcing Extend Job Postings, Talent Pools and 
+provider layer
+Reuses current candidates/applications and 
+records source metadata. External 
+platforms remain provider adapters.
+7. Candidate Engagement New engagement domain linked to 
+application
+Uses notification service, provider call logs, 
+consent and outbox; responses update 
+structured application fields.
+8. AI Screening Extend AI and interview-preparation 
+services
+Adds screening sessions and review 
+records; existing application stage changes 
+only after recruiter confirmation.
+9. Client Shortlist Review New client_submission domain References existing application IDs; client 
+cannot browse full candidate database.
+10. Interview Management Extend current Interviews module
+Adds client request, meeting provider, 
+recording/transcript consent and client panel 
+role.
+11. Offer Management Extend current Offers module
+Adds employing, hiring and billing 
+organizations; current approval/signature 
+flow remains.
+12. Onboarding Extend current Preboarding module
+Adds onboarding case templates and 
+verification dependencies; keeps current 
+task engine.
+13. Revenue Management New Placement domain after joining
+Creates placement from 
+application/offer/onboarding evidence; does 
+not alter candidate master.
+14. Billing Instruction New Finance domain References placement and fee calculation; 
+uses workflow/audit/outbox patterns.
+15. Invoice Management Extend existing invoice table into formal 
+domain
+Adds lines, documents, state events and 
+client visibility.
+16. Payment Collection New accounts-receivable domain Adds payments, allocations, aging and 
+reminders linked to invoices.
+17. Dashboards Extend Analytics and Command Center Uses backend aggregation endpoints; every 
+
+
+## Page 7
+
+ACME GLOBAL  |  Two-Week Integration Plan
+Page 7
+card opens filtered source records.
+5. Data model changes
+The data model must remain normalized and connected to the current entity chain. The current application uses 
+candidate as the permanent person record and application as the candidate-to-requisition workflow record. The 
+expanded portal must preserve that design. Client submission, interview, placement and billing records should 
+reference the application and requisition rather than cloning candidate data.
+Figure 3. Layered architecture and provider boundaries.
+New tables recommended for the two-week MVP
+Domain Tables Key links
+Organizations
+organizations, organization_contacts, 
+organization_users, 
+organization_verifications, 
+organization_approval_events
+tenant_id, user_id
+Commercial
+client_contracts, rate_cards, 
+rate_card_items, service_level_agreements, 
+commercial_review_events
+organization_id, requisition_id
+Assignment recruiter_assignments, recruiter_expertise requisition_id, recruiter_user_id
+Client delivery
+client_submissions, 
+client_submission_candidates, 
+client_review_decisions
+requisition_id, application_id, 
+organization_id
+Engagement/screening foundation
+engagement_threads, 
+engagement_messages, 
+screening_sessions, screening_evaluations
+candidate_id, application_id
+Placement placements, placement_fee_calculations, 
+placement_events
+application_id, offer_id, onboarding 
+reference
+Finance billing_instructions, invoice_lines, 
+invoice_status_events, payments, placement_id, invoice_id, organization_id
+
+
+## Page 8
+
+ACME GLOBAL  |  Two-Week Integration Plan
+Page 8
+payment_allocations, collection_actions
+Migration rules
+ Create new versioned migrations after the current interview-priority migration. Do not edit previously released 
+migration files.
+ Add nullable organization and commercial references to existing requisitions/offers first; backfill internal 
+records to an ACME Internal organization; enforce stricter constraints only after validation.
+ Add indexes for tenant_id, organization_id, requisition_id, application_id, status and due-date fields used by 
+dashboards.
+ Use foreign keys where supported and application-level validation for every cross-organization reference.
+ Seed only role catalogs, feature flags and a minimal ACME Internal organization. Demo clients and finance 
+data must be opt-in.
+ Create a migration rollback or compensating script for every migration in the sprint and test it on a copied 
+database.
+6. Frontend integration design
+The existing shell and sidebar should remain unchanged by default. New navigation entries should be injected 
+through the existing navigation configuration and controlled by role plus feature flag. Client users should receive a 
+simplified workspace, but it should reuse the same header, error boundary, modal, table, status badge and API 
+client components. This avoids creating a second visual system and reduces defects.
+New frontend modules
+Module folder Purpose Reused components/services
+src/modules/Organizations Client/affiliate registry, approval and profile DataTable, Modal, StatusBadge, 
+adminApi/api client
+src/modules/Commercial Contracts, rate cards, SLA and sales review FormField, RouteRecordPanel, audit 
+feedback
+src/modules/Assignments Unassigned requirements and recruiter 
+workload StatCard, DataTable, planner actions
+src/modules/ClientPortal Client dashboard and role-specific routes MainShell, Header, notification drawer, 
+shared route detail
+src/modules/ClientSubmissions Submitted candidates and client decisions Candidate detail, StructuredAiResult, status 
+controls
+src/modules/Placements Joined candidate confirmation and fee 
+evidence Offer/preboarding detail, audit history
+src/modules/Billing Billing instructions, invoice, payments and 
+aging
+DataTable, filters, status badges, analytics 
+cards
+User experience rules
+ No new screen may be a static placeholder. Every button must either call a real backend endpoint, navigate 
+to a real detail route or be visibly disabled with a readiness explanation.
+ Loading, empty, validation, permission-denied, provider-not-configured and server-error states must be 
+designed before acceptance.
+ Client portal pages must not reuse the internal role preview switcher. Client identity comes from the 
+authenticated organization membership.
+ Every dashboard total must link to a filtered record list, and every record row must open a backend-loaded 
+detail view.
+ Existing sidebar scrolling and main-content scrolling behavior must be covered by the current Playwright 
+viewport suite.
+
+
+## Page 9
+
+ACME GLOBAL  |  Two-Week Integration Plan
+Page 9
+7. Backend integration design
+The backend should continue as a modular monolith for this sprint. Creating microservices in two weeks would 
+add operational complexity without improving the approval demonstration. New domains should be placed in 
+dedicated route and service files, mounted by server/index.js, and share the current database, authentication, 
+tenant context, audit, outbox and error envelope.
+Recommended backend folders
+Create server/routes files for organizations, commercial, assignments, client submissions, placements and 
+finance. Create corresponding services under server/services. The existing large server/index.js should only 
+receive imports, route mounting and small shared context changes; business logic should not be added inline.
+Route group Core endpoints for MVP
+Organizations
+POST /api/organizations/register; GET /api/organizations; GET 
+/api/organizations/:id; POST /api/organizations/:id/verify; POST 
+/api/organizations/:id/approve
+Commercial
+POST /api/contracts; GET /api/contracts; POST 
+/api/requisitions/:id/sales-review; GET 
+/api/requisitions/:id/commercial-readiness
+Assignments GET /api/assignments/workload; POST /api/requisitions/:id/assign; 
+GET /api/requisitions/:id/assignment-history
+Requirement AI POST /api/requisitions/:id/analyze; GET /api/requisitions/:id/analysis
+Client submissions POST /api/requisitions/:id/client-submissions; GET 
+/api/client/submissions; POST /api/client-submissions/:id/decision
+Placements POST /api/applications/:id/placement; GET /api/placements/:id; 
+POST /api/placements/:id/confirm-joining
+Finance
+POST /api/placements/:id/billing-instructions; POST /api/invoices; 
+POST /api/payments; POST /api/payments/:id/allocate; GET 
+/api/collections/aging
+Transaction pattern
+Every high-impact command should follow one transaction pattern: validate actor and organization scope; validate 
+state transition; write the business record; write history; write audit; write outbox; commit; then allow background 
+processing. For example, confirming a placement should not send an email or create an invoice directly inside the 
+request. It should create placement.confirmed and billing.eligible outbox events so later processing can be retried 
+without duplicating the placement.
+8. Security and organization isolation
+The current tenant boundary should remain the top-level isolation boundary. A new organization boundary must 
+be added inside the tenant so ACME staff can work across authorized client organizations while each external 
+client can see only its own data. The organization ID must come from the authenticated membership or an 
+authorized staff selection, never from an untrusted browser header.
+Control Required behavior
+Object authorization Every detail, update, export and document request verifies 
+tenant and organization membership.
+Client candidate visibility Client users see only applications explicitly placed in 
+client_submissions for their organization.
+PII masking Existing role-based masking remains; client views expose only 
+fields approved for hiring review.
+Finance separation Sales approval, placement confirmation, billing approval, 
+invoice issue and write-off are separate permissions.
+Consent Communication, voice screening, recording and transcription 
+require stored consent and retention dates.
+Secrets No provider key in source, client code, prompt, chat or ZIP. Use 
+
+
+## Page 10
+
+ACME GLOBAL  |  Two-Week Integration Plan
+Page 10
+.env.local only for local work and a secret manager for 
+deployment.
+Audit
+Every approval, rejection, stage change, export, fee change, 
+invoice event and payment allocation is immutable and 
+attributable.
+9. Accelerated implementation sequence and approval gates
+Figure 4. Quality-gated execution sequence for the accelerated MVP.
+The two-week delivery window requires strict scope control, but this plan is deliberately not arranged as a day-by-
+day commitment. Work must progress by completed vertical slices and quality gates. A second reviewer or tester 
+is strongly recommended. Every work package must end with a working build, recorded regression evidence and 
+a Git checkpoint before the next package begins.
+Quality gate Workstream Detailed implementation Exit evidence
+Gate 1 Protected baseline and scope lock
+Create the feature branch, 
+immutable baseline tag, 
+source/database backups, current 
+screen/API/schema inventory, 
+feature-flag matrix and 
+acceptance criteria.
+Current internal application runs 
+exactly as before; baseline build, 
+API and browser evidence is 
+stored.
+Gate 2 Additive platform foundation
+Create organizations, 
+memberships, client roles, 
+permissions, feature flags and 
+additive migrations. Seed ACME 
+Internal and backfill existing 
+records without changing current 
+behavior.
+Copied current database migrates 
+and rolls back successfully; 
+services-portal flags disabled 
+produce the unchanged internal 
+experience.
+Gate 3 Client and commercial entry flow
+Implement client registration, 
+verification/approval, contracts, 
+rate cards, SLA and 
+sales/commercial readiness. 
+Extend requisitions with optional 
+organization/commercial 
+ownership.
+Approved client can submit an 
+external requirement; missing or 
+expired commercial terms block 
+recruitment; internal requisitions 
+remain backward compatible.
+
+
+## Page 11
+
+ACME GLOBAL  |  Two-Week Integration Plan
+Page 11
+Gate 4 Recruitment delivery extension
+Implement recruiter 
+assignment/workload, requirement 
+intelligence, sourcing metadata, 
+client submission batches, client 
+decisions and interview requests 
+using existing 
+candidate/application/interview 
+masters.
+A selected existing application can 
+be submitted and reviewed by the 
+correct client only; audit, history, 
+planner and outbox events 
+reconcile.
+Gate 5 Placement and finance MVP
+Implement joining confirmation, 
+one idempotent placement, fee 
+snapshot, billing instruction, 
+invoice status history, payment 
+allocation, aging and collection 
+actions.
+One synthetic placement moves to 
+invoice and partial/full payment 
+with deterministic totals, role 
+separation and no mutation of 
+recruitment history.
+Gate 6 Integrated release candidate
+Complete role dashboards, 
+record-level navigation, full 
+regression, organization isolation, 
+UAT scenario, rollback rehearsal, 
+demo reset and factual completion 
+report.
+End-to-end demonstration passes; 
+original internal workflows pass 
+baseline tests; provider-dependent 
+features are labelled 
+mock/sandbox/not configured.
+10. Scope deferred beyond the two-week MVP
+The following items should be represented by interfaces, mocks, configuration screens and readiness states 
+during the sprint, but should not be presented as production-live until provider access, legal approval and 
+sandbox evidence exist:
+ Naukri India, Naukri Gulf, LinkedIn, Bayt, GulfTalent, Monster and Dice live APIs or commercial scraping.
+ WhatsApp and SMS live messaging, delivery receipts and opt-out management.
+ AI voice screening, call recording, transcription and automated interview evaluation.
+ Teams, Zoom and Google Meet live scheduling/recording integrations.
+ DocuSign or Adobe Sign production envelopes.
+ Background check, medical, visa and assessment provider integrations.
+ Production accounting/ERP posting and formal revenue-recognition automation.
+ Managed database migration, cloud object storage, malware scanning, central secrets, monitoring, backups, 
+penetration testing and production cutover.
+11. Testing and release protection
+Test layer Required coverage
+Migration tests Apply to a copied current database; verify old records; run 
+rollback/compensation; reapply.
+Unit tests Commercial readiness, fee calculation, organization access, 
+client decision rules, aging and AI fallback.
+API tests Success, validation, role denial, tenant denial, organization 
+denial, idempotency and audit/outbox creation.
+UI tests Forms, validation, route detail, loading/error/empty states, 
+feature flags and client navigation.
+E2E tests Existing internal requisition-to-hire flow plus new client-
+registration-to-payment demonstration.
+Security tests IDOR attempts, client cross-organization access, PII masking, 
+finance permission separation and export authorization.
+Performance smoke Dashboard lists and common filters with realistic record counts; 
+no unbounded full-table loads.
+Rollback rehearsal Restore baseline DB and code tag; confirm current internal 
+workflow runs after rollback.
+
+
+## Page 12
+
+ACME GLOBAL  |  Two-Week Integration Plan
+Page 12
+12. Approval criteria
+Management approval should be requested for the two-week MVP only when the following decisions are 
+accepted:
+ The existing RMM remains the protected recruitment-delivery core.
+ The two-week outcome is an integrated local/staging MVP, not a full production launch.
+ Provider-dependent features may be demonstrated in mock or sandbox mode and clearly labelled.
+ ACME will assign business owners for client approval, sales/commercial policy, recruiter assignment, finance, 
+security and UAT.
+ The organization/tenant model, role matrix, fee calculation rules, invoice workflow and data-retention rules will 
+be approved before production.
+ A later production-hardening phase will fund cloud infrastructure, live providers, security testing and 
+operational support.
+Go/no-go recommendation: proceed only with a protected branch, additive migrations, continuous 
+regression gates and explicit scope control. Attempting a broad rewrite or claiming all external 
+integrations are complete in two weeks creates unacceptable operational and credibility risk.
+13. Two-week MVP demonstration scenario
+11. Register a sample corporate client and show pending verification and ACME approval.
+12. Create an active contract, rate card and SLA for that client.
+13. Log in as the client and submit a new resource requirement.
+14. Log in as sales, validate commercial readiness and approve recruitment.
+15. Assign the requirement to a recruiter and show the planner task and notification.
+16. Run local AI requirement analysis and review skills, Boolean search and screening questions.
+17. Use existing candidate/application records, screen candidates and submit selected profiles to the client.
+18. Log in as the client, shortlist one candidate and request an interview.
+19. Use the existing interview, offer and onboarding modules to complete the hiring lifecycle.
+20. Confirm joining, generate a placement and fee calculation, submit a billing instruction, issue an invoice and 
+record a partial then final payment.
+21. Finish with management dashboards and audit history showing the complete chain.
+14. Post-sprint production roadmap
+Phase Indicative duration Outcome
+Provider activation and legal review 4-8 weeks Approved live messaging, meeting, job-
+board, signature and voice providers.
+Production infrastructure and data 
+migration 4-6 weeks
+Managed database, object storage, 
+secret management, CI/CD, monitoring 
+and backup/restore.
+Security, privacy and performance 
+assurance 3-5 weeks Penetration test, retention rules, consent, 
+load tests and remediation.
+Controlled pilot 2-4 weeks One internal team and one approved 
+client using production-like workflows.
+General launch After pilot approval
+Support model, SLAs, operational 
+ownership and staged onboarding of 
+clients.
+Appendix A - Current-to-target record chain
+The final traceable record chain should be:
+
+
+## Page 13
+
+ACME GLOBAL  |  Two-Week Integration Plan
+Page 13
+Tenant → Organization → Contract/Rate Card/SLA → Requisition → Assignment → Candidate → 
+Application → Client Submission → Interview → Offer → Onboarding → Placement → Billing 
+Instruction → Invoice → Payment Allocation → Revenue Event → Requirement Closure
+Every link should be queryable through backend-loaded detail views and should preserve actor, state history, 
+audit evidence and correlation IDs.
+Appendix B - Definition of done for the two-week sprint
+ The original internal recruitment flow passes its full regression suite.
+ New modules are feature-flagged and can be disabled without removing data or breaking routes.
+ All new tables are created by versioned additive migrations.
+ Client users cannot access another organization or the full candidate database.
+ Every new workflow state is validated on the server and recorded in history/audit.
+ All provider-dependent controls show mock, sandbox, not configured or connected status accurately.
+ The complete demonstration scenario works from a clean seeded database.
+ A restore/rollback rehearsal is completed and documented.
+ Known limitations and deferred production tasks are included in the final release note.

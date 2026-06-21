@@ -369,8 +369,8 @@ body {
   min-width: 0;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--ai-panel-width, 340px);
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 24px;
   align-items: start;
   overflow: visible;
   padding: 24px;
@@ -386,6 +386,17 @@ body {
   overflow: visible;
   padding: 0;
   box-sizing: border-box;
+}
+
+.focused-layout > .ai-enhancement-panel {
+  width: 100%;
+  max-width: 1680px;
+  min-width: 0;
+  margin-inline: auto;
+  position: static;
+  grid-column: 1 / -1;
+  order: 2;
+  align-self: stretch;
 }
 
 .module-header,

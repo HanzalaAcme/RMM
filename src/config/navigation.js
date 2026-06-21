@@ -16,10 +16,25 @@ import {
   ShieldCheck,
   Users
 } from "lucide-react";
+import { isRecruitmentServicesUiEnabled } from "../modules/recruitment-services/flags.js";
+
+const recruitmentServicesNavItems = isRecruitmentServicesUiEnabled()
+  ? [
+      { key: "recruitment-services", label: "Service Overview", icon: Building2 },
+      { key: "client-onboarding", label: "Client Onboarding", icon: FileUp },
+      { key: "client-accounts", label: "Client Accounts", icon: Building2 },
+      { key: "client-requirements", label: "Client Requirements", icon: BriefcaseBusiness },
+      { key: "service-assignments", label: "Service Assignments", icon: Users },
+      { key: "client-submissions", label: "Client Submissions", icon: FileUp },
+      { key: "placement-finance", label: "Placement Finance", icon: FileSignature }
+    ]
+  : [];
+const recruitmentServicesNavKeys = recruitmentServicesNavItems.map((item) => item.key);
 
 export const navItems = [
   { key: "command", label: "Command Center", icon: LayoutDashboard },
   { key: "planner", label: "Planning Module", icon: CalendarClock },
+  ...recruitmentServicesNavItems,
   { key: "requisitions", label: "Requisitions", icon: BriefcaseBusiness },
   { key: "job-postings", label: "Job Postings", icon: Megaphone },
   { key: "applicant-portal", label: "Applicant Portal", icon: FileUp },
@@ -39,6 +54,7 @@ export const navItems = [
 
 export const navSections = [
   { label: "Overview", keys: ["command", "planner", "analytics"] },
+  ...(isRecruitmentServicesUiEnabled() ? [{ label: "Client Services", keys: recruitmentServicesNavKeys }] : []),
   { label: "Recruitment", keys: ["requisitions", "job-postings", "candidates", "pipeline", "interviews", "preboarding", "offers"] },
   { label: "Sourcing", keys: ["applicant-portal", "agencies", "talent-pools"] },
   { label: "Intelligence", keys: ["ai-insights"] },
@@ -48,7 +64,7 @@ export const navSections = [
 export const roleProfiles = {
   Admin: {
     defaultModule: "command",
-    nav: ["command", "planner", "requisitions", "job-postings", "applicant-portal", "candidates", "pipeline", "interviews", "preboarding", "offers", "agencies", "talent-pools", "analytics", "ai-insights", "integrations", "admin", "audit"],
+    nav: ["command", "planner", ...recruitmentServicesNavKeys, "requisitions", "job-postings", "applicant-portal", "candidates", "pipeline", "interviews", "preboarding", "offers", "agencies", "talent-pools", "analytics", "ai-insights", "integrations", "admin", "audit"],
     summary: "Full enterprise administration, governance, audit, integrations, and hiring operations.",
     cards: [
       { label: "Tenant governance", value: "Admin", helper: "Roles, setup, master data" },
@@ -63,7 +79,7 @@ export const roleProfiles = {
   },
   "TA Lead": {
     defaultModule: "command",
-    nav: ["command", "planner", "requisitions", "job-postings", "candidates", "pipeline", "interviews", "preboarding", "offers", "agencies", "talent-pools", "analytics", "ai-insights", "audit"],
+    nav: ["command", "planner", ...recruitmentServicesNavKeys, "requisitions", "job-postings", "candidates", "pipeline", "interviews", "preboarding", "offers", "agencies", "talent-pools", "analytics", "ai-insights", "audit"],
     summary: "Own hiring demand, SLA pressure, recruiter capacity, source quality, and offer movement.",
     cards: [
       { label: "Open demand", value: "Live", helper: "Requisition load and SLA" },
@@ -78,7 +94,7 @@ export const roleProfiles = {
   },
   Recruiter: {
     defaultModule: "pipeline",
-    nav: ["command", "planner", "requisitions", "job-postings", "candidates", "pipeline", "interviews", "preboarding", "offers", "talent-pools", "ai-insights"],
+    nav: ["command", "planner", ...recruitmentServicesNavKeys, "requisitions", "job-postings", "candidates", "pipeline", "interviews", "preboarding", "offers", "talent-pools", "ai-insights"],
     summary: "Work active candidates, publish postings, move pipeline stages, schedule interviews, and prepare offers.",
     cards: [
       { label: "Active candidates", value: "Pipeline", helper: "Daily movement and shortlist" },
@@ -122,7 +138,7 @@ export const roleProfiles = {
   },
   Finance: {
     defaultModule: "offers",
-    nav: ["command", "planner", "requisitions", "offers", "analytics", "audit"],
+    nav: ["command", "planner", ...recruitmentServicesNavKeys, "requisitions", "offers", "analytics", "audit"],
     summary: "Review budget variance, offer approvals, compensation guardrails, and finance audit evidence.",
     cards: [
       { label: "Offer approvals", value: "Priority", helper: "Compensation guardrails" },
