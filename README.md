@@ -107,17 +107,19 @@ npm run build
 
 Local development connects to the PostgreSQL database identified by `DATABASE_URL`. It is not automatically seeded unless `RMM_SEED_DEMO=true`. Integration and Playwright tests use isolated `rmm_test_*` PostgreSQL schemas and do not write to the application schema.
 
-## Production Alignment
+## Production Deployment
 
-The final backend decision document selects C#, ASP.NET Core Web API, modular monolith plus workers, Azure Database for MySQL Flexible Server, Azure Service Bus, Microsoft Entra ID / External ID, Microsoft Graph, Azure Blob, DocuSign adapter, OpenTelemetry, Key Vault, App Configuration, and blue/green deployment with expand/contract migrations.
+The repository is packaged for an AWS container deployment using Node.js 22, Docker, Amazon ECR, Amazon ECS Fargate, an Application Load Balancer, and PostgreSQL on Amazon RDS. GitHub Actions runs the complete test suite against an isolated PostgreSQL service, audits production dependencies, creates a CycloneDX SBOM, builds the web application, and verifies the same production container artifact used by the deployment workflow.
 
-This runnable local build keeps the same core boundaries:
+AWS deployments use GitHub OIDC rather than stored access keys. The release workflow pushes an immutable image digest, runs additive PostgreSQL migrations as a one-off ECS task, updates the service only after migration success, verifies ECS and the optional public health endpoint, and restores the previous task definition when deployment verification fails. Configuration instructions are in [docs/AWS_CICD_SETUP.md](docs/AWS_CICD_SETUP.md).
+
+The runtime retains these application boundaries:
 
 - Domain modules: requisitions, candidates, applications, interviews, offers, agencies, analytics, audit.
 - Integration substrate: outbox events, webhook receipt ledger, idempotency keys.
 - Compliance substrate: RBAC-style role scope, PII masking, candidate consent history, auth events, session revocations, immutable audit logs.
 - Recommendation substrate: rules ranker first, semantic/ML provider interfaces feature-gated for Azure OpenAI and Azure AI Search later.
-- Provider-safe posture: no invented provider endpoints or hardcoded secrets.
+- Provider-safe posture: no invented provider endpoints or hardcoded secrets; runtime credentials come from the deployment secret store.
 
 ## Active Local Integrations
 
