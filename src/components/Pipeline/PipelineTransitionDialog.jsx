@@ -39,7 +39,7 @@ export default function PipelineTransitionDialog({ request, onCancel, onConfirm 
         <p className="muted-copy">
           {transition.manual_override
             ? "This is a recruiter-directed manual routing action from the candidate workspace. A reason is required and the override is stored in the audit trail."
-            : "This transition is checked by the backend state machine. HR notes are stored with the application event for audit and later review."}
+            : "This transition is checked by the backend state machine. Recruiter notes are stored with the application event for audit and later review."}
         </p>
         <label className="transition-reason-field">
           Reason {transition.reason_required ? <em>required</em> : <span>optional</span>}

@@ -1,0 +1,17 @@
+.env
+.env.*
+!.env.example
+data/
+exports/
+logs/
+test-results/
+playwright-report/
+output/
+outputs/
+tmp/
+*.log
+*.err
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+node_modules/

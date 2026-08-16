@@ -1,0 +1,17 @@
+aws_region          = "me-central-1"
+environment         = "staging"
+vpc_id              = "vpc-REPLACE"
+vpc_cidr_block      = "10.20.0.0/16"
+alb_arn             = "arn:aws:elasticloadbalancing:me-central-1:123456789012:loadbalancer/app/REPLACE/REPLACE"
+document_bucket_name = "acme-rmm-staging-documents-REPLACE"
+
+rate_limit_per_five_minutes = 2000
+enable_guardduty             = true
+enable_security_hub          = true
+enable_inspector             = false
+enable_vpc_flow_logs         = true
+
+additional_tags = {
+  Owner      = "ACME-AWS-Team"
+  CostCenter = "Recruitment"
+}

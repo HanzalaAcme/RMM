@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import express from "express";
 import { createRecruitmentServicesRouter } from "../modules/recruitment-services/index.js";
 import { insert, update, json, nowIso } from "../db.js";
+import { createPostgresTestDatabase } from "./postgres-test-db.js";
 
 const originalEnv = {
   RECRUITMENT_SERVICES_ENABLED: process.env.RECRUITMENT_SERVICES_ENABLED,
@@ -17,10 +14,6 @@ const originalEnv = {
   SERVICES_FINANCE_ENABLED: process.env.SERVICES_FINANCE_ENABLED,
   SERVICES_COLLECTIONS_ENABLED: process.env.SERVICES_COLLECTIONS_ENABLED
 };
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const schemaSql = readFileSync(path.resolve(__dirname, "../schema.sql"), "utf8");
 
 function apiSuccess(req, data) {
   return { success: true, data, correlation_id: req.correlationId || "test" };
@@ -168,8 +161,7 @@ function seedApplication(db, tenantIdValue, requisitionId) {
 }
 
 async function withServer(callback) {
-  const db = new DatabaseSync(":memory:");
-  db.exec(schemaSql);
+  const db = createPostgresTestDatabase("recruitment-services-finance");
   const tenantIdValue = insert(db, "tenants", {
     code: "test",
     name: "Test Tenant",
@@ -265,26 +257,16 @@ try {
     assert.equal(clientResponse.status, 201);
     const clientPayload = await clientResponse.json();
 
-    const contractResponse = await postJson(baseUrl, "/api/recruitment-services/contracts", {
-      service_client_id: clientPayload.data.client.id,
-      fee_model: "contingency",
-      fee_percentage: 15,
-      payment_terms_days: 30,
-      replacement_days: 90
-    });
-    assert.equal(contractResponse.status, 201);
-    const contractPayload = await contractResponse.json();
-
     const requirementResponse = await postJson(baseUrl, "/api/recruitment-services/requirements", {
       service_client_id: clientPayload.data.client.id,
-      service_contract_id: contractPayload.data.contract.id,
       requisition_id: requisitionId,
       title: "Senior Dynamics Consultant",
       department: "Technology",
       location: "Dubai, UAE",
       priority: "High",
       required_skills: ["Dynamics 365", "Finance operations", "GCC localization"],
-      target_start_date: "2026-07-20"
+      target_start_date: "2026-07-20",
+      risk_summary: { fee_percentage: 15 }
     });
     assert.equal(requirementResponse.status, 201);
     const requirementPayload = await requirementResponse.json();

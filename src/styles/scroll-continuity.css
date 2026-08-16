@@ -1,0 +1,74 @@
+/* Keep one predictable page scroller and allow nested work areas to hand the
+   wheel/touch gesture back to it when they reach either vertical boundary. */
+.main-content-scroll {
+  scroll-behavior: auto !important;
+  overscroll-behavior-y: auto !important;
+  touch-action: pan-y pinch-zoom;
+}
+
+:is(
+  .table-wrap,
+  .scroll-table,
+  .table-scroll,
+  .pipeline-board-scroll,
+  .kanban-column,
+  .candidate-directory-list,
+  .posting-list,
+  .requirements-list,
+  .offer-ledger-list,
+  .agency-ledger-list,
+  .pool-list,
+  .planner-scroll-list,
+  .priority-table-wrap,
+  .candidate-profile-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack
+) {
+  overscroll-behavior-y: auto !important;
+  touch-action: pan-y pinch-zoom;
+}
+
+.pipeline-board-scroll,
+.table-wrap,
+.scroll-table,
+.table-scroll,
+.priority-table-wrap {
+  overscroll-behavior-x: contain;
+}
+
+/* Dialogs remain isolated from the page behind them while retaining their own
+   complete vertical scrolling. */
+:is(.modal-body, .dialog-body) {
+  overscroll-behavior-y: contain !important;
+  touch-action: pan-y pinch-zoom;
+}
+
+/* Last-pass optical alignment for analytics header icon tiles. */
+.focused-layout.module-analytics .analytics-selection-source__icon,
+.focused-layout.module-analytics .analytics-selection-info {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  line-height: 0 !important;
+  text-align: center !important;
+}
+
+.focused-layout.module-analytics .analytics-selection-source__icon--bar > svg {
+  position: relative !important;
+  left: 1px !important;
+  top: 2px !important;
+  width: 22px !important;
+  height: 22px !important;
+  margin: 0 !important;
+  transform: none !important;
+}
+
+.focused-layout.module-analytics .analytics-selection-info > svg {
+  position: relative !important;
+  left: 0 !important;
+  top: 1px !important;
+  margin: 0 !important;
+  transform: none !important;
+}

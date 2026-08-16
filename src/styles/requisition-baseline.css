@@ -1,0 +1,56 @@
+/* Loaded last. The Requisition left column owns two real, tall white panels. */
+@media (min-width: 700px) {
+  .module-requisitions .workspace-grid,
+  .focused-layout.module-requisitions .workspace-grid,
+  .focused-layout[class*="module-requisitions"] .workspace-grid {
+    align-items: start !important;
+  }
+
+  .module-requisitions .workspace-grid > .workspace-main,
+  .focused-layout.module-requisitions .workspace-grid > .workspace-main,
+  .focused-layout[class*="module-requisitions"] .workspace-grid > .workspace-main {
+    display: grid !important;
+    grid-template-rows: 560px 560px !important;
+    gap: 18px !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .module-requisitions .requisition-queue-panel,
+  .module-requisitions .requisition-workbench-panel,
+  .focused-layout.module-requisitions .requisition-queue-panel,
+  .focused-layout.module-requisitions .requisition-workbench-panel,
+  .focused-layout[class*="module-requisitions"] .requisition-queue-panel,
+  .focused-layout[class*="module-requisitions"] .requisition-workbench-panel {
+    display: flex !important;
+    flex-direction: column !important;
+    align-self: stretch !important;
+    block-size: 560px !important;
+    height: 560px !important;
+    min-block-size: 560px !important;
+    min-height: 560px !important;
+    max-block-size: 560px !important;
+    max-height: 560px !important;
+    overflow: hidden !important;
+  }
+
+  .module-requisitions .requisition-queue-list,
+  .module-requisitions .requisition-workbench-panel .table-wrap,
+  .focused-layout.module-requisitions .requisition-queue-list,
+  .focused-layout.module-requisitions .requisition-workbench-panel .table-wrap,
+  .focused-layout[class*="module-requisitions"] .requisition-queue-list,
+  .focused-layout[class*="module-requisitions"] .requisition-workbench-panel .table-wrap {
+    flex: 1 1 auto !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow: auto !important;
+  }
+}

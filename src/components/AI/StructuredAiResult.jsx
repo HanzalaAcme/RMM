@@ -8,7 +8,7 @@ function cx(...values) {
 function recommendationActionDetail(item) {
   const text = String(item || "").toLowerCase();
   if (text.includes("sla")) {
-    return " Opens the at-risk demand view and explains which owners, dates, and blockers need HR follow-up.";
+    return " Opens the at-risk demand view and explains which owners, dates, and blockers need recruitment follow-up.";
   }
   if (text.includes("cv") || text.includes("candidate") || text.includes("shortlist")) {
     return " Shows the ranked candidate evidence, matched skills, gaps, and recruiter-review checkpoints.";
@@ -17,12 +17,12 @@ function recommendationActionDetail(item) {
     return " Identifies pending approvers and drafts a professional reminder without sending it automatically.";
   }
   if (text.includes("compensation") || text.includes("offer")) {
-    return " Reviews offer variance, approval status, and acceptance risk before HR moves to signature.";
+    return " Reviews offer variance, approval status, and acceptance risk before the owner moves to signature.";
   }
   if (text.includes("consent") || text.includes("document")) {
     return " Checks consent, evidence, and document readiness before outreach or processing.";
   }
-  return " Opens the relevant HR action with an explainable recommendation and audit-friendly context.";
+  return " Opens the relevant recruitment action with an explainable recommendation and audit-friendly context.";
 }
 
 function hasDetailRoute(route) {
@@ -219,6 +219,20 @@ export default function StructuredAiResult({ result, busy, onNavigate, onChange,
       )}
       {(result.provider_mode || result.formula_version) && (
         <small className="ai-provider-note">Provider: {result.provider_mode || "local"} - Formula: {result.formula_version || "rules"}</small>
+      )}
+      {result.action_contract && (
+        <div className="ai-result-governance" aria-label="AI action safeguards">
+          <span>Tenant scoped</span>
+          <span>Evidence based</span>
+          <span>Human review required</span>
+          <span>No automatic record changes</span>
+        </div>
+      )}
+      {!!result.limitations?.length && (
+        <details className="ai-result-limitations">
+          <summary>Scope and limitations</summary>
+          <ul>{result.limitations.map((item) => <li key={item}>{item}</li>)}</ul>
+        </details>
       )}
       {result.selected_action && (
         <div className="ai-selected-action">

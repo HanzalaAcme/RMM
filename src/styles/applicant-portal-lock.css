@@ -1,0 +1,162 @@
+/* Loaded last: stop the applicant portal from creating horizontal page drift. */
+.main-shell,
+.main-content-scroll,
+.focused-layout.module-applicant-portal,
+.focused-layout.module-applicant-portal .focused-main,
+.focused-layout.module-applicant-portal .applicant-portal,
+.focused-layout.module-applicant-portal .applicant-portal-board,
+.focused-layout.module-applicant-portal .applicant-layout,
+.focused-layout.module-applicant-portal .panel,
+.focused-layout.module-applicant-portal .applicant-jobs,
+.focused-layout.module-applicant-portal .applicant-form-panel {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.main-shell,
+.main-content-scroll,
+.focused-layout.module-applicant-portal,
+.focused-layout.module-applicant-portal .focused-main,
+.focused-layout.module-applicant-portal .applicant-portal,
+.focused-layout.module-applicant-portal .applicant-portal-board {
+  overflow-x: hidden;
+}
+
+.focused-layout.module-applicant-portal .focused-main {
+  width: 100%;
+}
+
+.focused-layout.module-applicant-portal .applicant-layout {
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  overflow-x: clip;
+}
+
+.focused-layout.module-applicant-portal .applicant-jobs,
+.focused-layout.module-applicant-portal .applicant-form-panel {
+  overflow: hidden;
+}
+
+.focused-layout.module-applicant-portal .portal-filter-row,
+.focused-layout.module-applicant-portal .portal-search,
+.focused-layout.module-applicant-portal .portal-select,
+.focused-layout.module-applicant-portal .portal-search input,
+.focused-layout.module-applicant-portal .portal-select select,
+.focused-layout.module-applicant-portal .job-card,
+.focused-layout.module-applicant-portal .application-card,
+.focused-layout.module-applicant-portal .selected-job-card {
+  max-width: 100%;
+  min-width: 0;
+}
+
+.focused-layout.module-applicant-portal :is(h1, h2, h3, p, strong, span, small) {
+  overflow-wrap: anywhere;
+}
+
+.command-bar,
+.global-search-wrap,
+.search-box,
+.search-box input {
+  box-sizing: border-box;
+  max-width: 100%;
+  min-width: 0;
+}
+
+.command-bar {
+  position: relative;
+  z-index: 40;
+  overflow: visible;
+}
+
+.main-shell {
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: var(--header-height) minmax(0, 1fr);
+  overflow: hidden;
+  padding: 0;
+}
+
+.main-content-scroll {
+  position: relative;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-top: 16px;
+  scroll-padding-top: 24px;
+  scrollbar-gutter: stable;
+}
+
+.main-content-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+
+.main-content-scroll::-webkit-scrollbar-track {
+  margin-top: 18px;
+  margin-bottom: 18px;
+  background: transparent;
+}
+
+@media (max-width: 1180px) {
+  .focused-layout.module-applicant-portal .applicant-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .focused-layout.module-applicant-portal .applicant-jobs {
+    position: static;
+  }
+}
+
+.focused-layout.module-job-postings .posting-record-panel .operational-stacked-facts {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.focused-layout.module-job-postings .posting-record-panel .operational-stacked-fact {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid #dbe7f6;
+  border-radius: 20px;
+  background: #ffffff;
+}
+
+.focused-layout.module-job-postings .posting-record-panel .operational-stacked-fact-header {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+
+.focused-layout.module-job-postings .posting-record-panel .operational-stacked-fact-header svg {
+  justify-self: center;
+  width: 48px;
+  height: 48px;
+  padding: 13px;
+  border: 1px solid #bfdbfe;
+  border-radius: 16px;
+  background: #eaf3ff;
+  color: #1769ff;
+}
+
+.focused-layout.module-job-postings .posting-record-panel .operational-stacked-fact-header span {
+  min-width: 0;
+  color: #64748b;
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.35;
+}
+
+.focused-layout.module-job-postings .posting-record-panel .operational-stacked-fact > strong {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  color: #111827;
+  font-size: clamp(16px, 4.4vw, 20px);
+  font-weight: 850;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: normal;
+}

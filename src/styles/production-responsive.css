@@ -1,0 +1,408 @@
+/* Production responsive guardrails for RMM and client portal surfaces. */
+html,
+body,
+#root {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: clip;
+}
+
+img,
+svg,
+canvas,
+video {
+  max-width: 100%;
+}
+
+.app-shell,
+.focused-layout,
+.focused-main,
+.client-site-shell,
+.client-portal-shell,
+.client-workspace,
+.client-dashboard-shell,
+.client-request-shell {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.focused-layout :is(.panel, .detail-panel, .candidate-profile-panel, .posting-detail-panel, .pipeline-detail-panel, .mini-section),
+.client-portal-shell :is(section, article, form, .client-dashboard-panel, .client-portal-card),
+.client-site-shell :is(section, article, form) {
+  min-width: 0;
+}
+
+.focused-layout :is(table, .mini-table) {
+  width: 100%;
+}
+
+.focused-layout :is(.table-wrap, .kanban-board, .pipeline-board, .requisition-workbench-table-wrap) {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-gutter: stable;
+}
+
+.focused-layout :is(.requisition-workbench-panel, .candidate-directory-panel, .posting-queue-panel, .requirements-panel, .offer-ledger-panel, .pool-list, .agency-ledger-panel) {
+  inline-size: 100%;
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+
+.focused-layout :is(.requisition-workbench-table, .priority-table, .mini-table, .candidate-table) {
+  max-inline-size: none;
+}
+
+.focused-layout :is(input, select, textarea, button),
+.client-portal-shell :is(input, select, textarea, button),
+.client-site-shell :is(input, select, textarea, button) {
+  max-width: 100%;
+}
+
+.focused-layout :is(.candidate-workflow-button, .small-action, .rs-action-button),
+.client-portal-shell :is(.client-site-button, .client-dashboard-action, .rs-action-button, button) {
+  min-width: 0;
+}
+
+/* Desktop adaptive guardrails.
+   Older module-specific files pin several workspaces into two columns with
+   large minimum widths. On 13-15 inch desktops that makes the app look
+   squeezed even though it is not technically "mobile". Keep wide monitors
+   two-column, then switch dense workspaces to a full-width work surface before
+   cards and tables start fighting for space. */
+.focused-main {
+  inline-size: 100%;
+  max-inline-size: min(100%, var(--content-max-width, 1680px));
+  min-inline-size: 0;
+}
+
+.topbar,
+.module-header,
+.page-header,
+.panel-heading,
+.mini-heading {
+  min-inline-size: 0;
+}
+
+.topbar > *,
+.module-header > *,
+.page-header > *,
+.panel-heading > *,
+.mini-heading > * {
+  min-inline-size: 0;
+}
+
+.topbar :is(.search-box, .role-switcher) {
+  min-inline-size: 0;
+}
+
+.focused-layout :is(.module-grid, .stats-grid, .analytics-grid, .operational-brief-grid) {
+  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
+}
+
+@media (max-width: 1700px) and (min-width: 1181px) {
+  body .focused-layout .focused-main > :is(.workspace-grid, .candidate-workspace, .job-postings-workspace, .priority-workspace, .client-workspace-grid, .planner-main-grid-dashboard),
+  body .focused-layout.module-requisitions .focused-main > .workspace-grid,
+  body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid,
+  body .focused-layout.module-candidates .focused-main > .candidate-workspace,
+  body .focused-layout[class*="module-candidates"] .focused-main > .candidate-workspace,
+  body .focused-layout.module-pipeline .focused-main > .candidate-workspace,
+  body .focused-layout[class*="module-pipeline"] .focused-main > .candidate-workspace,
+  body .focused-layout.module-interviews .focused-main > :is(.candidate-workspace, .priority-workspace),
+  body .focused-layout[class*="module-interviews"] .focused-main > :is(.candidate-workspace, .priority-workspace),
+  body .focused-layout.module-offers .focused-main > :is(.candidate-workspace, .workspace-grid),
+  body .focused-layout[class*="module-offers"] .focused-main > :is(.candidate-workspace, .workspace-grid),
+  body .focused-layout.module-preboarding .focused-main > :is(.candidate-workspace, .workspace-grid),
+  body .focused-layout[class*="module-preboarding"] .focused-main > :is(.candidate-workspace, .workspace-grid),
+  body .focused-layout.module-job-postings .focused-main > .job-postings-workspace,
+  body .focused-layout[class*="module-job-postings"] .focused-main > .job-postings-workspace,
+  body .focused-layout.module-agencies .focused-main > .candidate-workspace,
+  body .focused-layout[class*="module-agencies"] .focused-main > .candidate-workspace,
+  body .focused-layout.module-talent-pools .focused-main > .candidate-workspace,
+  body .focused-layout[class*="module-talent-pools"] .focused-main > .candidate-workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  body .focused-layout .focused-main > :is(.workspace-grid, .candidate-workspace, .job-postings-workspace, .priority-workspace) > :is(.detail-panel, .candidate-profile-panel, .candidate-detail-panel, .posting-detail-panel, .pipeline-detail-panel, .interview-detail-stack) {
+    position: static !important;
+    inset-block-start: auto !important;
+    top: auto !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .focused-layout.module-requisitions .requisition-workbench-table,
+  .focused-layout[class*="module-requisitions"] .requisition-workbench-table {
+    min-inline-size: max(1120px, 100%) !important;
+  }
+
+  .focused-layout.module-requisitions .requisition-workbench-table th:nth-child(5),
+  .focused-layout.module-requisitions .requisition-workbench-table td:nth-child(5),
+  .focused-layout[class*="module-requisitions"] .requisition-workbench-table th:nth-child(5),
+  .focused-layout[class*="module-requisitions"] .requisition-workbench-table td:nth-child(5) {
+    inline-size: 250px !important;
+    min-inline-size: 250px !important;
+    max-inline-size: 250px !important;
+  }
+}
+
+/* Production pipeline sizing.
+   The pipeline has seven fixed workflow stages, so it must scroll horizontally
+   before columns become too narrow. This final override wins over older
+   module/gap rules that attempted to fit every stage into one viewport. */
+.focused-layout.module-pipeline #pipeline-board,
+.focused-layout[class*="module-pipeline"] #pipeline-board {
+  inline-size: 100% !important;
+  max-inline-size: 100% !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board > .pipeline-board-scroll,
+.focused-layout[class*="module-pipeline"] #pipeline-board > .pipeline-board-scroll {
+  inline-size: 100% !important;
+  max-inline-size: 100% !important;
+  min-inline-size: 0 !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  overscroll-behavior-inline: contain !important;
+  scrollbar-gutter: stable both-edges !important;
+  padding-block-end: 14px !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board .pipeline-board.kanban-board,
+.focused-layout[class*="module-pipeline"] #pipeline-board .pipeline-board.kanban-board {
+  display: grid !important;
+  grid-auto-flow: column !important;
+  grid-auto-columns: clamp(292px, 20vw, 340px) !important;
+  grid-template-columns: none !important;
+  gap: 16px !important;
+  inline-size: max-content !important;
+  min-inline-size: max-content !important;
+  max-inline-size: none !important;
+  overflow: visible !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board .kanban-column,
+.focused-layout[class*="module-pipeline"] #pipeline-board .kanban-column {
+  inline-size: clamp(292px, 20vw, 340px) !important;
+  min-inline-size: clamp(292px, 20vw, 340px) !important;
+  max-inline-size: clamp(292px, 20vw, 340px) !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board .kanban-card,
+.focused-layout[class*="module-pipeline"] #pipeline-board .kanban-card {
+  inline-size: 100% !important;
+  max-inline-size: 100% !important;
+  min-inline-size: 0 !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board :is(.record-link, .secondary-record-link, .kanban-card small),
+.focused-layout[class*="module-pipeline"] #pipeline-board :is(.record-link, .secondary-record-link, .kanban-card small) {
+  max-inline-size: 100% !important;
+  overflow-wrap: anywhere !important;
+  white-space: normal !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board .transition-actions,
+.focused-layout[class*="module-pipeline"] #pipeline-board .transition-actions {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  gap: 8px !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board .transition-actions :is(button, select),
+.focused-layout[class*="module-pipeline"] #pipeline-board .transition-actions :is(button, select) {
+  inline-size: 100% !important;
+  min-inline-size: 0 !important;
+  white-space: normal !important;
+}
+
+@media (min-width: 1760px) {
+  .focused-layout.module-pipeline #pipeline-board .pipeline-board.kanban-board,
+  .focused-layout[class*="module-pipeline"] #pipeline-board .pipeline-board.kanban-board {
+    grid-auto-columns: minmax(310px, 1fr) !important;
+    inline-size: 100% !important;
+    min-inline-size: 100% !important;
+  }
+
+  .focused-layout.module-pipeline #pipeline-board .kanban-column,
+  .focused-layout[class*="module-pipeline"] #pipeline-board .kanban-column {
+    inline-size: auto !important;
+    min-inline-size: 0 !important;
+    max-inline-size: none !important;
+  }
+}
+
+@media (max-width: 1360px) and (min-width: 821px) {
+  .app-shell {
+    grid-template-columns: clamp(210px, 18vw, var(--sidebar-width, 256px)) minmax(0, 1fr) !important;
+  }
+
+  .focused-main {
+    padding-inline: 18px !important;
+  }
+
+  .module-header,
+  .page-header,
+  .panel,
+  .detail-panel,
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel {
+    padding: 18px !important;
+  }
+
+  .module-header h1,
+  .page-header h1 {
+    font-size: clamp(28px, 3vw, 40px) !important;
+    line-height: 1.05 !important;
+  }
+
+  .focused-layout :is(.module-grid, .stats-grid, .analytics-grid, .operational-brief-grid, .card-grid, .kpi-grid) {
+    grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr)) !important;
+  }
+
+  .stage-stack {
+    min-inline-size: 210px !important;
+    max-inline-size: 240px !important;
+  }
+}
+
+@media (max-width: 1180px) and (min-width: 821px) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .sidebar {
+    position: relative !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    max-height: none !important;
+  }
+
+  .sidebar-nav,
+  .nav-section {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(156px, 1fr));
+    gap: 8px;
+  }
+}
+
+@media (max-width: 1180px) {
+  .focused-layout :is(.workspace-grid, .candidate-workspace, .job-postings-workspace, .client-workspace-grid, .analytics-grid, .planner-main-grid-dashboard) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .focused-layout :is(.detail-panel, .candidate-profile-panel, .posting-detail-panel, .pipeline-detail-panel) {
+    position: static !important;
+    top: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .client-site-hero,
+  .client-site-two-column,
+  .client-workspace-grid,
+  .client-dashboard-layout,
+  .client-planning-layout {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media (max-width: 820px) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .sidebar {
+    position: relative !important;
+    width: 100% !important;
+    max-height: none !important;
+  }
+
+  .sidebar-nav,
+  .nav-section {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(148px, 1fr));
+    gap: 8px;
+  }
+
+  .topbar,
+  .module-header,
+  .page-header,
+  .client-portal-hero,
+  .client-portal-section-head,
+  .client-site-nav {
+    grid-template-columns: minmax(0, 1fr) !important;
+    align-items: stretch;
+  }
+
+  .topbar :is(.search-box, .role-switcher),
+  .module-header :is(button, a),
+  .client-site-nav :is(a, button),
+  .client-portal-actions :is(button, a) {
+    width: 100%;
+  }
+
+  .focused-main,
+  .client-portal-shell,
+  .client-site-shell {
+    padding-inline: 14px !important;
+  }
+
+  .focused-layout :is(.panel, .detail-panel, .candidate-profile-panel, .posting-detail-panel, .pipeline-detail-panel),
+  .client-portal-shell :is(.client-dashboard-panel, .client-portal-card, section, article, form) {
+    border-radius: 12px !important;
+    padding: 16px !important;
+  }
+
+  .candidate-actions,
+  .operational-brief-grid,
+  .recruiter-workflow-grid,
+  .offer-draft-grid,
+  .client-dashboard-kpis,
+  .client-dashboard-schedule,
+  .client-request-grid,
+  .client-planning-form {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .candidate-schedule-popover {
+    justify-self: stretch;
+    width: 100%;
+  }
+
+  .candidate-schedule-popover::before {
+    right: 42px;
+  }
+}
+
+@media (max-width: 560px) {
+  .focused-main,
+  .client-portal-shell,
+  .client-site-shell {
+    padding-inline: 10px !important;
+  }
+
+  .sidebar-nav,
+  .nav-section {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .focused-layout :is(.panel-heading, .mini-heading, .segment-actions, .offer-draft-actions, .candidate-attach-header, .workflow-summary-head),
+  .client-portal-shell :is(.client-candidate-head, .client-dashboard-row, .client-portal-actions) {
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 10px;
+    align-items: stretch;
+  }
+
+  .focused-layout :is(h1, h2),
+  .client-site-shell :is(h1, h2),
+  .client-portal-shell :is(h1, h2) {
+    overflow-wrap: anywhere;
+  }
+}

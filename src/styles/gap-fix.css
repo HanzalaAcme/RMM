@@ -58,7 +58,6 @@
 .focused-layout.module-interviews #interview-queue,
 .focused-layout.module-interviews #interview-needs-scheduling,
 .focused-layout.module-interviews #interview-priority-queue,
-.focused-layout.module-pipeline #pipeline-board,
 .focused-layout.module-job-postings #posting-queue,
 .focused-layout.module-agencies #agency-records,
 .focused-layout.module-talent-pools .candidate-workspace > .panel:first-child,
@@ -78,8 +77,7 @@
 .focused-layout.module-requisitions .table-wrap,
 .focused-layout.module-interviews .priority-table-wrap,
 .focused-layout.module-interviews #interview-queue .table-wrap,
-.focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
-.focused-layout.module-pipeline .pipeline-board-scroll {
+.focused-layout.module-interviews #interview-needs-scheduling .table-wrap {
   min-block-size: 0 !important;
   max-block-size: clamp(260px, 34dvh, 390px) !important;
   overflow: auto !important;
@@ -308,8 +306,7 @@
 .focused-layout.module-requisitions .table-wrap,
 .focused-layout.module-interviews .priority-table-wrap,
 .focused-layout.module-interviews #interview-queue .table-wrap,
-.focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
-.focused-layout.module-pipeline .pipeline-board-scroll {
+.focused-layout.module-interviews #interview-needs-scheduling .table-wrap {
   block-size: clamp(430px, 54dvh, 640px) !important;
   height: clamp(430px, 54dvh, 640px) !important;
   min-block-size: 430px !important;
@@ -537,8 +534,7 @@
 .focused-layout.module-requisitions .table-wrap,
 .focused-layout.module-interviews .priority-table-wrap,
 .focused-layout.module-interviews #interview-queue .table-wrap,
-.focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
-.focused-layout.module-pipeline .pipeline-board-scroll {
+.focused-layout.module-interviews #interview-needs-scheduling .table-wrap {
   block-size: auto !important;
   height: auto !important;
   min-block-size: 0 !important;

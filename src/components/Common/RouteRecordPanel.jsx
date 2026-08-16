@@ -8,9 +8,12 @@ import {
   ExternalLink,
   FileSignature,
   Hash,
+  Loader2,
   Mail,
+  PauseCircle,
   Pencil,
   Phone,
+  RotateCcw,
   Save,
   ShieldCheck,
   UserRound,
@@ -18,7 +21,8 @@ import {
 } from "lucide-react";
 import StatusPill from "./StatusPill.jsx";
 import { LoadingState } from "./LoadingState.jsx";
-import { api } from "../../services/api.js";
+import { API_BASE, api } from "../../services/api.js";
+import { displayRoleLabel } from "../../utils/roleLabels.js";
 
 function formatDate(value) {
   if (!value) return "Not set";
@@ -68,10 +72,72 @@ function toHeadline(value = "") {
     .replace(/\b([a-z])/g, (match) => match.toUpperCase());
 }
 
+function escapeDetailHtml(value = "") {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function openPrerequisiteSnapshot(record = {}) {
+  const facts = [
+    ["Client code", record.client_code],
+    ["Client type", record.client_type],
+    ["Industry", record.industry],
+    ["Region", record.region],
+    ["Owner", record.account_owner || record.account_owner_name],
+    ["Tier", record.client_tier],
+    ["Status", record.status],
+    ["Contact", record.primary_contact_email || record.primary_contact?.email || record.primary_contact_name || record.primary_contact?.name]
+  ].filter(([, value]) => value !== undefined && value !== null && value !== "");
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>${escapeDetailHtml(record.name || "Client")} prerequisites</title>
+  <style>
+    :root { font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #111827; background: #eef3f9; }
+    body { margin: 0; }
+    main { max-width: 1080px; margin: 34px auto; padding: 0 24px 44px; }
+    section { background: #fff; border: 1px solid #d8e5f4; border-radius: 24px; box-shadow: 0 24px 60px rgba(15, 23, 42, .08); overflow: hidden; }
+    header { padding: 30px 34px; border-bottom: 1px solid #e2e8f0; background: linear-gradient(135deg, #ecfdf5, #fff 62%); }
+    span { color: #059669; font-size: 12px; font-weight: 850; letter-spacing: .08em; text-transform: uppercase; }
+    h1 { margin: 10px 0 12px; font-size: clamp(30px, 4vw, 46px); line-height: 1.05; }
+    p { margin: 0; color: #5c6d83; font-size: 18px; line-height: 1.55; }
+    .grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); padding: 26px 34px 34px; }
+    .fact { background: #f8fbff; border: 1px solid #dbeafe; border-radius: 16px; padding: 16px; display: grid; gap: 8px; }
+    .fact small { color: #64748b; font-size: 12px; font-weight: 850; letter-spacing: .04em; text-transform: uppercase; }
+    .fact strong { font-size: 18px; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <section>
+      <header>
+        <span>Prerequisite check</span>
+        <h1>${escapeDetailHtml(record.name || "Client account")}</h1>
+        <p>${escapeDetailHtml(record.client_code || "Service client")} - ${escapeDetailHtml(record.industry || "Industry not set")} - ${escapeDetailHtml(record.region || "Region not set")}</p>
+      </header>
+      <div class="grid">
+        ${facts.map(([label, value]) => `<div class="fact"><small>${escapeDetailHtml(label)}</small><strong>${escapeDetailHtml(value)}</strong></div>`).join("")}
+      </div>
+    </section>
+  </main>
+</body>
+</html>`;
+  const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+  window.open(url, "_blank", "noopener,noreferrer");
+  window.setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
 function normalizeRecordValue(label, value, record = {}) {
   if (value === null || value === undefined || value === "") return "Not set";
+  if (/(role|owner|approver|participant)/i.test(String(label))) return displayRoleLabel(value);
   if (typeof value === "boolean") return value ? "Yes" : "No";
   if (Array.isArray(value)) return value.length ? value.join(", ") : "Not set";
+  if (typeof value === "object") return Object.keys(value).length ? JSON.stringify(value) : "Not set";
   if (typeof value === "number") {
     const lower = String(label).toLowerCase();
     if (lower.includes("amount") || lower.includes("budget") || lower.includes("salary") || lower.includes("package") || lower.includes("pay")) {
@@ -86,16 +152,20 @@ function normalizeRecordValue(label, value, record = {}) {
 }
 
 function buildRecordNarrative(type, record) {
-  const title = record.requisition_title || record.title || record.name || record.provider_name || record.req_code || record.full_name || "this record";
+  const title = record.contract_code || record.requisition_title || record.title || record.name || record.provider_name || record.req_code || record.full_name || "this record";
   switch (type) {
     case "job_posting":
       return `${title} is the live posting record for ${record.channel || "the selected channel"}. This page summarizes the publishing destination, linked requisition context, and current operational state so recruiters can review whether the posting is ready, live, or needs another approval cycle.`;
     case "provider":
       return `${record.provider_name || "This provider"} defines one enterprise integration contract inside the recruitment platform. Use this detail to understand what the adapter does, whether it is configured in the current environment, and which credentials or validation steps still block live operation.`;
     case "agency":
-      return `${record.name || "This agency"} is one external sourcing partner in the recruitment network. This detail helps HR review delivery expectations, SLA posture, and the partner context attached to open hiring demand.`;
+      return `${record.name || "This agency"} is one external sourcing partner in the recruitment network. This detail helps the recruitment owner review delivery expectations, SLA posture, and the partner context attached to open hiring demand.`;
     case "talent_pool":
       return `${record.name || "This talent pool"} groups shortlisted candidates around a common hiring objective. Use this record to review the pool purpose, the signals behind it, and how it should be used in recruiter workflow.`;
+    case "service_contract":
+      return `${title} is the commercial contract for ${record.client_name || "the selected client"}. This page shows the fee model, payment terms, replacement window, rate-card data, workflow terms, and linked delivery records used by placement finance.`;
+    case "service_requirement":
+      return `${title} is a client demand record that must pass DM/Sales approval before recruiter delivery. Use this page to review the client context, demand strength, skills clarity, commercial readiness, approval state, and AI recommendations before assigning or handing it off.`;
     case "audit":
       return `This audit entry records a system or user action captured in the enterprise trail. It is intended to show what changed, when it happened, and which entity or workflow was involved.`;
     default:
@@ -113,13 +183,121 @@ function buildGenericFacts(record, fullPage = false) {
     }));
 }
 
-function GenericRouteProfile({ type, data, onClose, fullPage = false, onNavigate, onEditRequisition, onRepostRequisition }) {
-  const record = data.record || {};
-  const title = record.full_name || record.candidate_name || record.name || record.req_code || record.title || record.provider_name || `${toHeadline(type)} ${record.id || ""}`.trim();
-  const subtitle = record.email || record.candidate_email || record.requisition_title || record.req_code || record.status || record.category || "Backend-loaded detail";
+function GenericRouteProfile({ type, data, onClose, fullPage = false, role = "", onNavigate, onEditRequisition, onRepostRequisition }) {
+  const [localRecord, setLocalRecord] = useState(data.record || {});
+  const [clientActionBusy, setClientActionBusy] = useState("");
+  const [clientActionMessage, setClientActionMessage] = useState("");
+  const [clientActionError, setClientActionError] = useState("");
+
+  useEffect(() => {
+    setLocalRecord(data.record || {});
+    setClientActionBusy("");
+    setClientActionMessage("");
+    setClientActionError("");
+  }, [data.record]);
+
+  const record = type === "service_client" ? localRecord : data.record || {};
+  const title = record.contract_code || record.full_name || record.candidate_name || record.name || record.req_code || record.title || record.provider_name || `${toHeadline(type)} ${record.id || ""}`.trim();
+  const subtitle = type === "service_contract"
+    ? `${record.client_name || "Client"} - ${toHeadline(record.fee_model || "fee model")} - ${record.fee_percentage || 0}% fee`
+    : record.email || record.candidate_email || record.requisition_title || record.req_code || record.status || record.category || "Backend-loaded detail";
   const facts = buildGenericFacts(record, fullPage);
   const missingConfig = [...(record.missing_environment_variables || []), ...(record.missing_credential_names || [])].filter(Boolean);
   const relatedApplications = Array.isArray(record.applications) ? record.applications.slice(0, 5) : [];
+  const isServiceClient = type === "service_client";
+  const isServiceContract = type === "service_contract";
+  const clientStatus = String(record.status || "").toLowerCase();
+  const isDivisionalManager = role === "Divisional Manager";
+  const isAffiliateClient = record.client_type === "Affiliate Company";
+  const contractTerms = record.terms && typeof record.terms === "object" ? record.terms : {};
+  const rateCard = record.rate_card && typeof record.rate_card === "object" ? record.rate_card : {};
+
+  const clientActions = isServiceClient ? [
+    {
+      action: "open-prerequisites",
+      label: "Review setup readiness",
+      icon: ShieldCheck,
+      hidden: clientStatus === "closed",
+      opensPage: true,
+      reason: "Open client prerequisites page."
+    },
+    {
+      action: isAffiliateClient ? "internal-policy-ready" : "commercial-ready",
+      label: isAffiliateClient ? "Internal policy ready" : "Commercial ready",
+      icon: ClipboardCheck,
+      hidden: clientStatus === "closed",
+      reason: isAffiliateClient
+        ? "Affiliate internal SLA, chargeback, cost center, budget owner, and approval rule are ready."
+        : "Corporate contract, rate card, tax, payment terms, billing contact, and SLA are ready."
+    },
+    {
+      action: "approve",
+      label: clientStatus === "active" ? "Reconfirm approval" : "Approve client",
+      icon: ClipboardCheck,
+      hidden: clientStatus === "active",
+      reason: "Client approved for recruitment services."
+    },
+    {
+      action: "suspend",
+      label: clientStatus === "paused" ? "Client suspended" : "DM suspend account",
+      icon: PauseCircle,
+      hidden: !isDivisionalManager || clientStatus === "closed",
+      disabled: clientStatus === "paused",
+      reason: "Client temporarily paused from the detail page."
+    },
+    {
+      action: "reinstate",
+      label: "DM reinstate account",
+      icon: RotateCcw,
+      hidden: !isDivisionalManager || clientStatus !== "paused",
+      reason: "Divisional Manager reinstated the suspended client account."
+    },
+    {
+      action: "approve",
+      label: "Reopen client",
+      icon: RotateCcw,
+      hidden: clientStatus !== "closed",
+      reason: "Client reopened for recruitment services."
+    },
+    {
+      action: "reject",
+      label: clientStatus === "closed" ? "Closed" : "Reject / close",
+      icon: X,
+      hidden: clientStatus === "closed",
+      danger: true,
+      reason: "Client rejected or closed from the detail page."
+    }
+  ].filter((item) => !item.hidden) : [];
+
+  async function runClientAction(item, payload = null) {
+    if (!record.id || clientActionBusy) return;
+    if (item.opensPage) {
+      openPrerequisiteSnapshot(record);
+      setClientActionError("");
+      setClientActionMessage("Prerequisites page opened in a new tab.");
+      return;
+    }
+    setClientActionBusy(item.label);
+    setClientActionError("");
+    setClientActionMessage("");
+    try {
+      const result = await api(`/api/recruitment-services/clients/${record.id}/${item.action}`, {
+        method: "POST",
+        body: JSON.stringify(payload || {
+          reason: item.reason,
+          notes: `${item.label} performed from Service Client detail.`,
+          metadata: { source: "route_record_detail", ui_label: item.label }
+        })
+      });
+      const nextClient = result.client || result.service_client || result.record || {};
+      setLocalRecord((current) => ({ ...current, ...nextClient }));
+      setClientActionMessage(`${nextClient.name || record.name || "Client"} moved to ${nextClient.status || "updated"}.`);
+    } catch (error) {
+      setClientActionError(error.message || "Client action could not be completed.");
+    } finally {
+      setClientActionBusy("");
+    }
+  }
 
   return (
     <section className={`panel route-record-panel${fullPage ? " route-record-page" : ""}`}>
@@ -134,7 +312,130 @@ function GenericRouteProfile({ type, data, onClose, fullPage = false, onNavigate
       <div className="route-guidance-list route-record-summary">
         <p><strong>Overview.</strong> {buildRecordNarrative(type, record)}</p>
       </div>
+      {isServiceClient && (
+        <div className="record-subsection record-subsection-card service-client-action-card">
+          <div className="mini-heading">
+            <div>
+              <h3>Client workflow</h3>
+              <p className="muted-copy">Move this account through service approval, pause, rejection, and reopening states.</p>
+            </div>
+            <StatusPill value={record.status || "Not set"} />
+          </div>
+          {clientActionError ? <div className="form-error-summary">{clientActionError}</div> : null}
+          {clientActionMessage ? <div className="success-banner module-feedback">{clientActionMessage}</div> : null}
+          <div className="segment-actions client-workflow-actions">
+            {clientActions.map((item) => {
+              const Icon = item.icon;
+              const busy = clientActionBusy === item.label;
+              return (
+                <button
+                  className={`small-action${item.danger ? " danger-action" : ""}${item.disabled ? " is-dead-action" : ""}`}
+                  type="button"
+                  key={`${item.action}-${item.label}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    runClientAction(item);
+                  }}
+                  disabled={Boolean(clientActionBusy) || item.disabled}
+                >
+                  {busy ? <Loader2 className="spin" size={14} /> : <Icon size={14} />}
+                  {item.label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <FieldGrid items={facts} />
+      {isServiceClient && (
+        <>
+          <div className="record-subsection record-subsection-card">
+            <div className="mini-heading">
+              <div>
+                <h3>Client requirements</h3>
+                <p className="muted-copy">Demand submitted by this client, including delivery priority, location, headcount, budget, and workflow status.</p>
+              </div>
+              <StatusPill value={`${record.requirements?.length || 0} requirements`} />
+            </div>
+            {record.requirements?.length ? (
+              <div className="route-simple-list">
+                {record.requirements.map((requirement) => (
+                  <button className="route-related-record" key={requirement.id} type="button" onClick={() => onNavigate?.(`/app/client-requirements/${requirement.id}`)}>
+                    <strong>{requirement.requirement_code || `Requirement ${requirement.id}`} · {requirement.title || "Untitled requirement"}</strong>
+                    <span>{requirement.department || "Department not set"} · {requirement.location || "Location not set"} · {requirement.headcount || 0} opening(s)</span>
+                    <span>{requirement.priority || "Priority not set"} · {requirement.status || "Status not set"} · {requirement.currency || "AED"} {requirement.budget_min || 0}–{requirement.budget_max || 0}</span>
+                  </button>
+                ))}
+              </div>
+            ) : <p className="muted-copy">This client has not submitted a requirement yet.</p>}
+          </div>
+          <div className="record-subsection record-subsection-card">
+            <h3>Commercial and delivery insight</h3>
+            <div className="detail-grid route-detail-grid">
+              <div><span>Contracts</span><strong>{record.contracts?.length || 0}</strong></div>
+              <div><span>Candidate submissions</span><strong>{record.submissions?.length || 0}</strong></div>
+              <div><span>Placements</span><strong>{record.placements?.length || 0}</strong></div>
+              <div><span>Latest activity</span><strong>{formatDate(record.updated_at || record.created_at)}</strong></div>
+            </div>
+          </div>
+          {record.contracts?.length ? (
+            <div className="record-subsection record-subsection-card">
+              <h3>Commercial contracts</h3>
+              <div className="route-simple-list">
+                {record.contracts.map((contract) => (
+                  <button className="route-related-record" key={contract.id} type="button" onClick={() => onNavigate?.(`/app/client-accounts/contracts/${contract.id}`)}>
+                    <strong>{contract.contract_code || `Contract ${contract.id}`}</strong>
+                    <span>{toHeadline(contract.fee_model || "Fee model not set")} · {contract.fee_percentage || 0}% · {contract.currency || "AED"}</span>
+                    <span>{contract.payment_terms_days || 0}-day payment terms · {contract.replacement_days || 0}-day replacement · {contract.status || "Status not set"}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </>
+      )}
+      {isServiceContract && (
+        <>
+          <div className="record-subsection record-subsection-card">
+            <h3>Commercial contract</h3>
+            <div className="detail-grid route-detail-grid">
+              <div><span>Client</span><strong>{record.client_name || "Not set"}</strong></div>
+              <div><span>Client type</span><strong>{record.client_type || "Corporate Client"}</strong></div>
+              <div><span>Fee model</span><strong>{toHeadline(record.fee_model || "Not set")}</strong></div>
+              <div><span>Fee percentage</span><strong>{Number(record.fee_percentage || 0)}%</strong></div>
+              <div><span>Currency</span><strong>{record.currency || "AED"}</strong></div>
+              <div><span>Payment terms</span><strong>{record.payment_terms_days ? `${record.payment_terms_days} days` : "Not set"}</strong></div>
+              <div><span>Replacement window</span><strong>{record.replacement_days ? `${record.replacement_days} days` : "Not set"}</strong></div>
+              <div><span>Status</span><strong>{record.status || "Not set"}</strong></div>
+            </div>
+          </div>
+          <div className="record-subsection record-subsection-card">
+            <h3>Contract terms</h3>
+            {Object.keys(contractTerms).length ? (
+              <div className="route-simple-list">
+                {Object.entries(contractTerms).map(([key, value]) => (
+                  <p key={key}><strong>{toHeadline(key)}.</strong> {normalizeRecordValue(key, value, record)}</p>
+                ))}
+              </div>
+            ) : (
+              <p className="muted-copy">No detailed terms are stored for this contract yet.</p>
+            )}
+          </div>
+          <div className="record-subsection record-subsection-card">
+            <h3>Rate card</h3>
+            {Object.keys(rateCard).length ? (
+              <div className="route-simple-list">
+                {Object.entries(rateCard).map(([key, value]) => (
+                  <p key={key}><strong>{toHeadline(key)}.</strong> {normalizeRecordValue(key, value, record)}</p>
+                ))}
+              </div>
+            ) : (
+              <p className="muted-copy">No separate rate-card rows are stored for this contract yet.</p>
+            )}
+          </div>
+        </>
+      )}
       {type === "job_posting" && (
         <div className="record-subsection record-subsection-card">
           <h3>Linked requisition actions</h3>
@@ -390,7 +691,21 @@ function CandidateRouteProfile({ data, onClose }) {
           <div className="mini-heading"><h3>Documents and consent</h3><span>{documents.length} files</span></div>
           <div className="route-simple-list">
             {documents.slice(0, 6).map((document) => (
-              <p key={document.id}><strong>{document.file_name}</strong><span>{document.category} - {document.status} - {formatDate(document.created_at)}</span></p>
+              <article className="route-document-row" key={document.id}>
+                <div>
+                  <strong>{document.file_name}</strong>
+                  <span>{document.category} - {document.status} - {formatDate(document.created_at)}</span>
+                </div>
+                <a
+                  className="document-view-button"
+                  href={`${API_BASE}/api/candidate-documents/${document.id}/view`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  <ExternalLink size={16} />
+                  View document
+                </a>
+              </article>
             ))}
             {!documents.length && <p className="muted-copy">No CV or document evidence is attached to this profile.</p>}
           </div>
@@ -431,6 +746,9 @@ function ApplicationRouteProfile({ data, onClose, onNavigate, onApplicationTrans
   const matchedSkills = application.matched_skills || [];
   const missingSkills = application.missing_skills || [];
   const transitions = application.allowed_transitions || [];
+  const assessments = application.assessments || [];
+  const interviewReviews = application.interview_reviews || [];
+  const aiInterviewRuns = application.ai_interview_runs || [];
   const cvOverview = buildCvOverview({
     candidate,
     applications: [application],
@@ -482,6 +800,57 @@ function ApplicationRouteProfile({ data, onClose, onNavigate, onApplicationTrans
         </section>
       </div>
 
+      {application.recruiter_review_workspace && (
+        <div className="candidate-route-grid recruiter-review-evidence-grid">
+          <section className="mini-section recruiter-review-section">
+            <div className="mini-heading"><h3>AI screening evidence</h3><span>{assessments.length}</span></div>
+            <div className="route-simple-list">
+              {assessments.map((assessment) => (
+                <p key={`assessment-${assessment.id}`}>
+                  <strong>{String(assessment.type || "AI test").replaceAll("_", " ")} · {assessment.score ?? "Not scored"}/100</strong>
+                  <span>{assessment.status} · {assessment.provider} · completed {formatDate(assessment.completed_at)}</span>
+                </p>
+              ))}
+              {!assessments.length && <p className="muted-copy">No AI screening assessment has been completed for this application.</p>}
+            </div>
+          </section>
+          <section className="mini-section recruiter-review-section">
+            <div className="mini-heading"><h3>AI interview results</h3><span>{aiInterviewRuns.length}</span></div>
+            <div className="route-simple-list">
+              {aiInterviewRuns.map((run) => (
+                <p key={`ai-run-${run.id}`}>
+                  <strong>{String(run.agent_type || "AI interview").replaceAll("_", " ")} · {run.score ?? "Awaiting score"}</strong>
+                  <span>{run.status} · {run.recommendation || "Human review required"}</span>
+                </p>
+              ))}
+              {!aiInterviewRuns.length && <p className="muted-copy">No AI interview result is attached to this application.</p>}
+            </div>
+          </section>
+        </div>
+      )}
+
+      {application.recruiter_review_workspace && (
+        <section className="mini-section recruiter-scorecard-section">
+          <div className="mini-heading"><h3>Interview scorecards and reviewer comments</h3><span>{interviewReviews.length}</span></div>
+          <div className="recruiter-scorecard-list">
+            {interviewReviews.map((review) => (
+              <article className="recruiter-scorecard" key={`review-${review.id}`}>
+                <div>
+                  <span>{review.interview_type || "Interview"}</span>
+                  <strong>{review.overall}/100</strong>
+                </div>
+                <p>{review.comments || "No reviewer comments recorded."}</p>
+                <div className="tag-row">
+                  {Object.entries(review.criteria || {}).map(([criterion, score]) => <em key={criterion}>{criterion.replaceAll("_", " ")}: {String(score)}</em>)}
+                </div>
+                <small>{review.reviewer_name || "Authorized reviewer"} · {review.interview_outcome} · submitted {formatDate(review.submitted_at)}</small>
+              </article>
+            ))}
+            {!interviewReviews.length && <p className="muted-copy">No interviewer scorecards have been submitted yet.</p>}
+          </div>
+        </section>
+      )}
+
       <div className="candidate-route-grid">
         <section className="mini-section">
           <div className="mini-heading"><h3>Matched skills</h3><span>{matchedSkills.length}</span></div>
@@ -517,6 +886,183 @@ function ApplicationRouteProfile({ data, onClose, onNavigate, onApplicationTrans
           </div>
         </section>
       </div>
+    </section>
+  );
+}
+
+function asArray(value) {
+  if (!value) return [];
+  if (Array.isArray(value)) return value.filter(Boolean);
+  if (typeof value === "string") {
+    return value.split(/[,\n]/).map((item) => item.trim()).filter(Boolean);
+  }
+  if (typeof value === "object") return Object.values(value).flat().filter(Boolean);
+  return [];
+}
+
+function buildServiceRequirementAi(record) {
+  const skills = asArray(record.required_skills || record.skills || record.required_skills_json);
+  const priority = String(record.priority || "Medium");
+  const status = String(record.status || "Submitted");
+  const headcount = Number(record.headcount || record.openings || 0);
+  const hasBudget = Number(record.budget_min || 0) > 0 || Number(record.budget_max || 0) > 0;
+  const linked = Boolean(record.requisition_id || record.requisition_code);
+  const commercialReady = /approved|ready|active/i.test(String(record.commercial_status || record.contract_status || record.status || ""));
+  const recommendations = [
+    linked
+      ? "Internal RMM requisition is linked, so downstream recruiter assignment can stay attached to one hiring record."
+      : "Link this demand to an internal requisition before recruiter delivery to prevent duplicate queues.",
+    skills.length >= 3
+      ? `Skill definition is usable for AI matching: ${skills.slice(0, 5).join(", ")}.`
+      : "Skill definition is thin. Add must-have technologies, domain context, and interview focus areas before assignment.",
+    hasBudget
+      ? "Budget guardrail is present, so Sales/DM can compare compensation fit before shortlist movement."
+      : "Budget guardrail is missing. Capture salary range or commercial constraint before approving delivery.",
+    commercialReady
+      ? "Commercial/readiness status does not appear blocked from the current record."
+      : "Confirm commercial readiness and client agreement before moving this requirement into active delivery.",
+    priority.toLowerCase() === "critical" || headcount > 3
+      ? "Capacity warning: high priority or multi-opening demand should be assigned with a target closure date and backup recruiter."
+      : "Capacity looks manageable if a named recruiter and target date are assigned."
+  ];
+  const score = [
+    linked ? 20 : 0,
+    skills.length >= 3 ? 20 : skills.length ? 10 : 0,
+    hasBudget ? 20 : 0,
+    commercialReady ? 15 : 5,
+    status.toLowerCase().includes("approved") ? 15 : 5,
+    headcount ? 10 : 0
+  ].reduce((sum, value) => sum + value, 0);
+  return { skills, recommendations, score: Math.min(score, 100) };
+}
+
+function ServiceRequirementRouteProfile({ data, onClose, onNavigate }) {
+  const requirement = data.record || {};
+  const title = requirement.title || requirement.requirement_title || "Service requirement";
+  const clientName = requirement.service_client_name || requirement.client_name || "Client";
+  const requirementCode = requirement.requirement_code || requirement.code || "Requirement";
+  const status = requirement.status || "Not set";
+  const ai = buildServiceRequirementAi(requirement);
+  const risk = requirement.risk_summary || requirement.ai_analysis || {};
+  const budget = requirement.budget_min || requirement.budget_max
+    ? `${formatMoney(requirement.budget_min, requirement.currency || "AED")} - ${formatMoney(requirement.budget_max, requirement.currency || "AED")}`
+    : "Budget not captured";
+  const overview = [
+    `${title} is a ${requirement.priority || "medium"} priority client demand for ${clientName}, based in ${requirement.location || "an unconfirmed location"}.`,
+    `The current state is ${status}. The record should only move forward when scope, commercial readiness, approval owner, and recruiter assignment are clear.`,
+    requirement.requisition_code || requirement.requisition_id
+      ? `It is already linked to internal RMM demand ${requirement.requisition_code || `#${requirement.requisition_id}`}, so pipeline and candidate records can remain traceable.`
+      : "It is not yet linked to an internal RMM requisition, which is the main operational gap before recruiter delivery."
+  ];
+  const routeSteps = [
+    { label: "Client demand", value: requirement.created_at ? formatDate(requirement.created_at) : "Captured" },
+    { label: "DM approval", value: /approved|recruitment|assigned|active/i.test(status) ? "Cleared or in progress" : "Pending" },
+    { label: "Sales review", value: requirement.sales_owner_name || requirement.sales_handoff_status || "Not assigned" },
+    { label: "Recruiter assignment", value: /assigned|active|delivery|recruitment/i.test(status) ? "Ready / active" : "Not ready" }
+  ];
+
+  return (
+    <section className="panel route-record-panel route-record-page service-requirement-profile">
+      <div className="candidate-route-hero service-requirement-hero">
+        <div>
+          <span>Requirement intelligence</span>
+          <h2>{title}</h2>
+          <p>{requirementCode} - {clientName} - {requirement.location || "Location not set"}</p>
+        </div>
+        <div className="candidate-route-actions">
+          <StatusPill value={status} />
+          <button className="small-action" type="button" onClick={onClose}>Close</button>
+        </div>
+      </div>
+
+      <div className="service-requirement-overview">
+        <section className="mini-section requirement-overview-copy">
+          <div className="mini-heading"><h3>Demand overview</h3><span>{requirement.priority || "Priority not set"}</span></div>
+          {overview.map((line) => <p key={line}>{line}</p>)}
+        </section>
+        <section className="mini-section requirement-ai-score">
+          <div className="mini-heading"><h3>AI readiness score</h3><span>{ai.score}/100</span></div>
+          <div className="readiness-meter" aria-label={`AI readiness score ${ai.score}`}>
+            <span style={{ width: `${ai.score}%` }} />
+          </div>
+          <p className="muted-copy">Score combines requisition linkage, skills clarity, budget guardrail, approval state, commercial readiness, and delivery capacity risk.</p>
+        </section>
+      </div>
+
+      <FieldGrid items={[
+        { label: "Client", value: clientName },
+        { label: "Requirement code", value: requirementCode },
+        { label: "Headcount", value: requirement.headcount || requirement.openings || "Not set" },
+        { label: "Department", value: requirement.department || "Not set" },
+        { label: "Location", value: requirement.location || "Not set" },
+        { label: "Work mode", value: requirement.work_mode || "Not set" },
+        { label: "Target start", value: formatDate(requirement.target_start_date) },
+        { label: "Budget", value: budget },
+        { label: "Sales owner", value: requirement.sales_owner_name || "Not assigned" }
+      ]} />
+
+      <div className="candidate-route-grid">
+        <section className="mini-section">
+          <div className="mini-heading"><h3>AI recommendations</h3><span>{ai.recommendations.length}</span></div>
+          <div className="route-guidance-list">
+            {ai.recommendations.map((line) => <p key={line}>{line}</p>)}
+          </div>
+        </section>
+        <section className="mini-section">
+          <div className="mini-heading"><h3>Approval route</h3><span>{status}</span></div>
+          <div className="requirement-route-steps">
+            {routeSteps.map((step, index) => (
+              <div key={step.label}>
+                <span>{index + 1}</span>
+                <strong>{step.label}</strong>
+                <small>{step.value}</small>
+              </div>
+            ))}
+          </div>
+        </section>
+      </div>
+
+      <div className="candidate-route-grid">
+        <section className="mini-section">
+          <div className="mini-heading"><h3>Skills and screening focus</h3><span>{ai.skills.length} skills</span></div>
+          <TagRow items={ai.skills} empty="No required skills captured yet" />
+          <div className="route-guidance-list">
+            <p>Screen for must-have functional depth, client environment fit, availability, compensation alignment, and evidence from prior delivery.</p>
+            <p>{requirement.experience_level ? `Target experience level is ${requirement.experience_level}.` : "Experience level is not captured; DM/Sales should confirm seniority before recruiter assignment."}</p>
+          </div>
+        </section>
+        <section className="mini-section">
+          <div className="mini-heading"><h3>Risk and clarification signals</h3><span>{Object.keys(risk || {}).length || "Live"}</span></div>
+          <div className="route-simple-list">
+            {Object.keys(risk || {}).length ? Object.entries(risk).slice(0, 8).map(([key, value]) => (
+              <p key={key}><strong>{toHeadline(key)}</strong><span>{normalizeRecordValue(key, value, requirement)}</span></p>
+            )) : (
+              <>
+                <p><strong>Scope clarity</strong><span>{ai.skills.length >= 3 ? "Usable for matching" : "Needs more detail"}</span></p>
+                <p><strong>Commercial readiness</strong><span>{budget === "Budget not captured" ? "Budget missing" : "Budget captured"}</span></p>
+                <p><strong>Delivery readiness</strong><span>{requirement.requisition_code || requirement.requisition_id ? "Linked to RMM" : "Needs internal requisition link"}</span></p>
+              </>
+            )}
+          </div>
+        </section>
+      </div>
+
+      <section className="mini-section">
+        <div className="mini-heading"><h3>Next operational actions</h3><span>Before handoff</span></div>
+        <div className="segment-actions">
+          <button className="small-action" type="button" onClick={() => onNavigate?.("/app/service-assignments")}>
+            <BriefcaseBusiness size={14} />
+            Open service assignments
+          </button>
+          <button className="small-action" type="button" onClick={() => onNavigate?.("/app/requisitions")}>
+            <ExternalLink size={14} />
+            Open internal requisitions
+          </button>
+          <button className="small-action ghost-action" type="button" onClick={() => onNavigate?.("/app/client-requirements")}>
+            Back to requirements queue
+          </button>
+        </div>
+      </section>
     </section>
   );
 }
@@ -673,7 +1219,7 @@ function OfferSignatureRouteProfile({ data, onClose, onOfferSignature }) {
   );
 }
 
-export default function RouteRecordPanel({ data, loading, onClose, fullPage = false, onNavigate, onApplicationTransition, onOfferSignature, onEditRequisition, onRepostRequisition }) {
+export default function RouteRecordPanel({ data, loading, onClose, fullPage = false, role = "", onNavigate, onApplicationTransition, onOfferSignature, onEditRequisition, onRepostRequisition }) {
   if (loading) {
     return <section className="panel route-record-panel"><LoadingState copy="Loading record detail" /></section>;
   }
@@ -690,6 +1236,7 @@ export default function RouteRecordPanel({ data, loading, onClose, fullPage = fa
     );
   }
   if (data.type === "candidate") return <CandidateRouteProfile data={data} onClose={onClose} />;
+  if (data.type === "service_requirement") return <ServiceRequirementRouteProfile data={data} onClose={onClose} onNavigate={onNavigate} />;
   if (data.type === "application") {
     return (
       <ApplicationRouteProfile
@@ -708,6 +1255,7 @@ export default function RouteRecordPanel({ data, loading, onClose, fullPage = fa
       data={data}
       onClose={onClose}
       fullPage={fullPage}
+      role={role}
       onNavigate={onNavigate}
       onEditRequisition={onEditRequisition}
       onRepostRequisition={onRepostRequisition}

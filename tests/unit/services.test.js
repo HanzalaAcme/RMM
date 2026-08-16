@@ -239,6 +239,21 @@ assert.equal(localAiResult.provider_mode, "local");
 assert.equal(localAiResult.human_review_required, true);
 assert.ok(localAiResult.recommendations[0].route.startsWith("/app/pipeline"));
 
+const commandSnapshot = {
+  metrics: { open_requisitions: 3, active_candidates: 8 },
+  reports: { byStage: [{ stage: "Applied", count: 6 }] },
+  aiInsights: {
+    sla_predictions: [{ req_code: "REQ-001", risk: "High", reason: "SLA aging" }],
+    offer_predictions: [{ candidate_name: "Test Candidate", acceptance_risk: "High", reason: "Offer expiry" }]
+  }
+};
+const dailyBrief = analyzeModuleAi({ moduleKey: "command", actionKey: "daily-brief", data: commandSnapshot });
+const criticalRisks = analyzeModuleAi({ moduleKey: "command", actionKey: "critical-risks", data: commandSnapshot });
+assert.equal(dailyBrief.title, "Daily hiring operations brief");
+assert.equal(criticalRisks.title, "Urgent hiring risk queue");
+assert.notEqual(dailyBrief.summary, criticalRisks.summary);
+assert.ok(criticalRisks.recommendations.some((recommendation) => recommendation.route.includes("/app/offers")));
+
 const priority = calculateInterviewPriority({
   application: {
     id: 501,

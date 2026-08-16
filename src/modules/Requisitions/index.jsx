@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
-import { ArrowRight, BriefcaseBusiness, CalendarClock, Check, ClipboardList, FileSignature, Filter, ListChecks, Loader2, Pencil, Plus, Send, Sparkles, WalletCards, XCircle } from "lucide-react";
+import { ArrowRight, BriefcaseBusiness, CalendarClock, Check, ClipboardList, FileSignature, Filter, ListChecks, Loader2, Pencil, Plus, Send, Sparkles, UploadCloud, WalletCards, XCircle } from "lucide-react";
 import EmptyModule from "../../components/Common/EmptyModule.jsx";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
-import { api } from "../../services/api.js";
+import { api, apiForm } from "../../services/api.js";
+import { runRecruitmentServicesAssignmentAction } from "../recruitment-services/api/index.js";
+import { displayRoleLabel } from "../../utils/roleLabels.js";
 
 const stageOrder = ["Applied", "Screening", "HM Review", "Interview", "Offer", "Pre-boarding", "Hired"];
 
@@ -20,6 +22,19 @@ function formatDate(value) {
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
 }
 
+function toDateTimeLocalValue(value) {
+  const date = value ? new Date(value) : new Date();
+  const pad = (part) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
+
+function defaultInterviewStart() {
+  const date = new Date();
+  date.setDate(date.getDate() + 3);
+  date.setHours(9, 0, 0, 0);
+  return toDateTimeLocalValue(date);
+}
+
 function cx(...values) {
   return values.filter(Boolean).join(" ");
 }
@@ -33,7 +48,7 @@ function StageStack({ counts }) {
           <span className="stage-stack-track">
             <i style={{ height: `${Math.max(10, ((counts?.[stage] || 0) / max) * 32)}px` }} />
           </span>
-          <small>{stage.replace("Pre-boarding", "Pre").replace("HM Review", "HM").replace("Screening", "Screen")}</small>
+          <small>{stage.replace("Pre-boarding", "Pre").replace("HM Review", "Div").replace("Screening", "Screen")}</small>
           <strong>{counts?.[stage] || 0}</strong>
         </div>
       ))}
@@ -41,11 +56,27 @@ function StageStack({ counts }) {
   );
 }
 
+function RequisitionOriginBadge({ req }) {
+  const isClient = Boolean(req?.is_client_origin);
+  const openCount = Math.max(0, Number(req?.openings || 0) - Number(req?.filled_openings || 0));
+  const titleParts = isClient
+    ? [req.service_client_name, req.service_requirement_code].filter(Boolean)
+    : [`${openCount} open`];
+  return (
+    <span
+      className={cx("origin-badge", isClient ? "origin-badge-client" : "origin-badge-internal")}
+      title={titleParts.join(" - ")}
+    >
+      {isClient ? "Client requisition" : "Internal requisition"}
+    </span>
+  );
+}
+
 function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, setFilter, onNavigate, onApprovalDecision, busyApprovalId }) {
   const queued = requisitions
     .filter((req) => req.status === "Pending Approval" || Number(req.pending_approvals || 0) > 0)
-    .sort((a, b) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
-  const oldest = queued[0];
+    .sort((a, b) => new Date(b.updated_at || b.created_at || 0).getTime() - new Date(a.updated_at || a.created_at || 0).getTime() || Number(b.id || 0) - Number(a.id || 0));
+  const oldest = queued.slice().sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime())[0];
   function showPendingOnly() {
     setFilter("Pending Approval");
     if (oldest?.id) setSelectedId(oldest.id);
@@ -99,6 +130,7 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, set
                 <span className="queue-icon"><ClipboardList size={17} /></span>
                 <span className="queue-main">
                   <strong>{req.req_code} - {req.title}</strong>
+                  <RequisitionOriginBadge req={req} />
                   <small>{req.department} - {req.city}, {req.country}</small>
                 </span>
                 <span className="queue-owner">
@@ -130,15 +162,25 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, set
   );
 }
 
-function RequisitionTable({ requisitions, selectedId, setSelectedId, search, filter, setFilter, onNavigate }) {
+function RequisitionTable({ requisitions, selectedId, setSelectedId, search, filter, setFilter, onNavigate, role }) {
+  const isRecruiter = displayRoleLabel(role) === "Recruiter";
   const filtered = requisitions.filter((req) => {
-    const haystack = `${req.req_code} ${req.title} ${req.department} ${req.country} ${req.required_skills?.join(" ")}`.toLowerCase();
+    const assignmentStatus = req.service_assignment?.status || req.service_assignment_status || "";
+    const haystack = `${req.req_code} ${req.title} ${req.department} ${req.country} ${req.required_skills?.join(" ")} ${req.requisition_origin || ""} ${req.service_client_name || ""} ${req.service_requirement_code || ""} ${assignmentStatus}`.toLowerCase();
     const searchMatch = haystack.includes(search.toLowerCase());
-    const filterMatch = filter === "All" || req.status === filter || req.sla_health === filter;
+    const filterMatch = filter === "All" || req.status === filter || req.sla_health === filter || assignmentStatus === filter;
     return searchMatch && filterMatch;
   });
+  const filterOptions = isRecruiter
+    ? ["All", "Accepted", "Recruitment Started", "Clarification Requested", "Submitted to Sales", "Joined", "Replacement Required", "At Risk"]
+    : ["All", "Open", "Pending Approval", "At Risk", "Approval Hold"];
   return (
-    <section className="panel requisition-panel" id="requisition-workbench" data-action-target="requisition-workbench" tabIndex={-1}>
+    <section
+      className="panel requisition-panel requisition-workbench-panel"
+      id="requisition-workbench"
+      data-action-target="requisition-workbench"
+      tabIndex={-1}
+    >
       <div className="panel-heading">
         <div>
           <span>Hiring demand</span>
@@ -147,7 +189,7 @@ function RequisitionTable({ requisitions, selectedId, setSelectedId, search, fil
         <label className="filter-control">
           <Filter size={15} />
           <select value={filter} onChange={(event) => setFilter(event.target.value)}>
-            {["All", "Open", "Pending Approval", "At Risk", "Approval Hold"].map((item) => (
+            {filterOptions.map((item) => (
               <option key={item}>{item}</option>
             ))}
           </select>
@@ -160,7 +202,7 @@ function RequisitionTable({ requisitions, selectedId, setSelectedId, search, fil
               <th>Req</th>
               <th>Role</th>
               <th>Location</th>
-              <th>HM</th>
+              <th>Owner</th>
               <th>Pipeline</th>
               <th>Budget</th>
               <th>SLA</th>
@@ -169,15 +211,28 @@ function RequisitionTable({ requisitions, selectedId, setSelectedId, search, fil
           </thead>
           <tbody>
             {filtered.map((req) => (
-              <tr key={req.id} className={selectedId === req.id ? "selected" : ""} onClick={() => setSelectedId(req.id)}>
-                <td><strong>{req.req_code}</strong><span>{req.openings - req.filled_openings} open</span></td>
+              <tr
+                key={req.id}
+                className={selectedId === req.id ? "selected" : ""}
+                onClick={() => {
+                  setSelectedId(req.id);
+                  onNavigate?.(`/app/requisitions/${req.id}`);
+                }}
+              >
+                <td>
+                  <strong>{req.req_code}</strong>
+                  <RequisitionOriginBadge req={req} />
+                </td>
                 <td><strong>{req.title}</strong><span>{req.department} - {req.grade}</span></td>
                 <td>{req.city}<span>{req.country}</span></td>
-                <td>{req.hiring_manager}<span>{req.recruiter}</span></td>
+                <td>
+                  {req.operational_owner || req.service_assignment_recruiter || req.recruiter}
+                  <span>{req.operational_owner_role || "Recruiter owner"}</span>
+                </td>
                 <td><StageStack counts={req.stage_counts} /></td>
                 <td>{formatMoney(req.budget_max, req.currency)}<span>{req.currency}</span></td>
                 <td><StatusPill value={req.sla_health} /><span>{req.days_open} days open</span></td>
-                <td><StatusPill value={req.status} /></td>
+                <td><StatusPill value={isRecruiter && req.service_assignment ? req.service_assignment.status : req.status} /></td>
               </tr>
             ))}
           </tbody>
@@ -194,7 +249,7 @@ function ApprovalRoute({ approvals }) {
         <div key={approval.id} className="approval-step">
           <span className={cx("step-dot", approval.status.toLowerCase().replace(" ", "-"))}>{approval.step_order}</span>
           <div>
-            <strong>{approval.approver_role}</strong>
+            <strong>{displayRoleLabel(approval.approver_role)}</strong>
             <small>{approval.approver_name || "Matrix assignment"} - {approval.status}</small>
           </div>
         </div>
@@ -203,19 +258,40 @@ function ApprovalRoute({ approvals }) {
   );
 }
 
-function CandidateRow({ app, interviews = [], offers = [], onAdvance, onSchedule, onOffer, onNavigate, actionBusy }) {
+function CandidateRow({ app, interviews = [], offers = [], onAdvance, onRouteStage, onOpenClientSubmit, onSubmitToSales, onRemove, onSchedule, onOffer, onNavigate, actionBusy, role }) {
+  const isRecruiter = displayRoleLabel(role) === "Recruiter";
+  const [selectedStage, setSelectedStage] = useState(app.stage || "Applied");
+  useEffect(() => {
+    setSelectedStage(app.stage || "Applied");
+  }, [app.id, app.stage]);
   const transitions = app.allowed_transitions || [];
   const currentStageIndex = stageOrder.indexOf(app.stage);
+  const computedFallbackTransition = currentStageIndex >= 0 && currentStageIndex < stageOrder.length - 1
+    ? {
+      target_stage: stageOrder[currentStageIndex + 1],
+      label: `Move to ${stageOrder[currentStageIndex + 1]}`,
+      status: "Active"
+    }
+    : null;
   const forwardTransition = transitions
     .filter((transition) => stageOrder.indexOf(transition.target_stage) > currentStageIndex)
-    .sort((left, right) => stageOrder.indexOf(left.target_stage) - stageOrder.indexOf(right.target_stage))[0] || null;
-  const canSchedule = app.stage === "Interview" || transitions.some((transition) => transition.target_stage === "Interview");
-  const canOffer = app.stage === "Interview" || app.stage === "Offer" || transitions.some((transition) => transition.target_stage === "Offer");
+    .sort((left, right) => stageOrder.indexOf(left.target_stage) - stageOrder.indexOf(right.target_stage))[0] || computedFallbackTransition;
   const relatedInterview = interviews.find((interview) => Number(interview.application_id) === Number(app.id));
   const relatedOffer = offers.find((offer) => Number(offer.application_id) === Number(app.id));
+  const canOffer = !relatedOffer && app.stage !== "Hired";
   const busyAdvance = actionBusy === `advance-${app.id}`;
+  const busyRoute = actionBusy === `route-${app.id}`;
+  const busyClient = actionBusy === `client-${app.id}`;
+  const busySales = actionBusy === `sales-submit-${app.id}`;
+  const busyRemove = actionBusy === `remove-${app.id}`;
   const busySchedule = actionBusy === `schedule-${app.id}`;
   const busyOffer = actionBusy === `offer-${app.id}`;
+  const advanceLabel = forwardTransition?.target_stage ? `Move to ${forwardTransition.target_stage}` : "Open profile";
+  const submittedToSales = app.status === "Submitted to Sales";
+  const clientSubmitted = app.status === "Client Submitted";
+  const isTerminal = app.stage === "Hired" || app.status === "Hired";
+  const canSubmitForReview = !isRecruiter && !isTerminal && !submittedToSales && !clientSubmitted;
+  const canRemoveCandidate = !isTerminal && !submittedToSales && !clientSubmitted;
   return (
     <div className="candidate-row">
       <div className="candidate-score">{app.score}</div>
@@ -228,42 +304,539 @@ function CandidateRow({ app, interviews = [], offers = [], onAdvance, onSchedule
       </div>
       <div className="candidate-actions">
         <StatusPill value={app.stage} />
-        <button
-          type="button"
-          onClick={() => (forwardTransition ? onAdvance(app, forwardTransition) : onNavigate?.(`/app/pipeline/applications/${app.id}`))}
-          title={forwardTransition?.label || "Open application detail"}
-          disabled={Boolean(actionBusy)}
+        <select
+          aria-label={`Choose workflow stage for ${app.candidate.full_name}`}
+          className="candidate-stage-select"
+          disabled={Boolean(actionBusy) || app.stage === "Hired"}
+          onChange={(event) => setSelectedStage(event.target.value)}
+          value={selectedStage}
         >
-          {busyAdvance ? <Loader2 className="spin" size={15} /> : <ArrowRight size={15} />}
-        </button>
+          {stageOrder.map((stage) => <option key={stage} value={stage}>{stage}</option>)}
+        </select>
         <button
+          className="candidate-workflow-button"
           type="button"
-          onClick={() => (canSchedule ? onSchedule(app) : relatedInterview ? onNavigate?.(`/app/interviews/${relatedInterview.id}`) : onNavigate?.("interviews"))}
-          title={canSchedule ? "Schedule interview" : relatedInterview ? "Open scheduled interview" : "Open interview workspace"}
-          disabled={Boolean(actionBusy)}
+          onClick={() => (selectedStage !== app.stage ? onRouteStage(app, selectedStage) : forwardTransition ? onAdvance(app, forwardTransition) : onNavigate?.(`/app/pipeline/applications/${app.id}`))}
+          title={selectedStage !== app.stage ? `Move to ${selectedStage}` : forwardTransition?.label || "Open application detail"}
+          disabled={Boolean(actionBusy) || (selectedStage !== app.stage && app.stage === "Hired")}
         >
-          {busySchedule ? <Loader2 className="spin" size={15} /> : <CalendarClock size={15} />}
+          {busyAdvance || busyRoute ? <Loader2 className="spin" size={15} /> : <ArrowRight size={15} />}
+          <span>{selectedStage !== app.stage ? `Move to ${selectedStage}` : advanceLabel}</span>
         </button>
-        <button
-          type="button"
-          onClick={() => (canOffer ? onOffer(app) : relatedOffer ? onNavigate?.(`/app/offers/${relatedOffer.id}`) : onNavigate?.("offers"))}
-          title={canOffer ? "Create offer" : relatedOffer ? "Open existing offer" : "Open offers workspace"}
-          disabled={Boolean(actionBusy)}
-        >
-          {busyOffer ? <Loader2 className="spin" size={15} /> : <FileSignature size={15} />}
-        </button>
+        {isRecruiter && (
+          <button
+            className="candidate-workflow-button attached-requisition"
+            type="button"
+            title={`${app.candidate.full_name} is attached to this requisition`}
+            disabled
+          >
+            <BriefcaseBusiness size={15} />
+            <span>Attached to requisition</span>
+          </button>
+        )}
+        {canSubmitForReview && (
+          <button
+            className="candidate-workflow-button client-submit"
+            type="button"
+            onClick={() => onOpenClientSubmit(app)}
+            title="Choose a client and send this candidate profile to client portal review"
+            disabled={Boolean(actionBusy)}
+          >
+            {busyClient ? <Loader2 className="spin" size={15} /> : <Send size={15} />}
+            <span>Send to client</span>
+          </button>
+        )}
+        {canRemoveCandidate && (
+          <button
+            className="candidate-workflow-button danger"
+            type="button"
+            onClick={() => onRemove(app)}
+            title="Remove this candidate from this requisition"
+            disabled={Boolean(actionBusy)}
+          >
+            {busyRemove ? <Loader2 className="spin" size={15} /> : <XCircle size={15} />}
+            <span>Remove</span>
+          </button>
+        )}
+        {!isTerminal && (
+          <>
+            <button
+              className="candidate-workflow-button"
+              type="button"
+              onClick={() => onSchedule(app, relatedInterview)}
+              title={relatedInterview ? "Open scheduled interview details" : "Schedule interview"}
+              disabled={Boolean(actionBusy)}
+            >
+              {busySchedule ? <Loader2 className="spin" size={15} /> : <CalendarClock size={15} />}
+              <span>{relatedInterview ? "Open interview" : "Schedule interview"}</span>
+            </button>
+            <button
+              className="candidate-workflow-button"
+              type="button"
+              onClick={() => (canOffer ? onOffer(app) : relatedOffer ? onNavigate?.(`/app/offers/${relatedOffer.id}`) : onNavigate?.("offers"))}
+              title={canOffer ? "Create offer" : relatedOffer ? "Open existing offer" : "Open offers workspace"}
+              disabled={Boolean(actionBusy)}
+            >
+              {busyOffer ? <Loader2 className="spin" size={15} /> : <FileSignature size={15} />}
+              <span>{relatedOffer ? "Open offer" : "Create offer"}</span>
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
 }
 
+function splitList(value) {
+  if (Array.isArray(value)) return value.map((item) => String(item).trim()).filter(Boolean);
+  return String(value || "").split(/[,;\n]/).map((item) => item.trim()).filter(Boolean);
+}
+
+function candidateMatchPreview(form, detail) {
+  const required = (detail?.required_skills || []).map((skill) => String(skill).trim().toLowerCase()).filter(Boolean);
+  const skills = splitList(form.skills).map((skill) => skill.toLowerCase());
+  const matched = required.filter((skill) => skills.some((candidateSkill) => candidateSkill.includes(skill) || skill.includes(candidateSkill)));
+  const skillScore = required.length ? Math.round((matched.length / required.length) * 100) : 72;
+  const budgetPenalty = Number(form.expected_ctc || 0) && Number(detail?.budget_max || 0) && Number(form.expected_ctc) > Number(detail.budget_max) ? 8 : 0;
+  const noticePenalty = Number(form.notice_period_days || 0) > 45 ? 5 : 0;
+  return Math.max(35, Math.min(98, skillScore + 10 - budgetPenalty - noticePenalty));
+}
+
+function candidateFormDefaults(detail) {
+  const skills = (detail?.required_skills || []).slice(0, 4);
+  const titleToken = String(detail?.title || "Candidate").split(/\s+/).slice(0, 2).join(" ");
+  return {
+    full_name: "",
+    email: "",
+    phone: "",
+    location: [detail?.city, detail?.country].filter(Boolean).join(", ") || "Dubai, UAE",
+    work_auth: detail?.country ? `${detail.country} work authorized` : "GCC work authorized",
+    notice_period_days: 30,
+    current_ctc: "",
+    expected_ctc: detail?.budget_max || "",
+    currency: detail?.currency || "AED",
+    skills: skills.join(", "),
+    languages: "English",
+    source: "Recruiter upload",
+    current_company: "",
+    current_designation: titleToken,
+    experience_years: "",
+    certifications: "",
+    summary: "",
+    resume_file_name: ""
+  };
+}
+
+function AddCandidateDrawer({ detail, open, onClose, onCreateAndAttach, busy }) {
+  const [form, setForm] = useState(() => candidateFormDefaults(detail));
+  const [parseState, setParseState] = useState("waiting");
+  const [dragging, setDragging] = useState(false);
+
+  useEffect(() => {
+    if (open) {
+      setForm(candidateFormDefaults(detail));
+      setParseState("waiting");
+      setDragging(false);
+    }
+  }, [open, detail?.id]);
+
+  if (!open) return null;
+
+  const matchScore = candidateMatchPreview(form, detail);
+  const skillTags = splitList(form.skills);
+  const certificationTags = splitList(form.certifications);
+
+  function update(field, value) {
+    setForm((current) => ({ ...current, [field]: value }));
+  }
+
+  async function applyFile(file) {
+    if (!file) return;
+    setParseState("parsing");
+    setForm((current) => ({ ...current, resume_file_name: file.name }));
+    const uploadPayload = new FormData();
+    uploadPayload.append("resume", file);
+    if (detail?.id) uploadPayload.append("requisition_id", String(detail.id));
+    try {
+      const result = await apiForm("/api/candidates/parse-resume", uploadPayload);
+      const parsed = result?.parsed || {};
+      setForm((current) => ({
+        ...current,
+        resume_file_name: parsed.resume_file_name || file.name,
+        full_name: parsed.full_name || current.full_name,
+        email: parsed.email || current.email,
+        phone: parsed.phone || current.phone,
+        location: parsed.location || current.location,
+        work_auth: parsed.work_auth || current.work_auth,
+        notice_period_days: parsed.notice_period_days ?? current.notice_period_days,
+        current_ctc: parsed.current_ctc ?? current.current_ctc,
+        expected_ctc: parsed.expected_ctc ?? current.expected_ctc,
+        skills: parsed.skills?.length ? parsed.skills.join(", ") : current.skills,
+        current_company: parsed.current_company || current.current_company,
+        current_designation: parsed.current_designation || current.current_designation,
+        experience_years: parsed.experience_years ?? current.experience_years,
+        certifications: parsed.certifications?.length ? parsed.certifications.join(", ") : current.certifications,
+        summary: parsed.summary || current.summary
+      }));
+      setParseState(result?.confidence === "needs_ai_ocr" || result?.provider === "ai-required" ? "manual" : result?.confidence === "low" ? "partial" : "parsed");
+    } catch (error) {
+      setForm((current) => ({
+        ...current,
+        resume_file_name: file.name,
+        summary: current.summary || `Resume uploaded as ${file.name}. Parsing failed, so enter the candidate details manually.`
+      }));
+      setParseState("manual");
+    }
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    await onCreateAndAttach({
+      ...form,
+      notice_period_days: Number(form.notice_period_days || 0),
+      current_ctc: form.current_ctc === "" ? null : Number(form.current_ctc),
+      expected_ctc: form.expected_ctc === "" ? null : Number(form.expected_ctc),
+      experience_years: form.experience_years === "" ? null : Number(form.experience_years),
+      skills: skillTags,
+      languages: splitList(form.languages),
+      certifications: certificationTags
+    });
+  }
+
+  return (
+    <div className="candidate-drawer-backdrop" role="presentation">
+      <aside className="candidate-drawer" role="dialog" aria-modal="true" aria-labelledby="add-candidate-title">
+        <div className="candidate-drawer-head">
+          <div>
+            <span>Requisition candidate intake</span>
+            <h2 id="add-candidate-title">Add Candidate Profile</h2>
+          </div>
+          <button type="button" onClick={onClose} aria-label="Close add candidate drawer"><XCircle size={20} /></button>
+        </div>
+
+        <div className="candidate-drawer-steps" aria-label="Candidate creation steps">
+          {["Upload Resume", "Parsed Details", "AI Match & Score"].map((step, index) => (
+            <div className="candidate-drawer-step" key={step}>
+              <i>{index + 1}</i>
+              <span>{step}</span>
+            </div>
+          ))}
+        </div>
+
+        <form className="candidate-drawer-body" onSubmit={submit}>
+          <section className="candidate-drawer-section">
+            <div className="candidate-section-title">
+              <h3>Upload Resume</h3>
+              <span>PDF, DOC, DOCX. Parsed fields stay editable.</span>
+            </div>
+            <label
+              className={cx("candidate-upload-zone", dragging && "dragging")}
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDragging(true);
+              }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDragging(false);
+                applyFile(event.dataTransfer.files?.[0]);
+              }}
+            >
+              <UploadCloud size={32} />
+              <strong>{form.resume_file_name || "Drag & drop resume here"}</strong>
+              <span>or browse files</span>
+              <input type="file" accept=".pdf,.doc,.docx" onChange={(event) => applyFile(event.target.files?.[0])} />
+            </label>
+          </section>
+
+          <section className="candidate-drawer-section">
+            <div className="candidate-section-title inline">
+              <h3>Parsed Details <small>(editable)</small></h3>
+              <StatusPill value={parseState === "parsing"
+                ? "Parsing resume"
+                : parseState === "parsed"
+                  ? "Parsed from resume"
+                  : parseState === "partial"
+                    ? "Partial parse - review"
+                    : parseState === "manual"
+                      ? "Parsing failed - edit manually"
+                      : "Upload resume to parse"} />
+            </div>
+            <div className="candidate-form-grid">
+              <label>Full Name *<input required value={form.full_name} onChange={(event) => update("full_name", event.target.value)} /></label>
+              <label>Email *<input required type="email" value={form.email} onChange={(event) => update("email", event.target.value)} /></label>
+              <label>Phone Number<input value={form.phone} onChange={(event) => update("phone", event.target.value)} /></label>
+              <label>Current Company<input value={form.current_company} onChange={(event) => update("current_company", event.target.value)} /></label>
+              <label>Experience (Years)<input type="number" min="0" step="0.5" value={form.experience_years} onChange={(event) => update("experience_years", event.target.value)} /></label>
+              <label>Current Designation<input value={form.current_designation} onChange={(event) => update("current_designation", event.target.value)} /></label>
+              <label>Current CTC ({form.currency})<input type="number" min="0" value={form.current_ctc} onChange={(event) => update("current_ctc", event.target.value)} /></label>
+              <label>Expected CTC ({form.currency})<input type="number" min="0" value={form.expected_ctc} onChange={(event) => update("expected_ctc", event.target.value)} /></label>
+              <label>Location<input value={form.location} onChange={(event) => update("location", event.target.value)} /></label>
+              <label>Notice Period (days)<input type="number" min="0" value={form.notice_period_days} onChange={(event) => update("notice_period_days", event.target.value)} /></label>
+              <label className="wide">Work Authorization<input value={form.work_auth} onChange={(event) => update("work_auth", event.target.value)} /></label>
+              <label className="wide">Skills<input value={form.skills} onChange={(event) => update("skills", event.target.value)} placeholder="SQL, Power BI, Stakeholder management" /></label>
+              <label className="wide">Certifications<input value={form.certifications} onChange={(event) => update("certifications", event.target.value)} placeholder="PSPO I, AWS Certified Cloud Practitioner" /></label>
+              <label className="wide">Summary<textarea value={form.summary} onChange={(event) => update("summary", event.target.value)} rows={4} /></label>
+            </div>
+            <div className="candidate-chip-list">
+              {skillTags.slice(0, 8).map((skill) => <em key={skill}>{skill}</em>)}
+              {certificationTags.slice(0, 4).map((certification) => <em key={certification}>{certification}</em>)}
+            </div>
+          </section>
+
+          <section className="candidate-match-panel">
+            <div>
+              <span>Requisition</span>
+              <strong>{detail?.title || detail?.req_code}</strong>
+            </div>
+            <div>
+              <span>AI Match Score</span>
+              <strong className="candidate-match-score">{matchScore}<small>/100</small></strong>
+            </div>
+            <p>{matchScore >= 85 ? "Excellent match" : matchScore >= 65 ? "Good match with recruiter review" : "Review required before progressing"}</p>
+          </section>
+
+          <div className="candidate-drawer-actions">
+            <button type="button" onClick={onClose} disabled={busy || parseState === "parsing"}>Cancel</button>
+            <button className="primary-button" type="submit" disabled={busy || parseState === "parsing"}>
+              {busy ? <Loader2 className="spin" size={15} /> : <Plus size={15} />}
+              Add Profile
+            </button>
+          </div>
+        </form>
+      </aside>
+    </div>
+  );
+}
+
+function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, attaching, creating }) {
+  const [options, setOptions] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [query, setQuery] = useState("");
+  const [candidateId, setCandidateId] = useState("");
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const canAttach = ["Open", "Approved", "Approved for Recruitment"].includes(detail?.status);
+
+  function parseAttachQuery(value) {
+    const raw = String(value || "").trim();
+    const match = raw.match(/(?:^|\s)(\d{1,3})\s*%(?:\s*(?:fit|match|score)\b)?|\b(?:fit|match|score)\s*(?:>=|above|over|at\s+least)?\s*(\d{1,3})\b/i);
+    const numberValue = match ? Number(match[1] || match[2]) : null;
+    const minFit = Number.isFinite(numberValue) ? Math.max(0, Math.min(100, numberValue)) : null;
+    const text = minFit === null
+      ? raw
+      : raw
+        .replace(/\b\d{1,3}\s*%(?:\s*(?:fit|match|score)\b)?/gi, " ")
+        .replace(/\b(?:fit|match|score)\s*(?:>=|above|over|at\s+least)?\s*\d{1,3}\b/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    return { text, minFit };
+  }
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadOptions() {
+      if (!detail?.id || !canAttach) {
+        setOptions([]);
+        return;
+      }
+      setLoading(true);
+      try {
+        const parsedQuery = parseAttachQuery(query);
+        const suffix = parsedQuery.text ? `?q=${encodeURIComponent(parsedQuery.text)}` : "";
+        const data = await api(`/api/requisitions/${detail.id}/candidate-options${suffix}`);
+        if (!cancelled) {
+          const candidates = (data.candidates || []).filter((candidate) => (
+            parsedQuery.minFit === null || Number(candidate.fit_score || 0) >= parsedQuery.minFit
+          ));
+          setOptions(candidates);
+          setCandidateId((current) => {
+            if (current && candidates.some((candidate) => String(candidate.id) === String(current))) return current;
+            return candidates[0]?.id ? String(candidates[0].id) : "";
+          });
+        }
+      } catch {
+        if (!cancelled) setOptions([]);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    const timer = window.setTimeout(loadOptions, 180);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [detail?.id, canAttach, query]);
+
+  const selected = options.find((candidate) => String(candidate.id) === String(candidateId));
+
+  return (
+    <div className={cx("candidate-attach-panel", !canAttach && "locked")}>
+      <div className="candidate-attach-header">
+        <div>
+          <strong>Add candidates to this requisition</strong>
+          <span>{canAttach ? "Search existing profiles or create a new candidate. Added profiles appear below and become available for AI ranking." : "Candidate profiles unlock after this requisition is approved for recruitment."}</span>
+        </div>
+        <StatusPill value={canAttach ? `${options.length} available` : detail?.status || "Approval required"} />
+      </div>
+      {!canAttach && (
+        <div className="candidate-attach-locked-note">
+          <ClipboardList size={16} />
+          <span>Approve the current requisition step to activate Add profile, New candidate, workflow movement, and client submission controls.</span>
+        </div>
+      )}
+      <div className="candidate-attach-controls">
+        <input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="Search name, skill, source, location, or 70% fit"
+          aria-label="Search candidate profiles"
+          disabled={!canAttach}
+        />
+        <select value={candidateId} onChange={(event) => setCandidateId(event.target.value)} disabled={!canAttach || loading || !options.length}>
+          {!canAttach && <option>Approval required before adding candidates</option>}
+          {loading && <option>Loading candidates...</option>}
+          {canAttach && !loading && !options.length && <option>No available profiles</option>}
+          {canAttach && !loading && options.map((candidate) => (
+            <option key={candidate.id} value={candidate.id}>
+              {candidate.full_name} - {candidate.fit_score}% fit
+            </option>
+          ))}
+        </select>
+        <button
+          className="small-action secondary-action"
+          type="button"
+          onClick={() => setDrawerOpen(true)}
+          disabled={!canAttach || creating}
+        >
+          {creating ? <Loader2 className="spin" size={14} /> : <Plus size={14} />}
+          New candidate
+        </button>
+      </div>
+      {selected && (
+        <div className="candidate-attach-preview">
+          <div className="candidate-attach-preview-main">
+            <div>
+              <strong>{selected.full_name}</strong>
+              <span>{selected.location} - {selected.source || "Talent Pool"} - notice {selected.notice_period_days || 0} days</span>
+            </div>
+            <button
+              className="small-action candidate-attach-preview-action"
+              type="button"
+              onClick={() => selected && onAttach(selected)}
+              disabled={!canAttach || !selected || attaching}
+            >
+              {attaching ? <Loader2 className="spin" size={14} /> : <Plus size={14} />}
+              Add profile to requisition
+            </button>
+          </div>
+          <div className="tag-row">
+            {(selected.matched_skills?.length ? selected.matched_skills : selected.skills || []).slice(0, 4).map((skill) => <em key={skill}>{skill}</em>)}
+          </div>
+        </div>
+      )}
+      <AddCandidateDrawer
+        detail={detail}
+        open={drawerOpen}
+        busy={creating}
+        onClose={() => setDrawerOpen(false)}
+        onCreateAndAttach={async (payload) => {
+          await onCreateCandidate(payload);
+          setDrawerOpen(false);
+          setQuery("");
+        }}
+      />
+    </div>
+  );
+}
+
+function ScheduleDraftPanel({ scheduleDraft, setScheduleDraft, submitScheduleDraft, actionBusy }) {
+  if (!scheduleDraft) return null;
+  return (
+    <form
+      className="offer-draft-panel schedule-draft-panel candidate-inline-schedule-panel candidate-schedule-popover"
+      onSubmit={submitScheduleDraft}
+      role="dialog"
+      aria-modal="false"
+      aria-label={`Schedule interview for ${scheduleDraft.candidate_name}`}
+    >
+      <div className="candidate-attach-header">
+        <div>
+          <strong>{scheduleDraft.interview_id ? "Open scheduled interview" : "Schedule interview"}</strong>
+          <span>
+            {scheduleDraft.interview_id
+              ? `${scheduleDraft.candidate_name} is already in L1 Scheduled Interviews. Update details if needed.`
+              : `${scheduleDraft.candidate_name} will move directly into L1 Scheduled Interviews.`}
+          </span>
+        </div>
+        <button className="small-action ghost-action" type="button" onClick={() => setScheduleDraft(null)} disabled={Boolean(actionBusy)}>
+          <XCircle size={14} />
+          Close
+        </button>
+      </div>
+      <div className="offer-draft-grid">
+        <label>
+          Date and time
+          <input
+            type="datetime-local"
+            required
+            value={scheduleDraft.scheduled_start}
+            onChange={(event) => setScheduleDraft((current) => ({ ...current, scheduled_start: event.target.value }))}
+          />
+        </label>
+        <label>
+          Mode
+          <select
+            className="candidate-stage-select"
+            value={scheduleDraft.mode}
+            onChange={(event) => setScheduleDraft((current) => ({ ...current, mode: event.target.value }))}
+          >
+            <option value="Teams">Teams</option>
+            <option value="Phone">Phone</option>
+            <option value="In person">In person</option>
+          </select>
+        </label>
+        <label>
+          Interview type
+          <input value={scheduleDraft.type} onChange={(event) => setScheduleDraft((current) => ({ ...current, type: event.target.value }))} />
+        </label>
+        <label>
+          Duration minutes
+          <input
+            type="number"
+            min="15"
+            max="240"
+            value={scheduleDraft.duration_minutes}
+            onChange={(event) => setScheduleDraft((current) => ({ ...current, duration_minutes: event.target.value }))}
+          />
+        </label>
+      </div>
+      <div className="offer-draft-actions">
+        <button className="small-action primary" type="submit" disabled={Boolean(actionBusy)}>
+          {actionBusy === `schedule-${scheduleDraft.application_id}` ? <Loader2 className="spin" size={14} /> : <CalendarClock size={14} />}
+          {scheduleDraft.interview_id ? "Update schedule" : "Schedule interview"}
+        </button>
+        <button className="small-action ghost-action" type="button" onClick={() => setScheduleDraft(null)} disabled={Boolean(actionBusy)}>
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
 function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit, onRepost }) {
+  const isRecruiter = displayRoleLabel(role) === "Recruiter";
   const [recommendations, setRecommendations] = useState(null);
   const [ranking, setRanking] = useState(false);
+  const [rankingError, setRankingError] = useState("");
+  const [rankingNotice, setRankingNotice] = useState("");
   const [approvalBusy, setApprovalBusy] = useState("");
   const [actionBusy, setActionBusy] = useState("");
   const [actionError, setActionError] = useState("");
   const [actionNotice, setActionNotice] = useState("");
+  const [offerDraft, setOfferDraft] = useState(null);
+  const [clientSubmitDraft, setClientSubmitDraft] = useState(null);
+  const [scheduleDraft, setScheduleDraft] = useState(null);
+  const [serviceClients, setServiceClients] = useState([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -285,19 +858,51 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
   useEffect(() => {
     setActionError("");
     setActionNotice("");
+    setOfferDraft(null);
+    setClientSubmitDraft(null);
+    setScheduleDraft(null);
+  }, [detail?.id]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadServiceClients() {
+      if (!detail?.id) return;
+      try {
+        const payload = await api("/api/recruitment-services/clients");
+        if (!cancelled) setServiceClients(payload.clients || []);
+      } catch {
+        if (!cancelled) setServiceClients([]);
+      }
+    }
+    loadServiceClients();
+    return () => {
+      cancelled = true;
+    };
   }, [detail?.id]);
 
   async function rankCandidates() {
     if (!detail?.id) return;
     setActionError("");
     setActionNotice("");
+    setRankingError("");
+    setRankingNotice("");
+    if (!detail.applications?.length) {
+      setRankingError("Add candidate profiles to this requisition first, then run Rank.");
+      return;
+    }
     setRanking(true);
     try {
-      setRecommendations(await api(`/api/requisitions/${detail.id}/recommendations/rank`, {
+      const ranked = await api(`/api/requisitions/${detail.id}/recommendations/rank`, {
         method: "POST",
         headers: { "Idempotency-Key": `rank-${detail.id}-${Date.now()}` },
         body: JSON.stringify({})
-      }));
+      });
+      const sortedResults = (ranked.results || []).slice().sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+      setRecommendations({ ...ranked, results: sortedResults });
+      setRankingNotice(`Ranked ${sortedResults.length} attached profiles. Best-fit candidates are now ordered by skills, experience, assessment, profile quality, semantic match, recency, and hard filters.`);
+      await refreshDetail?.();
+    } catch (error) {
+      setRankingError(error.message || "AI ranking could not run. Check that candidates are attached and try again.");
     } finally {
       setRanking(false);
     }
@@ -327,6 +932,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
           notes: `Advanced from workspace to ${transition.target_stage}.`
         })
       });
+      setActionNotice(`${app.candidate.full_name} moved to ${transition.target_stage}.`);
       refreshDetail(updated);
     } catch (error) {
       setActionError(error.message || "This application could not be moved from the requisition workspace.");
@@ -335,26 +941,284 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
     }
   }
 
-  async function schedule(app) {
+  async function routeStage(app, stage) {
+    if (!stage || stage === app.stage) return;
     setActionError("");
     setActionNotice("");
-    setActionBusy(`schedule-${app.id}`);
+    setActionBusy(`route-${app.id}`);
     try {
-      const date = new Date();
-      date.setDate(date.getDate() + 3);
-      date.setHours(9, 0, 0, 0);
-      const updated = await api(`/api/interviews`, {
+      const updated = await api(`/api/applications/${app.id}/manual-route`, {
         method: "POST",
         body: JSON.stringify({
-          application_id: app.id,
-          type: "Structured panel",
-          scheduled_start: date.toISOString(),
-          duration_minutes: 60,
-          mode: "Teams",
-          timezone: detail?.timezone || "Asia/Dubai",
+          stage,
+          reason: `Routed from requisition workspace to ${stage}.`,
+          notes: `${app.candidate.full_name} moved to ${stage} from requisition candidate controls.`
+        })
+      });
+      setActionNotice(`${app.candidate.full_name} moved to ${stage}.`);
+      refreshDetail(updated);
+    } catch (error) {
+      setActionError(error.message || "Candidate could not be moved to the selected workflow.");
+    } finally {
+      setActionBusy("");
+    }
+  }
+
+  function openClientSubmit(app) {
+    setActionError("");
+    setActionNotice("");
+    setOfferDraft(null);
+    setClientSubmitDraft({
+      application_id: app.id,
+      candidate_name: app.candidate.full_name,
+      client_id: "",
+      recruiter_comments: `${app.candidate.full_name} submitted from ${detail.req_code} for client shortlist review.`
+    });
+  }
+
+  function salesHandoffPayload(apps = []) {
+    const selected = apps
+      .filter((item) => item?.id && item?.candidate?.id)
+      .map((item) => ({
+        application_id: Number(item.id),
+        candidate_id: Number(item.candidate.id),
+        candidate_email: item.candidate.email || item.candidate.email_normalized || ""
+      }));
+    return {
+      application_ids: selected.map((item) => item.application_id),
+      candidate_ids: selected.map((item) => item.candidate_id),
+      candidate_emails: selected.map((item) => item.candidate_email).filter(Boolean)
+    };
+  }
+
+  function salesHandoffNotice(result, fallbackReason) {
+    const submission = result?.submission;
+    if (submission?.submission_code) {
+      return isRecruiter
+        ? `${submission.submission_code} moved to the Sales handoff queue for review.`
+        : `${submission.submission_code} moved to Client Submissions as Sales Approved.`;
+    }
+    return isRecruiter
+      ? `${detail.req_code} ${fallbackReason.toLowerCase()} Moved to: Sales handoff queue.`
+      : `${detail.req_code} ${fallbackReason.toLowerCase()} Moved to: Client Submissions.`;
+  }
+
+  function recruiterWorkflowNotice(action, reason) {
+    const destinationByAction = {
+      accept: "Recruiter Accepted",
+      "start-recruitment": "Recruitment Started",
+      "raise-query": "Sales notification and Client Requirements / Clarification Required queue",
+      "mark-joined": "Joined",
+      "replacement-required": "Replacement Required"
+    };
+    const destination = destinationByAction[action];
+    return destination
+      ? `${detail.req_code} ${reason.toLowerCase()} Moved to: ${destination}.`
+      : `${detail.req_code} ${reason.toLowerCase()}`;
+  }
+
+  async function runRecruiterAssignmentWorkflow(action, reason, notes = "", workflowPayload = {}) {
+    const assignmentId = detail?.service_assignment?.id || detail?.service_assignment_id;
+    if (!assignmentId) {
+      setActionError("This requisition is not linked to an active recruiter assignment yet. Sales or DM must assign it first.");
+      return null;
+    }
+    if (action === "submit-to-sales" && !workflowPayload.application_ids?.length && !workflowPayload.candidate_ids?.length && !workflowPayload.candidate_emails?.length) {
+      setActionError("Add or select at least one candidate profile on this requisition before submitting profiles to Sales.");
+      return null;
+    }
+    setActionError("");
+    setActionNotice("");
+    setActionBusy(`assignment-${action}`);
+    try {
+      const result = await runRecruitmentServicesAssignmentAction(assignmentId, action, {
+        reason,
+        notes,
+        application_ids: workflowPayload.application_ids || [],
+        candidate_ids: workflowPayload.candidate_ids || [],
+        metadata: {
+          source: "requisition_workspace",
+          requisition_id: detail.id,
+          requisition_code: detail.req_code,
+          ...(workflowPayload || {})
+        }
+      });
+      const updated = await api(`/api/requisitions/${detail.id}`);
+      refreshDetail(updated);
+      setActionNotice(action === "submit-to-sales" ? salesHandoffNotice(result, reason) : recruiterWorkflowNotice(action, reason));
+      return updated;
+    } catch (error) {
+      setActionError(error.message || "Recruiter workflow action could not be completed.");
+      return null;
+    } finally {
+      setActionBusy("");
+    }
+  }
+
+  async function submitProfileToSales(app) {
+    setActionBusy(`sales-submit-${app.id}`);
+    try {
+      await runRecruiterAssignmentWorkflow(
+        "submit-to-sales",
+        "Profiles submitted to Sales for client review.",
+        `${app.candidate.full_name} was reviewed and submitted from ${detail.req_code} to Sales with recruiter screening context.`,
+        salesHandoffPayload([app])
+      );
+    } finally {
+      setActionBusy("");
+    }
+  }
+
+  async function sendToClient(event) {
+    event.preventDefault();
+    if (!clientSubmitDraft) return;
+    if (!clientSubmitDraft.client_id) {
+      setActionError("Choose the client that should receive this candidate packet.");
+      return;
+    }
+    setActionError("");
+    setActionNotice("");
+    setActionBusy(`client-${clientSubmitDraft.application_id}`);
+    try {
+      const updated = await api(`/api/requisitions/${detail.id}/applications/${clientSubmitDraft.application_id}/send-to-client`, {
+        method: "POST",
+        headers: { "Idempotency-Key": `send-client-${detail.id}-${clientSubmitDraft.application_id}-${Date.now()}` },
+        body: JSON.stringify({
+          client_id: clientSubmitDraft.client_id ? Number(clientSubmitDraft.client_id) : undefined,
+          recruiter_comments: clientSubmitDraft.recruiter_comments
+        })
+      });
+      const clientName = updated.client_submission?.client_name || "the client portal";
+      setActionNotice(`${clientSubmitDraft.candidate_name} was sent to ${clientName}. It is now visible in Client Submissions and the client portal review queue.`);
+      window.alert(`${clientSubmitDraft.candidate_name} has been sent to ${clientName}.`);
+      setClientSubmitDraft(null);
+      refreshDetail(updated);
+    } catch (error) {
+      setActionError(error.message || "Candidate could not be sent to the client review queue.");
+    } finally {
+      setActionBusy("");
+    }
+  }
+
+  async function removeCandidate(app) {
+    if (!window.confirm(`Remove ${app.candidate.full_name} from ${detail.req_code}? The candidate profile will remain in the talent pool.`)) return;
+    setActionError("");
+    setActionNotice("");
+    setActionBusy(`remove-${app.id}`);
+    try {
+      const updated = await api(`/api/requisitions/${detail.id}/applications/${app.id}`, { method: "DELETE" });
+      const nextDetail = {
+        ...updated,
+        applications: (updated.applications || []).filter((application) => application.id !== app.id)
+      };
+      setActionNotice(`${app.candidate.full_name} was removed from ${detail.req_code}.`);
+      refreshDetail(nextDetail);
+    } catch (error) {
+      setActionError(error.message || "Candidate could not be removed from this requisition.");
+    } finally {
+      setActionBusy("");
+    }
+  }
+
+  async function attachCandidate(candidate) {
+    if (!detail?.id || !candidate?.id) return;
+    setActionError("");
+    setActionNotice("");
+    setActionBusy(`attach-${candidate.id}`);
+    try {
+      const updated = await api(`/api/requisitions/${detail.id}/applications`, {
+        method: "POST",
+        headers: { "Idempotency-Key": `attach-candidate-${detail.id}-${candidate.id}` },
+        body: JSON.stringify({
+          candidate_id: candidate.id,
+          stage: "Applied",
+          source: candidate.source || "Talent Pool"
+        })
+      });
+      setRecommendations(null);
+      setActionNotice(`${candidate.full_name} was added to ${detail.req_code}. You can now rank or move the profile through pipeline stages.`);
+      refreshDetail(updated);
+    } catch (error) {
+      setActionError(error.message || "Candidate profile could not be added to this requisition.");
+    } finally {
+      setActionBusy("");
+    }
+  }
+
+  async function createCandidateAndAttach(payload) {
+    if (!detail?.id) return;
+    setActionError("");
+    setActionNotice("");
+    setActionBusy("create-candidate");
+    try {
+      const created = await api("/api/candidates", {
+        method: "POST",
+        headers: { "Idempotency-Key": `candidate-create-${detail.id}-${Date.now()}` },
+        body: JSON.stringify(payload)
+      });
+      const candidate = created.candidate;
+      const updated = await api(`/api/requisitions/${detail.id}/applications`, {
+        method: "POST",
+        headers: { "Idempotency-Key": `attach-new-candidate-${detail.id}-${candidate.id}` },
+        body: JSON.stringify({
+          candidate_id: candidate.id,
+          stage: "Applied",
+          source: payload.source || "Recruiter upload"
+        })
+      });
+      setRecommendations(null);
+      setActionNotice(`${candidate.full_name} was created and added to ${detail.req_code}. The profile is now tied to this requisition and ready for ranking or workflow movement.`);
+      refreshDetail(updated);
+    } catch (error) {
+      setActionError(error.message || "Candidate profile could not be created and attached to this requisition.");
+    } finally {
+      setActionBusy("");
+    }
+  }
+
+  function schedule(app, relatedInterview = null) {
+    setActionError("");
+    setActionNotice("");
+    setOfferDraft(null);
+    setClientSubmitDraft(null);
+    setScheduleDraft({
+      interview_id: relatedInterview?.id || null,
+      application_id: app.id,
+      candidate_name: app.candidate.full_name,
+      type: relatedInterview?.type || "Structured panel",
+      scheduled_start: relatedInterview?.scheduled_start ? toDateTimeLocalValue(relatedInterview.scheduled_start) : defaultInterviewStart(),
+      duration_minutes: relatedInterview?.duration_minutes || 60,
+      mode: relatedInterview?.mode || "Teams",
+      timezone: relatedInterview?.timezone || detail?.timezone || "Asia/Dubai"
+    });
+  }
+
+  async function submitScheduleDraft(event) {
+    event.preventDefault();
+    if (!scheduleDraft) return;
+    setActionError("");
+    setActionNotice("");
+    setActionBusy(`schedule-${scheduleDraft.application_id}`);
+    try {
+      const start = new Date(scheduleDraft.scheduled_start);
+      if (Number.isNaN(start.getTime())) {
+        setActionError("Choose a valid interview date and time.");
+        return;
+      }
+      const updated = await api(scheduleDraft.interview_id ? `/api/interviews/${scheduleDraft.interview_id}/schedule` : `/api/interviews`, {
+        method: scheduleDraft.interview_id ? "PATCH" : "POST",
+        body: JSON.stringify({
+          application_id: scheduleDraft.application_id,
+          type: scheduleDraft.type,
+          scheduled_start: start.toISOString(),
+          duration_minutes: Number(scheduleDraft.duration_minutes || 60),
+          mode: scheduleDraft.mode,
+          timezone: scheduleDraft.timezone || detail?.timezone || "Asia/Dubai",
           panelist_user_ids: []
         })
       });
+      setActionNotice(`${scheduleDraft.candidate_name} ${scheduleDraft.interview_id ? "was rescheduled in" : "moved to"} L1 Scheduled Interviews.`);
+      setScheduleDraft(null);
       refreshDetail(updated);
     } catch (error) {
       setActionError(error.message || "Interview scheduling could not be completed from the requisition workspace.");
@@ -364,27 +1228,48 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
   }
 
   async function createOffer(app) {
+    const existingOffer = detail.offers.find((offer) => Number(offer.application_id) === Number(app.id) && offer.status !== "Rejected");
+    if (existingOffer) {
+      onNavigate?.(`/app/offers/${existingOffer.id}`);
+      return;
+    }
     setActionError("");
     setActionNotice("");
-    setActionBusy(`offer-${app.id}`);
+    setOfferDraft({
+      application_id: app.id,
+      candidate_name: app.candidate.full_name,
+      grade: detail.grade || "",
+      base_amount: detail.budget_max || 0,
+      currency: detail.currency || "AED",
+      variable_pay: Math.round((detail.budget_max || 0) * 0.15),
+      housing: Math.round((detail.budget_max || 0) * 0.15),
+      transport: 2500,
+      medical: "Family",
+      leave_days: 25
+    });
+  }
+
+  async function submitOfferDraft(event) {
+    event.preventDefault();
+    if (!offerDraft) return;
+    setActionError("");
+    setActionNotice("");
+    setActionBusy(`offer-${offerDraft.application_id}`);
     try {
-      const existingOffer = detail.offers.find((offer) => Number(offer.application_id) === Number(app.id) && offer.status !== "Rejected");
-      if (existingOffer) {
-        setActionError(`${app.candidate.full_name} already has an active offer workflow in this requisition.`);
-        return;
-      }
       const updated = await api(`/api/offers`, {
         method: "POST",
         body: JSON.stringify({
-          application_id: app.id,
-          grade: detail.grade,
-          base_amount: detail.budget_max,
-          currency: detail.currency,
-          variable_pay: Math.round(detail.budget_max * 0.15),
-          allowances: { housing: Math.round(detail.budget_max * 0.15), transport: 2500 },
-          benefits: { medical: "Family", leave_days: 25 }
+          application_id: offerDraft.application_id,
+          grade: offerDraft.grade,
+          base_amount: Number(offerDraft.base_amount || 0),
+          currency: offerDraft.currency,
+          variable_pay: Number(offerDraft.variable_pay || 0),
+          allowances: { housing: Number(offerDraft.housing || 0), transport: Number(offerDraft.transport || 0) },
+          benefits: { medical: offerDraft.medical || "Family", leave_days: Number(offerDraft.leave_days || 25) }
         })
       });
+      setActionNotice(`${offerDraft.candidate_name} moved to Offer and an offer approval workflow was created.`);
+      setOfferDraft(null);
       refreshDetail(updated);
     } catch (error) {
       setActionError(error.message || "Offer creation could not be completed from the requisition workspace.");
@@ -426,8 +1311,8 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
         body: JSON.stringify({
           decision,
           comments: decision === "Approved"
-            ? "Approved from HR requisition workspace."
-            : "Sent back from HR requisition workspace for changes."
+            ? "Approved from the requisition workspace."
+            : "Sent back from the requisition workspace for changes."
         })
       });
       const pendingCount = updated.approvals?.filter((approval) => approval.status === "Pending").length || 0;
@@ -448,6 +1333,50 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
     }
   }
 
+  async function sendToClientServices() {
+    if (!detail?.id) return;
+    setActionError("");
+    setActionNotice("");
+    setActionBusy("client-services-bridge");
+    try {
+      const result = await api(`/api/requisitions/${detail.id}/service-requirement`, {
+        method: "POST",
+        headers: { "Idempotency-Key": `requisition-service-${detail.id}` },
+        body: JSON.stringify({})
+      });
+      setActionNotice(result.message || `${detail.req_code} is linked to Client Requirements.`);
+      if (result.route) onNavigate?.(result.route);
+    } catch (error) {
+      setActionError(error.message || "Could not create the client services requirement from this requisition.");
+    } finally {
+      setActionBusy("");
+    }
+  }
+
+  async function moveRoleHandoff() {
+    if (isRecruiter) {
+      return runRecruiterAssignmentWorkflow(
+        "submit-to-sales",
+        "Moved to Sales handoff.",
+        "Recruiter completed the candidate review and moved the requisition packet to Sales handoff.",
+        salesHandoffPayload(detail.applications || [])
+      );
+    }
+    if (displayRoleLabel(role) === "Sales - Business Development Manager") {
+      return runRecruiterAssignmentWorkflow(
+        "submit-to-sales",
+        "Moved to Client Submissions.",
+        "Sales approved the recruiter handoff and moved the candidate packet to Client Submissions.",
+        {
+          ...salesHandoffPayload(detail.applications || []),
+          handoff_actor_role: "Sales - Business Development Manager",
+          target_status: "Sales Approved"
+        }
+      );
+    }
+    return sendToClientServices();
+  }
+
   async function toggleTask(task) {
     const updated = await api(`/api/preboarding/${task.id}/toggle`, { method: "POST" });
     refreshDetail(updated);
@@ -461,6 +1390,18 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
       </aside>
     );
   }
+
+  const assignmentStatus = detail.service_assignment?.status || "";
+  const canAcceptAssignment = !assignmentStatus || ["Active", "Assigned"].includes(assignmentStatus);
+  const canStartRecruitment = ["Accepted", "Replacement Required"].includes(assignmentStatus);
+  const canRaiseSalesQuery = ["Accepted", "Recruitment Started"].includes(assignmentStatus);
+  const canSubmitProfilesToSales = assignmentStatus === "Recruitment Started";
+  const canCloseOutcome = ["Submitted to Sales", "Sales Review", "Client Review", "Offer", "Placement"].includes(assignmentStatus);
+  const workflowHasVisibleActions = canAcceptAssignment || canStartRecruitment || canRaiseSalesQuery || canSubmitProfilesToSales || canCloseOutcome;
+  const rankedRecommendations = (recommendations?.results || [])
+    .slice()
+    .sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+  const canRunRank = Boolean(detail.applications?.length) && !ranking;
 
   return (
     <aside className="detail-panel">
@@ -482,18 +1423,198 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
         <div><span>Openings</span><strong>{detail.openings - detail.filled_openings}/{detail.openings}</strong></div>
       </div>
 
+      {isRecruiter && (
+        <section className="mini-section recruiter-requisition-workflow">
+          <div className="mini-heading">
+            <h3>Recruiter requisition workflow</h3>
+            <StatusPill value={detail.service_assignment?.status || "Assignment required"} />
+          </div>
+          <p className="muted-copy">Follow the recruiter flow: accept assignment, review the requirement, start sourcing, raise Sales clarification when needed, submit reviewed profiles to Sales, then update joining or replacement outcome.</p>
+          <div className="recruiter-workflow-grid">
+            {canAcceptAssignment && (
+              <button className="small-action" type="button" disabled={Boolean(actionBusy)} onClick={() => runRecruiterAssignmentWorkflow("accept", "Assignment accepted.", "Recruiter accepted the assigned requisition and will review the requirement.")}>
+                {actionBusy === "assignment-accept" ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
+                Accept assignment
+              </button>
+            )}
+            {canStartRecruitment && (
+              <button className="small-action" type="button" disabled={Boolean(actionBusy)} onClick={() => runRecruiterAssignmentWorkflow("start-recruitment", "Recruitment started.", "Recruiter started sourcing, AI matching, screening, and candidate engagement.")}>
+                {actionBusy === "assignment-start-recruitment" ? <Loader2 className="spin" size={14} /> : <Sparkles size={14} />}
+                Recruitment started
+              </button>
+            )}
+            {canRaiseSalesQuery && (
+              <button className="small-action ghost-action" type="button" disabled={Boolean(actionBusy)} onClick={() => runRecruiterAssignmentWorkflow("raise-query", "Clarification query raised to Sales.", "Clarify JD, mandatory skills, budget, notice period, client preferences, or interview process.")}>
+                {actionBusy === "assignment-raise-query" ? <Loader2 className="spin" size={14} /> : <Send size={14} />}
+                Raise query to Sales
+              </button>
+            )}
+            {canSubmitProfilesToSales && (
+              <button className="small-action ghost-action" type="button" disabled={Boolean(actionBusy)} onClick={() => runRecruiterAssignmentWorkflow("submit-to-sales", "Profiles submitted to Sales.", "Recruiter completed screening and routed profiles to Sales for client relationship handling.", salesHandoffPayload(detail.applications || []))}>
+                {actionBusy === "assignment-submit-to-sales" ? <Loader2 className="spin" size={14} /> : <Send size={14} />}
+                Move to Sales handoff
+              </button>
+            )}
+            {canCloseOutcome && (
+              <>
+                <button className="small-action ghost-action" type="button" disabled={Boolean(actionBusy)} onClick={() => runRecruiterAssignmentWorkflow("mark-joined", "Joining confirmed.", "Recruiter confirmed candidate joining and notified Sales for finance handoff.")}>
+                  {actionBusy === "assignment-mark-joined" ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
+                  Confirm joined
+                </button>
+                <button className="small-action ghost-action" type="button" disabled={Boolean(actionBusy)} onClick={() => runRecruiterAssignmentWorkflow("replacement-required", "Replacement required.", "Recruiter marked replacement required after not-joined or retention risk confirmation.")}>
+                  {actionBusy === "assignment-replacement-required" ? <Loader2 className="spin" size={14} /> : <XCircle size={14} />}
+                  Replacement required
+                </button>
+              </>
+            )}
+            {!workflowHasVisibleActions && (
+              <p className="muted-copy recruiter-workflow-empty">No recruiter action is currently due for this status.</p>
+            )}
+          </div>
+        </section>
+      )}
+
+      {offerDraft && (
+        <form className="offer-draft-panel" onSubmit={submitOfferDraft}>
+          <div className="candidate-attach-header">
+            <div>
+              <strong>Create offer</strong>
+              <span>{offerDraft.candidate_name} - review compensation before routing approvals.</span>
+            </div>
+            <StatusPill value="Draft" />
+          </div>
+          <div className="offer-draft-grid">
+            <label>
+              Grade
+              <input value={offerDraft.grade} onChange={(event) => setOfferDraft((current) => ({ ...current, grade: event.target.value }))} />
+            </label>
+            <label>
+              Currency
+              <input value={offerDraft.currency} maxLength={3} onChange={(event) => setOfferDraft((current) => ({ ...current, currency: event.target.value.toUpperCase() }))} />
+            </label>
+            <label>
+              Base amount
+              <input type="number" min="0" value={offerDraft.base_amount} onChange={(event) => setOfferDraft((current) => ({ ...current, base_amount: event.target.value }))} />
+            </label>
+            <label>
+              Variable pay
+              <input type="number" min="0" value={offerDraft.variable_pay} onChange={(event) => setOfferDraft((current) => ({ ...current, variable_pay: event.target.value }))} />
+            </label>
+            <label>
+              Housing allowance
+              <input type="number" min="0" value={offerDraft.housing} onChange={(event) => setOfferDraft((current) => ({ ...current, housing: event.target.value }))} />
+            </label>
+            <label>
+              Transport allowance
+              <input type="number" min="0" value={offerDraft.transport} onChange={(event) => setOfferDraft((current) => ({ ...current, transport: event.target.value }))} />
+            </label>
+            <label>
+              Medical
+              <input value={offerDraft.medical} onChange={(event) => setOfferDraft((current) => ({ ...current, medical: event.target.value }))} />
+            </label>
+            <label>
+              Leave days
+              <input type="number" min="0" value={offerDraft.leave_days} onChange={(event) => setOfferDraft((current) => ({ ...current, leave_days: event.target.value }))} />
+            </label>
+          </div>
+          <div className="offer-draft-actions">
+            <button className="small-action primary" type="submit" disabled={Boolean(actionBusy)}>
+              {actionBusy === `offer-${offerDraft.application_id}` ? <Loader2 className="spin" size={14} /> : <FileSignature size={14} />}
+              Create offer
+            </button>
+            <button className="small-action ghost-action" type="button" onClick={() => setOfferDraft(null)} disabled={Boolean(actionBusy)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
+      {clientSubmitDraft && (
+        <form className="offer-draft-panel client-submit-panel" onSubmit={sendToClient}>
+          <div className="candidate-attach-header">
+            <div>
+              <strong>Choose client for submission</strong>
+              <span>{clientSubmitDraft.candidate_name} will be packaged into a client review packet tied to {detail.req_code}.</span>
+            </div>
+            <StatusPill value="Client review" />
+          </div>
+          <div className="offer-draft-grid">
+            <label>
+              Send to client *
+              <select
+                className="candidate-stage-select"
+                required
+                value={clientSubmitDraft.client_id}
+                onChange={(event) => setClientSubmitDraft((current) => ({ ...current, client_id: event.target.value }))}
+              >
+                <option value="">{serviceClients.length ? "Select client workspace" : "No client accounts available"}</option>
+                {serviceClients.map((client) => (
+                  <option key={client.id} value={client.id}>
+                    {client.name} - {client.client_type || "Client"}{client.primary_contact?.email ? ` - ${client.primary_contact.email}` : ""}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Destination
+              <input value="Client portal review queue" readOnly />
+            </label>
+          </div>
+          {clientSubmitDraft.client_id && (() => {
+            const selectedClient = serviceClients.find((client) => String(client.id) === String(clientSubmitDraft.client_id));
+            return selectedClient ? (
+              <div className="client-submit-target">
+                <span>Selected client</span>
+                <strong>{selectedClient.name}</strong>
+                <em>{selectedClient.client_type || "Client"}{selectedClient.primary_contact?.name ? ` - ${selectedClient.primary_contact.name}` : ""}</em>
+                <small>{selectedClient.primary_contact?.email || "No contact email saved"}</small>
+              </div>
+            ) : null;
+          })()}
+          <label className="offer-draft-note">
+            Note to client/recruiter
+            <textarea
+              value={clientSubmitDraft.recruiter_comments}
+              onChange={(event) => setClientSubmitDraft((current) => ({ ...current, recruiter_comments: event.target.value }))}
+              rows={4}
+            />
+          </label>
+          <div className="offer-draft-actions">
+            <button className="small-action primary" type="submit" disabled={Boolean(actionBusy) || !clientSubmitDraft.client_id}>
+              {actionBusy === `client-${clientSubmitDraft.application_id}` ? <Loader2 className="spin" size={14} /> : <Send size={14} />}
+              Send to selected client
+            </button>
+            <button className="small-action ghost-action" type="button" onClick={() => setClientSubmitDraft(null)} disabled={Boolean(actionBusy)}>
+              Cancel
+            </button>
+          </div>
+        </form>
+      )}
+
       <div className="segment-actions requisition-detail-actions">
-        <button className="small-action ghost-action" type="button" onClick={() => onEdit?.(detail)}>
-          <Pencil size={14} />
-          Edit requisition
-        </button>
-        <button className="small-action" type="button" onClick={() => onRepost?.(detail)} disabled={Boolean(approvalBusy)}>
-          <Send size={14} />
-          Repost for approval
+        {!isRecruiter && (
+          <>
+            <button className="small-action ghost-action" type="button" onClick={() => onEdit?.(detail)}>
+              <Pencil size={14} />
+              Edit requisition
+            </button>
+            <button className="small-action" type="button" onClick={() => onRepost?.(detail)} disabled={Boolean(approvalBusy)}>
+              <Send size={14} />
+              Repost for approval
+            </button>
+          </>
+        )}
+        <button className="small-action" type="button" onClick={moveRoleHandoff} disabled={Boolean(actionBusy)}>
+          {String(actionBusy).startsWith("assignment-submit-to-sales") || actionBusy === "client-services-bridge" ? <Loader2 className="spin" size={14} /> : <BriefcaseBusiness size={14} />}
+          {isRecruiter
+            ? "Move to Sales handoff"
+            : displayRoleLabel(role) === "Sales - Business Development Manager"
+              ? "Move to Client Submissions"
+              : "Send to client services"}
         </button>
       </div>
 
-      <section className="mini-section">
+      {!isRecruiter && <section className="mini-section">
         <div className="mini-heading">
           <h3>Approval route</h3>
           <StatusPill value={detail.sla_health} />
@@ -511,22 +1632,27 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
             </button>
           </div>
         )}
-      </section>
+      </section>}
 
       <section className="mini-section">
         <div className="mini-heading">
-          <h3>AI recommendations</h3>
-          <button className="small-action" type="button" onClick={rankCandidates} disabled={ranking}>
+          <div>
+            <h3>AI recommendations</h3>
+            <p className="mini-heading-copy">Optimizes attached candidates against this requisition before recruiter review.</p>
+          </div>
+          <button className="small-action rank-action" type="button" onClick={rankCandidates} disabled={!canRunRank} title={!detail.applications?.length ? "Add candidate profiles before ranking" : "Run AI ranking for attached profiles"}>
             {ranking ? <Loader2 className="spin" size={14} /> : <Sparkles size={14} />}
-            Rank
+            {ranking ? "Ranking..." : "Rank candidates"}
           </button>
         </div>
-        {!recommendations?.results?.length && <p className="muted-copy">Run the rules ranker to generate explainable, recruiter-overridable recommendations.</p>}
-        {recommendations?.results?.slice(0, 3).map((item) => (
+        {rankingError ? <div className="recommendation-feedback warning">{rankingError}</div> : null}
+        {rankingNotice ? <div className="recommendation-feedback success">{rankingNotice}</div> : null}
+        {!rankedRecommendations.length && <p className="muted-copy">Run Rank after adding candidate profiles to generate explainable, recruiter-overridable recommendations.</p>}
+        {rankedRecommendations.slice(0, 5).map((item, index) => (
           <div className="recommendation-row" key={item.application?.id || item.application_id}>
             <div className="candidate-score">{Math.round(item.score)}</div>
             <div>
-              <strong>{item.candidate?.full_name || item.application?.candidate?.full_name}</strong>
+              <strong>#{index + 1} {item.candidate?.full_name || item.application?.candidate?.full_name}</strong>
               <span>{item.eligibility_status} - {item.explanation?.top_factors?.[0]?.factor?.replaceAll("_", " ")} {item.explanation?.top_factors?.[0]?.value}</span>
             </div>
           </div>
@@ -538,84 +1664,166 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
           <h3>Top candidates</h3>
           <span>{detail.applications.length} active</span>
         </div>
+        <CandidateAttachPanel
+          detail={detail}
+          onAttach={attachCandidate}
+          onCreateCandidate={createCandidateAndAttach}
+          attaching={String(actionBusy).startsWith("attach-")}
+          creating={actionBusy === "create-candidate"}
+        />
         <div className="candidate-list">
+          {!detail.applications.length && (
+            <p className="muted-copy">No candidate profiles are attached yet. Add profiles above, then run Rank to generate recommendations.</p>
+          )}
           {detail.applications.map((candidateApp) => (
-            <CandidateRow
-              app={candidateApp}
-              key={candidateApp.id}
-              onAdvance={advance}
-              onSchedule={schedule}
-              onOffer={createOffer}
-              interviews={detail.interviews}
-              offers={detail.offers}
-              onNavigate={onNavigate}
-              actionBusy={actionBusy}
-            />
+            <div className="candidate-card-stack" key={candidateApp.id}>
+              <CandidateRow
+                app={candidateApp}
+                onAdvance={advance}
+                onRouteStage={routeStage}
+                onOpenClientSubmit={openClientSubmit}
+                onSubmitToSales={submitProfileToSales}
+                onRemove={removeCandidate}
+                onSchedule={schedule}
+                onOffer={createOffer}
+                interviews={detail.interviews}
+                offers={detail.offers}
+                onNavigate={onNavigate}
+                actionBusy={actionBusy}
+                role={role}
+              />
+              {Number(scheduleDraft?.application_id) === Number(candidateApp.id) && (
+                <ScheduleDraftPanel
+                  scheduleDraft={scheduleDraft}
+                  setScheduleDraft={setScheduleDraft}
+                  submitScheduleDraft={submitScheduleDraft}
+                  actionBusy={actionBusy}
+                />
+              )}
+            </div>
           ))}
         </div>
       </section>
 
-      <section className="mini-section split-list">
-        <div>
-          <div className="mini-heading">
-            <h3>Interviews</h3>
-            <span>{detail.interviews.length}</span>
-          </div>
-          {detail.interviews.map((interview) => (
-            <div className="compact-row" key={interview.id}>
-              <CalendarClock size={15} />
+      <section className="mini-section workflow-summary-section">
+        <div className="workflow-summary-grid">
+          <article className="workflow-summary-card workflow-summary-card-interviews">
+            <div className="workflow-summary-head">
+              <span className="workflow-summary-icon"><CalendarClock size={16} /></span>
               <div>
-                <strong>{interview.candidate_name}</strong>
-                <span>{interview.type} - {formatDate(interview.scheduled_start)}</span>
+                <h3>Interviews</h3>
+                <small>Scheduled candidate conversations</small>
               </div>
+              <span className="workflow-count">{detail.interviews.length}</span>
             </div>
-          ))}
-        </div>
-        <div>
-          <div className="mini-heading">
-            <h3>Pre-boarding</h3>
-            <span>{detail.preboarding.filter((task) => task.status !== "Completed").length} open</span>
-          </div>
-          {detail.preboarding.length === 0 && <p className="muted-copy">Tasks appear after offer acceptance or recruiter setup.</p>}
-          {detail.preboarding.slice(0, 5).map((task) => (
-            <button className="task-row compact-task-row" key={task.id} type="button" onClick={() => toggleTask(task)}>
-              <span><ListChecks size={15} /> {task.title}</span>
-              <StatusPill value={task.status} />
-            </button>
-          ))}
+            <div className="workflow-items">
+              {!detail.interviews.length && <p className="workflow-empty">No interviews scheduled yet.</p>}
+              {detail.interviews.slice(0, 6).map((interview) => (
+                <div className="workflow-item workflow-interview-item" key={interview.id}>
+                  <span className="workflow-item-icon"><CalendarClock size={15} /></span>
+                  <div>
+                    <strong>{interview.candidate_name}</strong>
+                    <span>{interview.type} - {formatDate(interview.scheduled_start)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </article>
+
+          <article className="workflow-summary-card workflow-summary-card-preboarding">
+            <div className="workflow-summary-head">
+              <span className="workflow-summary-icon"><ListChecks size={16} /></span>
+              <div>
+                <h3>Pre-boarding</h3>
+                <small>Offer-to-joining readiness</small>
+              </div>
+              <span className="workflow-count">{detail.preboarding.filter((task) => task.status !== "Completed").length} open</span>
+            </div>
+            <div className="workflow-items">
+              {detail.preboarding.length === 0 && <p className="workflow-empty">Tasks appear after offer acceptance or recruiter setup.</p>}
+              {detail.preboarding.slice(0, 5).map((task) => (
+                <button className="workflow-item workflow-task" key={task.id} type="button" onClick={() => toggleTask(task)}>
+                  <span className="workflow-item-icon"><ListChecks size={15} /></span>
+                  <div>
+                    <strong>{task.title}</strong>
+                    <span>Tap to update completion status</span>
+                  </div>
+                  <StatusPill value={task.status} />
+                </button>
+              ))}
+            </div>
+          </article>
         </div>
       </section>
 
-      <section className="mini-section">
-        <div className="mini-heading">
-          <h3>Offers</h3>
-          <span>{detail.offers.length}</span>
-        </div>
-        {detail.offers.map((offer) => (
-          <div className="compact-row" key={offer.id}>
-            <WalletCards size={15} />
+      <section className="mini-section workflow-summary-section">
+        <article className="workflow-summary-card workflow-summary-card-offers workflow-summary-card-wide">
+          <div className="workflow-summary-head">
+            <span className="workflow-summary-icon"><WalletCards size={16} /></span>
             <div>
-              <strong>{offer.candidate_name}</strong>
-              <span>{formatMoney(offer.base_amount, offer.currency)} - variance {offer.variance_percent}%</span>
+              <h3>Offers</h3>
+              <small>Compensation and approval readiness</small>
             </div>
-            <button
-              type="button"
-              onClick={() => approveOffer(offer)}
-              disabled={!offer.approvals.some((approval) => approval.status === "Pending") || Boolean(actionBusy)}
-              title="Approve remaining offer steps"
-            >
-              {actionBusy === `offer-approval-${offer.id}` ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
-            </button>
+            <span className="workflow-count">{detail.offers.length}</span>
           </div>
-        ))}
+          <div className="workflow-items">
+            {!detail.offers.length && <p className="workflow-empty">No offers have been created for this requisition yet.</p>}
+            {detail.offers.slice(0, 6).map((offer) => {
+              const pendingOfferApprovals = (offer.approvals || []).some((approval) => approval.status === "Pending");
+              return (
+                <div className="workflow-item workflow-offer-item" key={offer.id}>
+                  <span className="workflow-item-icon"><WalletCards size={15} /></span>
+                  <div>
+                    <strong>{offer.candidate_name}</strong>
+                    <span>{formatMoney(offer.base_amount, offer.currency)} - variance {offer.variance_percent}%</span>
+                  </div>
+                  <button
+                    className="workflow-icon-action"
+                    type="button"
+                    onClick={() => approveOffer(offer)}
+                    disabled={!pendingOfferApprovals || Boolean(actionBusy)}
+                    title={pendingOfferApprovals ? "Approve remaining offer steps" : "Offer approvals are complete"}
+                  >
+                    {actionBusy === `offer-approval-${offer.id}` ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </article>
       </section>
     </aside>
   );
 }
 
 
-export default function RequisitionsModule({ bootstrap, detail, detailLoading, selectedId, setSelectedId, search, filter, setFilter, role, onCreate, onEdit, onRepost, refreshDetail, onNavigate }) {
+export default function RequisitionsModule({ bootstrap, detail, detailLoading, selectedId, setSelectedId, search, filter, setFilter, role, onCreate, onEdit, onRepost, refreshDetail, onNavigate, isDetailRoute = false }) {
   const [busyApprovalId, setBusyApprovalId] = useState(null);
+  const normalizedRole = displayRoleLabel(role);
+  const isRecruiter = normalizedRole === "Recruiter";
+  const canCreateRequisition = normalizedRole === "Recruiter" || ["Admin", "Divisional Manager", "Sales - Business Development Manager"].includes(normalizedRole);
+  const requisitions = bootstrap.requisitions || [];
+  const recruiterStats = requisitions.reduce((stats, req) => {
+    const assignmentStatus = req.service_assignment?.status || req.service_assignment_status || req.status || "Unassigned";
+    const counts = req.stage_counts || {};
+    stats.assigned += 1;
+    stats.accepted += assignmentStatus === "Recruiter Accepted" ? 1 : 0;
+    stats.inRecruitment += ["Recruitment Started", "Active", "Recruiter Assigned"].includes(assignmentStatus) ? 1 : 0;
+    stats.sentToSales += assignmentStatus === "Submitted to Sales" ? 1 : 0;
+    stats.candidates += Object.values(counts).reduce((sum, value) => sum + Number(value || 0), 0);
+    stats.interviewStage += Number(counts.Interview || 0);
+    stats.offerStage += Number(counts.Offer || 0);
+    return stats;
+  }, { assigned: 0, accepted: 0, inRecruitment: 0, sentToSales: 0, candidates: 0, interviewStage: 0, offerStage: 0 });
+  const recruiterNextMove = recruiterStats.assigned === 0
+    ? "No Sales/DM assignment has reached this recruiter lane yet."
+    : recruiterStats.inRecruitment > 0
+      ? "Work the active assignments: add CVs, screen fit, schedule interviews, then hand reviewed profiles back to Sales."
+      : recruiterStats.accepted > 0
+        ? "Accepted requisitions are waiting for recruitment to be started before CV review and shortlist work begins."
+        : recruiterStats.sentToSales > 0
+          ? "Some packets are already with Sales; watch Client Submissions for feedback or requests for stronger profiles."
+          : "Open the oldest assigned requisition, accept ownership, and start recruitment from the detail panel.";
 
   async function decideQueueApproval(reqId, decision) {
     setBusyApprovalId(reqId);
@@ -636,37 +1844,72 @@ export default function RequisitionsModule({ bootstrap, detail, detailLoading, s
     }
   }
 
+  if (isDetailRoute) {
+    return (
+      <>
+        <ModuleHeader
+          eyebrow="Requisition workspace"
+          title="Requisition Detail"
+          description="Review the full requisition packet, approval route, AI recommendations, candidate pipeline, and service handoff actions."
+          action={<button className="secondary-button" type="button" onClick={() => onNavigate?.("/app/requisitions")}>Back to workbench</button>}
+        />
+        <div className="requisition-detail-page">
+          <DetailPanel detail={detail} loading={detailLoading} role={role} refreshDetail={refreshDetail} onNavigate={onNavigate} onEdit={onEdit} onRepost={onRepost} />
+        </div>
+      </>
+    );
+  }
+
   return (
     <>
       <ModuleHeader
-        eyebrow="Demand planning"
-        title="Requisition Management"
-        description="Create approval-routed hiring requests, monitor open demand, publish jobs, and manage budget/SLA health."
-        action={<button className="primary-button" type="button" onClick={onCreate}><Plus size={17} /> New requisition</button>}
+        eyebrow={isRecruiter ? "Recruiter delivery" : "Demand planning"}
+        title={isRecruiter ? "My Assigned Requisitions" : "Requisition Management"}
+        description={isRecruiter ? "Review assigned requisitions, accept work, start recruitment, source and screen candidates, submit profiles to Sales, and track joining outcomes." : "Create approval-routed hiring requests, monitor open demand, publish jobs, and manage budget/SLA health."}
+        action={canCreateRequisition ? <button className="primary-button" type="button" onClick={onCreate}><Plus size={17} /> New requisition</button> : null}
       />
-      {bootstrap.requisitions.length === 0 ? (
+      {requisitions.length === 0 ? (
         <EmptyModule
           icon={BriefcaseBusiness}
-          title="No requisitions yet"
-          copy="Start by creating a real requisition after your departments, locations, and staff users are configured. No sample requisitions are installed."
-          action={<button className="primary-button inline-action" type="button" onClick={onCreate}><Plus size={16} /> Create requisition</button>}
+          title={isRecruiter ? "No assigned requisitions" : "No requisitions yet"}
+          copy={isRecruiter ? "When Sales or DM assigns a demand, it lands here with owner status, pipeline counts, interview and offer movement, and the controls to accept, source, query Sales, and return reviewed profiles." : "Create or receive a hiring demand here. Each row tracks approval state, source, owner, SLA health, and live pipeline counts as candidates move through the workflow."}
+          action={canCreateRequisition ? <button className="primary-button inline-action" type="button" onClick={onCreate}><Plus size={16} /> Create requisition</button> : null}
           framed
         />
       ) : (
-        <div className="workspace-grid">
+        <div className="workspace-grid requisition-list-layout">
           <div className="workspace-main">
-            <RequisitionApprovalQueue
-              requisitions={bootstrap.requisitions}
-              selectedId={selectedId}
-              setSelectedId={setSelectedId}
-              setFilter={setFilter}
-              onNavigate={onNavigate}
-              onApprovalDecision={decideQueueApproval}
-              busyApprovalId={busyApprovalId}
-            />
-            <RequisitionTable requisitions={bootstrap.requisitions} selectedId={selectedId} setSelectedId={setSelectedId} search={search} filter={filter} setFilter={setFilter} onNavigate={onNavigate} />
+            {!isRecruiter && (
+              <RequisitionApprovalQueue
+                requisitions={bootstrap.requisitions}
+                selectedId={selectedId}
+                setSelectedId={setSelectedId}
+                setFilter={setFilter}
+                onNavigate={onNavigate}
+                onApprovalDecision={decideQueueApproval}
+                busyApprovalId={busyApprovalId}
+              />
+            )}
+            {isRecruiter && (
+              <section className="panel recruiter-assigned-requisition-brief operational-brief-panel">
+                <div className="panel-heading">
+                  <div>
+                    <span>Recruiter delivery lane</span>
+                    <h2>Live assigned work</h2>
+                  </div>
+                  <StatusPill value={`${recruiterStats.assigned} assigned`} />
+                </div>
+                <div className="operational-brief-grid">
+                  <div><span>Accepted</span><strong>{recruiterStats.accepted}</strong><small>Ownership confirmed</small></div>
+                  <div><span>Recruiting</span><strong>{recruiterStats.inRecruitment}</strong><small>CV sourcing and screening</small></div>
+                  <div><span>Candidate pipeline</span><strong>{recruiterStats.candidates}</strong><small>{recruiterStats.interviewStage} interview, {recruiterStats.offerStage} offer</small></div>
+                  <div><span>With Sales</span><strong>{recruiterStats.sentToSales}</strong><small>Shortlist packets handed off</small></div>
+                </div>
+                <p className="muted-copy">{recruiterNextMove}</p>
+              </section>
+            )}
+            <RequisitionTable requisitions={requisitions} selectedId={selectedId} setSelectedId={setSelectedId} search={search} filter={filter} setFilter={setFilter} onNavigate={onNavigate} role={role} />
           </div>
-          <DetailPanel detail={detail} loading={detailLoading} role={role} refreshDetail={refreshDetail} onNavigate={onNavigate} onEdit={onEdit} onRepost={onRepost} />
         </div>
       )}
     </>

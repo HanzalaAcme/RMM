@@ -89,6 +89,13 @@ function buildNarrative(row) {
   return `${entity} was ${action} and written to the enterprise audit trail with actor attribution and timestamp evidence.`;
 }
 
+function auditRecordTitle(row) {
+  const entity = entityLabel(row.entity);
+  const action = actionLabel(row.action);
+  const id = row.entity_id ? `#${row.entity_id}` : "";
+  return [entity, id, action].filter(Boolean).join(" · ");
+}
+
 function buildSummary(rows, summary) {
   const kinds = rows.reduce((accumulator, row) => {
     const kind = auditEventKind(row);
@@ -207,7 +214,7 @@ export default function AuditPanel({ audit, onNavigate }) {
                   </div>
                   <StatusPill value={eventKindLabel(kind)} />
                 </div>
-                <strong>{entityLabel(row.entity)} #{row.entity_id} - {actionLabel(row.action)}</strong>
+                <strong>{auditRecordTitle(row)}</strong>
                 <p>{buildNarrative(row)}</p>
                 {details.length ? (
                   <div className="audit-record-details">

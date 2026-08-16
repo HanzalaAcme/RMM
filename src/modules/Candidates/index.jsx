@@ -1,11 +1,9 @@
-import { useEffect, useState } from "react";
-import { ArrowRightLeft, Database, Link2, Loader2, ShieldCheck, Users } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowRightLeft, BriefcaseBusiness, ClipboardList, Database, FileUp, Link2, Loader2, PhoneCall, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, Users, X } from "lucide-react";
 import EmptyModule from "../../components/Common/EmptyModule.jsx";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
-import { api } from "../../services/api.js";
-
-const pipelineStageOrder = ["Applied", "Screening", "HM Review", "Interview", "Offer", "Pre-boarding", "Hired"];
+import { api, apiForm } from "../../services/api.js";
 
 function formatMoney(value, currency = "AED") {
   return new Intl.NumberFormat("en", {
@@ -20,7 +18,411 @@ function formatDate(value) {
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
 }
 
-function CandidateMoveMenu({ candidate, onApplicationTransition }) {
+const closedApplicationStatuses = new Set(["Rejected", "Closed", "Withdrawn", "Client Rejected", "Removed"]);
+
+function liveCandidateApplications(candidate) {
+  return (candidate?.applications || []).filter((application) => !closedApplicationStatuses.has(application.status));
+}
+
+const defaultCandidateFilters = {
+  query: "",
+  experience: "",
+  skill: "",
+  location: "",
+  notice: "",
+  company: "",
+  status: "",
+  minScore: ""
+};
+
+const emptyCandidateForm = {
+  full_name: "",
+  email: "",
+  phone: "",
+  nationality: "Not specified",
+  location: "",
+  work_auth: "GCC work authorized",
+  notice_period_days: 30,
+  current_ctc: "",
+  expected_ctc: "",
+  currency: "AED",
+  skills: "",
+  languages: "English",
+  source: "Recruiter upload",
+  source_ref: "",
+  resume_file_name: "",
+  pending_upload_id: null,
+  current_company: "",
+  current_designation: "",
+  experience_years: "",
+  certifications: "",
+  summary: ""
+};
+
+function normalized(value) {
+  return String(value || "").trim().toLowerCase();
+}
+
+function profileValue(candidate, keys) {
+  const profile = candidate.profile || {};
+  for (const key of keys) {
+    if (profile[key] !== undefined && profile[key] !== null && String(profile[key]).trim()) return profile[key];
+  }
+  return "";
+}
+
+function candidateCurrentCompany(candidate) {
+  return profileValue(candidate, ["current_company", "currentCompany", "company", "employer"]);
+}
+
+function candidateExperience(candidate) {
+  const value = profileValue(candidate, ["experience_years", "experienceYears", "experience", "years_experience"]);
+  const numberValue = Number.parseFloat(String(value).replace(/[^\d.]/g, ""));
+  return Number.isFinite(numberValue) ? numberValue : null;
+}
+
+function candidateTopScore(candidate) {
+  const scores = (candidate.applications || []).map((app) => Number(app.score || 0)).filter(Number.isFinite);
+  return scores.length ? Math.max(...scores) : 0;
+}
+
+function candidateStatusValues(candidate) {
+  const values = new Set([candidate.consent_flag ? "Active" : "Pending"]);
+  if (candidate.screening_status) values.add(candidate.screening_status);
+  (candidate.applications || []).forEach((app) => {
+    if (app.status) values.add(app.status);
+    if (app.stage) values.add(app.stage);
+    if (app.screening_status) values.add(app.screening_status);
+  });
+  return [...values];
+}
+
+function candidateSearchHaystack(candidate) {
+  return [
+    candidate.full_name,
+    candidate.email,
+    candidate.phone,
+    candidate.location,
+    candidate.work_auth,
+    candidate.source,
+    candidate.source_ref,
+    candidateCurrentCompany(candidate),
+    candidate.skills?.join(" "),
+    candidate.languages?.join(" "),
+    candidate.screening_status,
+    candidate.applications?.map((app) => `${app.req_code || ""} ${app.requisition_title || ""} ${app.stage || ""} ${app.status || ""} ${app.screening_status || ""} ${app.disposition_code || ""} ${app.disposition_reason || ""}`).join(" ")
+  ].join(" ").toLowerCase();
+}
+
+function matchesExperience(candidate, band) {
+  if (!band) return true;
+  const years = candidateExperience(candidate);
+  if (years === null) return false;
+  if (band === "0-2") return years <= 2;
+  if (band === "3-5") return years >= 3 && years <= 5;
+  if (band === "6-10") return years >= 6 && years <= 10;
+  if (band === "10+") return years > 10;
+  return true;
+}
+
+function matchesNotice(candidate, band) {
+  if (!band) return true;
+  const days = Number(candidate.notice_period_days ?? 0);
+  if (band === "0") return days === 0;
+  if (band === "15") return days <= 15;
+  if (band === "30") return days <= 30;
+  if (band === "60") return days <= 60;
+  if (band === "60+") return days > 60;
+  return true;
+}
+
+function matchesCandidateFilters(candidate, filters, globalSearch = "") {
+  const query = [globalSearch, filters.query].filter(Boolean).join(" ").trim().toLowerCase();
+  if (query && !candidateSearchHaystack(candidate).includes(query)) return false;
+  if (!matchesExperience(candidate, filters.experience)) return false;
+  if (!matchesNotice(candidate, filters.notice)) return false;
+  if (filters.skill && !(candidate.skills || []).some((skill) => normalized(skill) === normalized(filters.skill))) return false;
+  if (filters.location && normalized(candidate.location) !== normalized(filters.location)) return false;
+  if (filters.company && normalized(candidateCurrentCompany(candidate)) !== normalized(filters.company)) return false;
+  if (filters.status && !candidateStatusValues(candidate).some((status) => normalized(status) === normalized(filters.status))) return false;
+  if (filters.minScore && candidateTopScore(candidate) < Number(filters.minScore)) return false;
+  return true;
+}
+
+function uniqueSorted(values) {
+  return [...new Set(values.map((value) => String(value || "").trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b));
+}
+
+function buildCandidateFilterOptions(candidates) {
+  return {
+    skills: uniqueSorted(candidates.flatMap((candidate) => candidate.skills || [])),
+    locations: uniqueSorted(candidates.map((candidate) => candidate.location)),
+    companies: uniqueSorted(candidates.map(candidateCurrentCompany)),
+    statuses: uniqueSorted(candidates.flatMap(candidateStatusValues))
+  };
+}
+
+function listFromText(value) {
+  return String(value || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function textFromList(value) {
+  return Array.isArray(value) ? value.filter(Boolean).join(", ") : String(value || "");
+}
+
+function formWithParsedResume(parsed = {}) {
+  return {
+    ...emptyCandidateForm,
+    full_name: parsed.full_name || "",
+    email: parsed.email || "",
+    phone: parsed.phone || "",
+    location: parsed.location || "",
+    work_auth: parsed.work_auth || emptyCandidateForm.work_auth,
+    notice_period_days: parsed.notice_period_days ?? emptyCandidateForm.notice_period_days,
+    current_ctc: parsed.current_ctc ?? "",
+    expected_ctc: parsed.expected_ctc ?? "",
+    skills: textFromList(parsed.skills),
+    resume_file_name: parsed.resume_file_name || "",
+    source_ref: parsed.resume_file_name || "",
+    current_company: parsed.current_company || "",
+    current_designation: parsed.current_designation || "",
+    experience_years: parsed.experience_years ?? "",
+    certifications: textFromList(parsed.certifications),
+    summary: parsed.summary || ""
+  };
+}
+
+function CandidateSearchControls({ filters, setFilters, options, totalCount, resultCount }) {
+  const hasFilters = Object.values(filters).some(Boolean);
+  const updateFilter = (key, value) => setFilters((current) => ({ ...current, [key]: value }));
+
+  return (
+    <div className="candidate-search-panel">
+      <div className="candidate-search-row">
+        <label className="candidate-search-field">
+          <Search size={16} />
+          <input
+            value={filters.query}
+            onChange={(event) => updateFilter("query", event.target.value)}
+            placeholder="Search by name, email, phone, skills, current company"
+            aria-label="Search candidates"
+          />
+        </label>
+        <div className="candidate-filter-summary">
+          <SlidersHorizontal size={16} />
+          <span>Showing</span>
+          <strong>{resultCount}</strong>
+          <span>of {totalCount}</span>
+        </div>
+      </div>
+      <div className="candidate-filter-grid" aria-label="Advanced candidate filters">
+        <label>
+          <span>Experience</span>
+          <select value={filters.experience} onChange={(event) => updateFilter("experience", event.target.value)}>
+            <option value="">Any experience</option>
+            <option value="0-2">0-2 years</option>
+            <option value="3-5">3-5 years</option>
+            <option value="6-10">6-10 years</option>
+            <option value="10+">10+ years</option>
+          </select>
+        </label>
+        <label>
+          <span>Skills</span>
+          <select value={filters.skill} onChange={(event) => updateFilter("skill", event.target.value)}>
+            <option value="">Any skill</option>
+            {options.skills.map((skill) => <option key={skill} value={skill}>{skill}</option>)}
+          </select>
+        </label>
+        <label>
+          <span>Location</span>
+          <select value={filters.location} onChange={(event) => updateFilter("location", event.target.value)}>
+            <option value="">Any location</option>
+            {options.locations.map((location) => <option key={location} value={location}>{location}</option>)}
+          </select>
+        </label>
+        <label>
+          <span>Notice</span>
+          <select value={filters.notice} onChange={(event) => updateFilter("notice", event.target.value)}>
+            <option value="">Any notice</option>
+            <option value="0">Immediate</option>
+            <option value="15">15 days or less</option>
+            <option value="30">30 days or less</option>
+            <option value="60">60 days or less</option>
+            <option value="60+">More than 60 days</option>
+          </select>
+        </label>
+        <label>
+          <span>Company</span>
+          <select value={filters.company} onChange={(event) => updateFilter("company", event.target.value)}>
+            <option value="">Any company</option>
+            {options.companies.map((company) => <option key={company} value={company}>{company}</option>)}
+          </select>
+        </label>
+        <label>
+          <span>Status</span>
+          <select value={filters.status} onChange={(event) => updateFilter("status", event.target.value)}>
+            <option value="">Any status</option>
+            {options.statuses.map((status) => <option key={status} value={status}>{status}</option>)}
+          </select>
+        </label>
+        <label>
+          <span>AI match</span>
+          <select value={filters.minScore} onChange={(event) => updateFilter("minScore", event.target.value)}>
+            <option value="">Any score</option>
+            <option value="50">50+ score</option>
+            <option value="70">70+ score</option>
+            <option value="85">85+ score</option>
+            <option value="95">95+ score</option>
+          </select>
+        </label>
+        <button className="secondary-button candidate-filter-clear" type="button" onClick={() => setFilters(defaultCandidateFilters)} disabled={!hasFilters}>
+          <X size={15} />
+          <span>Reset</span>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function AddCandidateDialog({ open, onClose, onCreated }) {
+  const [form, setForm] = useState(emptyCandidateForm);
+  const [busy, setBusy] = useState(false);
+  const [parsing, setParsing] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    setForm(emptyCandidateForm);
+    setBusy(false);
+    setParsing(false);
+    setError("");
+    setMessage("");
+  }, [open]);
+
+  if (!open) return null;
+
+  function updateField(key, value) {
+    setForm((current) => ({ ...current, [key]: value }));
+  }
+
+  async function parseResume(event) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setParsing(true);
+    setError("");
+    setMessage("");
+    try {
+      const payload = new FormData();
+      payload.append("resume", file);
+      const result = await apiForm("/api/candidates/parse-resume", payload);
+      setForm((current) => ({
+        ...current,
+        ...formWithParsedResume(result.parsed || {}),
+        pending_upload_id: result.pending_upload_id || null
+      }));
+      if (result.confidence === "needs_ai_ocr" || result.provider === "ai-required") {
+        setError(result.warning || "This CV could not be read cleanly. Upload a text-based PDF/DOCX or configure AI/OCR parsing before saving.");
+      } else {
+        setMessage(`CV parsed with ${result.confidence || "review"} confidence using ${result.provider || "parser"}. Review fields before adding candidate.`);
+      }
+    } catch (err) {
+      setError(err.message || "CV could not be parsed. You can still add the candidate manually.");
+      setForm((current) => ({ ...current, resume_file_name: file.name, source_ref: file.name, pending_upload_id: null }));
+    } finally {
+      setParsing(false);
+      event.target.value = "";
+    }
+  }
+
+  async function submitCandidate(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const payload = {
+        ...form,
+        notice_period_days: Number(form.notice_period_days || 0),
+        current_ctc: form.current_ctc === "" ? null : Number(form.current_ctc),
+        expected_ctc: form.expected_ctc === "" ? null : Number(form.expected_ctc),
+        experience_years: form.experience_years === "" ? null : Number(form.experience_years),
+        skills: listFromText(form.skills),
+        languages: listFromText(form.languages),
+        certifications: listFromText(form.certifications)
+      };
+      const result = await api("/api/candidates", {
+        method: "POST",
+        body: JSON.stringify(payload)
+      });
+      setMessage(`${result.candidate?.full_name || form.full_name} was added to the candidate queue.`);
+      await onCreated?.(result.candidate);
+      onClose();
+    } catch (err) {
+      setError(err.message || "Candidate could not be added.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop candidate-add-backdrop" role="presentation" onClick={onClose}>
+      <form className="modal candidate-add-dialog" onSubmit={submitCandidate} onClick={(event) => event.stopPropagation()}>
+        <div className="candidate-add-head">
+          <div>
+            <span>Candidate intake</span>
+            <h2>Add new candidate</h2>
+            <p>Upload a CV to prefill fields or enter the profile manually. The candidate will appear in the shared candidate queue.</p>
+          </div>
+          <button className="icon-button" type="button" onClick={onClose} aria-label="Close add candidate"><X size={18} /></button>
+        </div>
+
+        {error && <div className="error-banner">{error}</div>}
+        {message && <div className="success-banner">{message}</div>}
+
+        <label className="candidate-cv-drop">
+          <FileUp size={20} />
+          <span>{parsing ? "Parsing CV..." : form.resume_file_name || "Upload CV to prefill candidate details"}</span>
+          <input type="file" accept=".pdf,.doc,.docx" onChange={parseResume} disabled={parsing || busy} />
+        </label>
+
+        <div className="candidate-add-grid">
+          <label><span>Full name</span><input required value={form.full_name} onChange={(event) => updateField("full_name", event.target.value)} /></label>
+          <label><span>Email</span><input type="email" value={form.email} onChange={(event) => updateField("email", event.target.value)} /></label>
+          <label><span>Phone</span><input value={form.phone} onChange={(event) => updateField("phone", event.target.value)} /></label>
+          <label><span>Location</span><input required value={form.location} onChange={(event) => updateField("location", event.target.value)} /></label>
+          <label><span>Work authorization</span><input required value={form.work_auth} onChange={(event) => updateField("work_auth", event.target.value)} /></label>
+          <label><span>Notice days</span><input type="number" min="0" max="365" value={form.notice_period_days} onChange={(event) => updateField("notice_period_days", event.target.value)} /></label>
+          <label><span>Current company</span><input value={form.current_company} onChange={(event) => updateField("current_company", event.target.value)} /></label>
+          <label><span>Current designation</span><input value={form.current_designation} onChange={(event) => updateField("current_designation", event.target.value)} /></label>
+          <label><span>Experience years</span><input type="number" min="0" max="60" step="0.5" value={form.experience_years} onChange={(event) => updateField("experience_years", event.target.value)} /></label>
+          <label><span>Expected CTC</span><input type="number" min="0" value={form.expected_ctc} onChange={(event) => updateField("expected_ctc", event.target.value)} /></label>
+          <label><span>Currency</span><input value={form.currency} maxLength={3} onChange={(event) => updateField("currency", event.target.value.toUpperCase())} /></label>
+          <label><span>Source</span><select value={form.source} onChange={(event) => updateField("source", event.target.value)}><option>Recruiter upload</option><option>Referral</option><option>Agency</option><option>Walk-in</option><option>LinkedIn</option><option>Direct sourcing</option></select></label>
+          <label className="candidate-add-wide"><span>Skills</span><input value={form.skills} onChange={(event) => updateField("skills", event.target.value)} placeholder="Comma separated skills" /></label>
+          <label className="candidate-add-wide"><span>Languages</span><input value={form.languages} onChange={(event) => updateField("languages", event.target.value)} placeholder="English, Arabic" /></label>
+          <label className="candidate-add-wide"><span>Certifications</span><input value={form.certifications} onChange={(event) => updateField("certifications", event.target.value)} placeholder="Comma separated certifications" /></label>
+          <label className="candidate-add-wide"><span>Summary</span><textarea value={form.summary} onChange={(event) => updateField("summary", event.target.value)} rows={4} /></label>
+        </div>
+
+        <div className="candidate-add-actions">
+          <button className="secondary-button" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+          <button className="primary-button" type="submit" disabled={busy || parsing}>
+            {busy ? <Loader2 className="spin" size={16} /> : <Plus size={16} />}
+            Add candidate
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function CandidateMoveMenu({ candidate, onApplicationTransition, onAiQueued, actionLocked = false, lockReason = "" }) {
+  const liveApplications = liveCandidateApplications(candidate);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -42,11 +444,11 @@ function CandidateMoveMenu({ candidate, onApplicationTransition }) {
     }
     setOpen(true);
     setError("");
-    if (details.length || !candidate.applications?.length) return;
+    if (details.length || !liveApplications.length) return;
     setBusy(true);
     try {
       const rows = await Promise.all(
-        (candidate.applications || []).map((app) => api(`/api/applications/${app.id}`))
+        liveApplications.map((app) => api(`/api/applications/${app.id}`))
       );
       setDetails(rows);
       setSelectedTargets(Object.fromEntries(rows.map((row) => [row.id, ""])));
@@ -57,27 +459,42 @@ function CandidateMoveMenu({ candidate, onApplicationTransition }) {
     }
   }
 
-  function requestMove(applicationId) {
+  async function requestMove(applicationId) {
     const detail = details.find((item) => Number(item.id) === Number(applicationId));
     const selectedTarget = selectedTargets[applicationId];
     if (!detail || !selectedTarget) return;
-    const [mode, targetStage] = String(selectedTarget).split(":");
-    if (!targetStage) return;
-    onApplicationTransition?.(detail, targetStage, mode === "manual" ? "manual" : "workflow");
-    setOpen(false);
+    setBusy(true);
+    setError("");
+    try {
+      if (selectedTarget === "ai_screening") {
+        await api("/api/ai-insights/screening-tests/assign", { method: "POST", body: JSON.stringify({ application_id: Number(detail.id), test_type: "technical", duration_minutes: 45 }) });
+        onAiQueued?.({ type: "success", target: "/app/ai-screening-tests", destination: "AI Screening Tests", message: `${candidate.full_name} was sent to AI Screening Tests.` });
+      } else if (selectedTarget === "needs_scheduling") {
+        const transition = (detail.allowed_transitions || []).find((item) => item.target_stage === "Interview");
+        onApplicationTransition?.(detail, "Interview", transition ? "workflow" : "manual");
+        onAiQueued?.({ type: "success", destination: "Needs Scheduling", message: `${candidate.full_name} is being moved to the Needs Scheduling workflow. Confirm the pipeline movement to complete it.` });
+      } else if (selectedTarget === "ai_interview") {
+        await api("/api/ai-insights/agents/interview/start", { method: "POST", body: JSON.stringify({ application_id: Number(detail.id), delivery_mode: "web_link", duration_minutes: 30 }) });
+        onAiQueued?.({ type: "success", target: "/app/interviews", destination: "AI Interview Queue", message: `${candidate.full_name} was sent directly to AI Interview Queue.` });
+      } else if (selectedTarget.startsWith("stage:")) {
+        const targetStage = selectedTarget.slice(6);
+        onApplicationTransition?.(detail, targetStage, "workflow");
+      }
+      setOpen(false);
+    } catch (moveError) {
+      setError(moveError.message || "The candidate could not be moved to that destination.");
+    } finally {
+      setBusy(false);
+    }
   }
 
-  if (!candidate.applications?.length) {
-    return (
-      <button className="small-action ghost-action" type="button" disabled>
-        No application
-      </button>
-    );
+  if (!liveApplications.length) {
+    return null;
   }
 
   return (
     <div className="candidate-move-control">
-      <button className="small-action ghost-action" type="button" onClick={toggleOpen}>
+      <button className="small-action candidate-stage-active" type="button" onClick={toggleOpen} disabled={actionLocked} title={actionLocked ? lockReason : "Candidate is attached to an active application"}>
         {busy ? <Loader2 className="spin" size={14} /> : <ArrowRightLeft size={14} />}
         Move stage
       </button>
@@ -97,13 +514,12 @@ function CandidateMoveMenu({ candidate, onApplicationTransition }) {
             <div className="candidate-move-list">
               {details.map((app) => (
                 (() => {
-                  const workflowTransitions = app.allowed_transitions || [];
-                  const manualDestinations = pipelineStageOrder.filter((stage) => stage !== app.stage && !workflowTransitions.some((transition) => transition.target_stage === stage));
+                  const workflowTransitions = (app.allowed_transitions || []).filter((transition) => !(transition.target_stage === "Screening" && transition.status === "On Hold"));
                   return (
                     <div className="candidate-move-row" key={app.id}>
                       <div className="candidate-move-copy">
                         <strong>{app.requisition.req_code} - {app.requisition.title}</strong>
-                        <small>{app.stage} - {workflowTransitions.length} workflow move{workflowTransitions.length === 1 ? "" : "s"} available</small>
+                        <small>Current stage: {app.stage}. Choose an operational module destination.</small>
                       </div>
                       <div className="candidate-move-actions">
                         <select
@@ -111,24 +527,16 @@ function CandidateMoveMenu({ candidate, onApplicationTransition }) {
                           onChange={(event) => setSelectedTargets((current) => ({ ...current, [app.id]: event.target.value }))}
                         >
                           <option value="">Choose destination</option>
-                          {workflowTransitions.length ? (
-                            <optgroup label="Workflow destinations">
-                              {workflowTransitions.map((transition) => (
-                                <option key={`${app.id}-workflow-${transition.target_stage}`} value={`workflow:${transition.target_stage}`}>
-                                  {transition.target_stage} - {transition.label}
-                                </option>
-                              ))}
-                            </optgroup>
-                          ) : null}
-                          {manualDestinations.length ? (
-                            <optgroup label="Manual pipeline routing">
-                              {manualDestinations.map((stage) => (
-                                <option key={`${app.id}-manual-${stage}`} value={`manual:${stage}`}>
-                                  {stage}
-                                </option>
-                              ))}
-                            </optgroup>
-                          ) : null}
+                          <optgroup label="Assessment destinations">
+                            <option value="ai_screening">AI Screening Tests — assign structured test</option>
+                          </optgroup>
+                          <optgroup label="Interview destinations">
+                            <option value="needs_scheduling">Needs Scheduling — arrange L1 interview</option>
+                            <option value="ai_interview">AI Interview Queue — send AI interview directly</option>
+                          </optgroup>
+                          {workflowTransitions.some((transition) => transition.target_stage === "Offer") && <optgroup label="Decision destination"><option value="stage:Offer">Offers — prepare offer</option></optgroup>}
+                          {workflowTransitions.some((transition) => transition.target_stage === "Pre-boarding") && <optgroup label="Joining destination"><option value="stage:Pre-boarding">Pre-boarding — start joining workflow</option></optgroup>}
+                          {workflowTransitions.some((transition) => transition.target_stage === "Hired") && <optgroup label="Completion destination"><option value="stage:Hired">Hired — complete recruitment</option></optgroup>}
                         </select>
                         <button
                           className="small-action"
@@ -139,7 +547,7 @@ function CandidateMoveMenu({ candidate, onApplicationTransition }) {
                           Move
                         </button>
                       </div>
-                      {!workflowTransitions.length && manualDestinations.length ? <small className="candidate-move-empty">No standard next move exists from {app.stage}. Use manual routing to place the candidate back into the pipeline.</small> : null}
+                      <small className="candidate-move-empty">Choose AI Screening for a structured test, Needs Scheduling for a recruiter-led L1 interview, or AI Interview Queue for a direct AI interview.</small>
                     </div>
                   );
                 })()
@@ -152,28 +560,152 @@ function CandidateMoveMenu({ candidate, onApplicationTransition }) {
   );
 }
 
-function CandidateDirectoryCard({ candidate, selected, onSelect, onNavigate, onApplicationTransition }) {
-  const primaryApp = candidate.applications?.[0];
+function CandidateRequisitionAttach({ candidate, requisitions, onAttach, actionLocked = false, lockReason = "" }) {
+  const [open, setOpen] = useState(false);
+  const [requisitionId, setRequisitionId] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const liveApplications = liveCandidateApplications(candidate);
+  const attachedIds = new Set(liveApplications.map((application) => Number(application.requisition_id)));
+  const available = (requisitions || []).filter((requisition) =>
+    ["Open", "Approved", "Approved for Recruitment"].includes(requisition.status) && !attachedIds.has(Number(requisition.id))
+  );
+
+  async function attach() {
+    if (!requisitionId) return;
+    setBusy(true);
+    setError("");
+    try {
+      await onAttach?.(candidate, Number(requisitionId));
+      setOpen(false);
+      setRequisitionId("");
+    } catch (attachError) {
+      setError(attachError.message || "Candidate could not be attached to this requisition.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className="candidate-requisition-attach">
+    <button className="small-action ghost-action" type="button" disabled={actionLocked || Boolean(liveApplications.length)} title={actionLocked || liveApplications.length ? lockReason || "Remove the current active requisition assignment before attaching another requisition." : "Attach candidate to a requisition"} onClick={() => setOpen((current) => !current)}>
+      <BriefcaseBusiness size={14} /> {candidate.applications?.length ? "Attach requisition" : "Select requisition"}
+    </button>
+    {open && <div className="candidate-attach-menu">
+      <strong>Attach candidate to requisition</strong>
+      <small>Choose any approved requisition available in your workspace.</small>
+      <select value={requisitionId} onChange={(event) => setRequisitionId(event.target.value)} disabled={busy || !available.length}>
+        <option value="">{available.length ? "Search or select a requisition" : "No additional approved requisitions"}</option>
+        {available.map((requisition) => <option key={requisition.id} value={requisition.id}>{requisition.req_code} — {requisition.title} — {requisition.department || requisition.country || "Open"}</option>)}
+      </select>
+      {error && <small className="candidate-move-error">{error}</small>}
+      <div className="candidate-attach-actions"><button className="small-action" type="button" onClick={attach} disabled={!requisitionId || busy}>{busy ? <><Loader2 className="spin" size={14} /> Attaching…</> : "Attach candidate"}</button><button className="small-action ghost-action" type="button" onClick={() => setOpen(false)} disabled={busy}>Cancel</button></div>
+    </div>}
+  </div>;
+}
+
+function CandidateAiQueueActions({ candidate, onQueued, actionLocked = false, lockReason = "" }) {
+  const primaryApp = liveCandidateApplications(candidate)[0];
+  const [busy, setBusy] = useState("");
+
+  async function queueAi(kind) {
+    if (!primaryApp?.id) {
+      onQueued?.({
+        type: "error",
+        message: `${candidate.full_name} is not attached to a requisition yet. Add the candidate to a requisition first, then queue AI screening or calling.`
+      });
+      return;
+    }
+    setBusy(kind);
+    try {
+      const payload = kind === "screening"
+        ? await api("/api/ai-insights/screening-tests/assign", {
+          method: "POST",
+          body: JSON.stringify({
+            application_id: Number(primaryApp.id),
+            test_type: "technical",
+            duration_minutes: 45
+          })
+        })
+        : await api("/api/ai-insights/interview-calls/queue", {
+          method: "POST",
+          body: JSON.stringify({
+            application_id: Number(primaryApp.id),
+            call_type: "phone_screen",
+            minutes_from_now: 30
+          })
+        });
+      const target = kind === "screening" ? "/app/ai-screening-tests" : "/app/ai-interview-calls";
+      const destination = kind === "screening" ? "AI Screening Tests" : "AI Interview Calls";
+      onQueued?.({
+        type: "success",
+        target,
+        destination,
+        message: kind === "screening"
+          ? `${candidate.full_name} queued for AI screening. Opening ${destination}.`
+          : `${candidate.full_name} queued for an AI interview call. Opening ${destination}.`,
+        detail: kind === "screening"
+          ? `Candidate link: ${payload.assessment?.candidate_link || "created"}`
+          : `Candidate link: ${payload.call?.candidate_link || "created"}`
+      });
+    } catch (err) {
+      onQueued?.({ type: "error", message: err.message || "Unable to queue AI action for this candidate." });
+    } finally {
+      setBusy("");
+    }
+  }
+
+  return (
+    <>
+      <button
+        className="small-action inline-action"
+        type="button"
+        disabled={Boolean(busy) || actionLocked}
+        onClick={() => queueAi("screening")}
+        title={actionLocked ? lockReason : primaryApp?.id ? "Queue this candidate application for AI screening" : "Attach this candidate to a requisition first"}
+      >
+      {busy === "screening" ? <Loader2 className="spin" size={14} /> : <ClipboardList size={14} />}
+        {busy === "screening" ? "Queuing..." : "Queue screening"}
+      </button>
+      <button
+        className="small-action inline-action"
+        type="button"
+        disabled={Boolean(busy) || actionLocked}
+        onClick={() => queueAi("call")}
+        title={actionLocked ? lockReason : primaryApp?.id ? "Queue this candidate application for an AI voice call" : "Attach this candidate to a requisition first"}
+      >
+      {busy === "call" ? <Loader2 className="spin" size={14} /> : <PhoneCall size={14} />}
+        {busy === "call" ? "Queuing..." : "Queue AI call"}
+      </button>
+    </>
+  );
+}
+
+function CandidateDirectoryCard({ candidate, selected, onSelect, onNavigate, onApplicationTransition, onAiQueued, requisitions, onAttach, bulkSelected, onBulkSelect }) {
+  const liveApplications = liveCandidateApplications(candidate);
+  const primaryApp = liveApplications[0];
+  const workflowControl = candidate.workflow_control || {};
+  const actionLocked = workflowControl.can_act === false;
+  const lockReason = workflowControl.reason || "Candidate workflow actions are unavailable.";
   return (
     <article className={`candidate-directory-card${selected ? " selected" : ""}`}>
+      {onBulkSelect && <label className="candidate-bulk-check"><input type="checkbox" checked={bulkSelected} onChange={(event) => onBulkSelect(candidate.id, event.target.checked)} /> Select</label>}
       <button className="candidate-directory-main" type="button" onClick={() => onSelect(candidate.id)}>
         <div className="candidate-card-head">
           <div>
-            <span>Candidate</span>
             <strong>{candidate.full_name}</strong>
             <small>{candidate.location} - {candidate.work_auth}</small>
           </div>
-          <StatusPill value={candidate.consent_flag ? "Active" : "Pending"} />
+          <StatusPill value={workflowControl.status || candidate.screening_status || (candidate.consent_flag ? "Active" : "Pending")} />
         </div>
         <div className="candidate-card-meta">
           <div>
             <span>Source</span>
             <strong>{candidate.source || "Direct"}</strong>
-            <small>{candidate.email ? "Email in profile" : "No email on profile"}</small>
+            <small title={candidate.email || undefined}>{candidate.email || "No email on profile"}</small>
           </div>
           <div>
             <span>Applications</span>
-            <strong>{candidate.applications.length}</strong>
+            <strong>{liveApplications.length}</strong>
             <small>{primaryApp?.req_code || "No active application"}</small>
           </div>
           <div>
@@ -186,8 +718,11 @@ function CandidateDirectoryCard({ candidate, selected, onSelect, onNavigate, onA
           {(candidate.skills || []).slice(0, 3).map((skill) => <em key={skill}>{skill}</em>)}
         </div>
       </button>
+      {actionLocked && <div className="candidate-workflow-lock" role="status"><strong>Actions locked</strong><span>{lockReason}</span></div>}
       <div className="candidate-card-actions">
-        <CandidateMoveMenu candidate={candidate} onApplicationTransition={onApplicationTransition} />
+        <CandidateAiQueueActions candidate={candidate} onQueued={onAiQueued} actionLocked={actionLocked} lockReason={lockReason} />
+        <CandidateRequisitionAttach candidate={candidate} requisitions={requisitions} onAttach={onAttach} actionLocked={actionLocked} lockReason={lockReason} />
+        <CandidateMoveMenu candidate={candidate} onApplicationTransition={onApplicationTransition} onAiQueued={onAiQueued} actionLocked={actionLocked} lockReason={lockReason} />
         <button className="small-action ghost-action" type="button" onClick={() => onNavigate?.(`/app/candidates/${candidate.id}`)}>Details</button>
       </div>
     </article>
@@ -266,12 +801,105 @@ function DuplicateChecker({ role, selectedCandidate }) {
   );
 }
 
+function AiCvRanker({ candidates, onNavigate }) {
+  const requisitions = useMemo(() => {
+    const records = new Map();
+    candidates.forEach((candidate) => {
+      (candidate.applications || []).forEach((application) => {
+        const requisitionId = Number(application.requisition_id);
+        if (!requisitionId || records.has(requisitionId)) return;
+        records.set(requisitionId, {
+          id: requisitionId,
+          code: application.req_code || `REQ-${requisitionId}`,
+          title: application.requisition_title || "Active requisition"
+        });
+      });
+    });
+    return [...records.values()].sort((left, right) => left.code.localeCompare(right.code));
+  }, [candidates]);
+  const [requisitionId, setRequisitionId] = useState("");
+  const [ranking, setRanking] = useState(false);
+  const [result, setResult] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!requisitionId && requisitions.length) setRequisitionId(String(requisitions[0].id));
+  }, [requisitionId, requisitions]);
+
+  async function rank(event) {
+    event.preventDefault();
+    if (!requisitionId) return;
+    setRanking(true);
+    setError("");
+    try {
+      const response = await api(`/api/requisitions/${requisitionId}/recommendations/rank`, {
+        method: "POST",
+        headers: { "Idempotency-Key": `candidate-cv-rank-${requisitionId}-${Date.now()}` },
+        body: JSON.stringify({})
+      });
+      setResult(response);
+    } catch (rankError) {
+      setError(rankError.message || "CV ranking could not be completed for this requisition.");
+    } finally {
+      setRanking(false);
+    }
+  }
+
+  const ranked = (result?.results || []).slice(0, 3);
+  return (
+    <section className="panel policy-panel ai-cv-ranker-panel">
+      <div className="panel-heading">
+        <div>
+          <span>Requisition matching</span>
+          <h2>AI CV Ranker</h2>
+        </div>
+        <Sparkles size={20} />
+      </div>
+      <form className="ai-cv-ranker-form" onSubmit={rank}>
+        <label>
+          Rank CVs for requisition
+          <select value={requisitionId} onChange={(event) => { setRequisitionId(event.target.value); setResult(null); }}>
+            {!requisitions.length && <option value="">No active candidate applications</option>}
+            {requisitions.map((requisition) => <option key={requisition.id} value={requisition.id}>{requisition.code} - {requisition.title}</option>)}
+          </select>
+        </label>
+        <button className="primary-button" type="submit" disabled={!requisitionId || ranking}>
+          {ranking ? <Loader2 className="spin" size={15} /> : <Sparkles size={15} />}
+          {ranking ? "Ranking CVs" : "Run CV ranking"}
+        </button>
+      </form>
+      {error && <div className="form-error-summary">{error}</div>}
+      {!result && <p className="muted-copy">Ranks attached profiles using role evidence, skills, experience, profile quality, recency, and hard filters. Protected fields are excluded; recruiter review is required.</p>}
+      {result && !ranked.length && <p className="muted-copy">No attached profiles are available for ranking in this requisition.</p>}
+      {ranked.length > 0 && (
+        <div className="ai-cv-ranker-results">
+          {ranked.map((item, index) => {
+            const candidate = item.candidate || item.application?.candidate || {};
+            return (
+              <button key={item.application_id || item.application?.id || index} type="button" onClick={() => candidate.id && onNavigate?.(`/app/candidates/${candidate.id}`)}>
+                <span>#{index + 1}</span>
+                <strong>{candidate.full_name || "Candidate profile"}</strong>
+                <em>{Math.round(Number(item.score || 0))}% match</em>
+                <small>{item.explanation?.top_factors?.[0]?.factor?.replaceAll("_", " ") || item.eligibility_status || "Recruiter review required"}</small>
+              </button>
+            );
+          })}
+          <button className="small-action" type="button" onClick={() => onNavigate?.(`/app/requisitions/${requisitionId}`)}>Open full requisition ranking</button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 
 function CandidatesModule({ data, loading, role, search }) {
-  const candidates = (data?.candidates || []).filter((candidate) => {
-    const haystack = `${candidate.full_name} ${candidate.email || ""} ${candidate.location || ""} ${candidate.source || ""} ${candidate.skills?.join(" ") || ""} ${candidate.applications?.map((app) => app.requisition_title).join(" ") || ""}`.toLowerCase();
-    return haystack.includes(search.toLowerCase());
-  });
+  const [filters, setFilters] = useState(defaultCandidateFilters);
+  const allCandidates = data?.candidates || [];
+  const filterOptions = useMemo(() => buildCandidateFilterOptions(allCandidates), [allCandidates]);
+  const candidates = useMemo(
+    () => allCandidates.filter((candidate) => matchesCandidateFilters(candidate, filters, search)),
+    [allCandidates, filters, search]
+  );
   return (
     <>
       <ModuleHeader
@@ -281,19 +909,7 @@ function CandidatesModule({ data, loading, role, search }) {
       />
       <div className="module-grid">
         <DuplicateChecker role={role} />
-        <section className="panel policy-panel">
-          <div className="panel-heading">
-            <div>
-              <span>Data quality</span>
-              <h2>Intake policy</h2>
-            </div>
-          </div>
-          <div className="health-list">
-            <div><ShieldCheck size={15} /><span>Email or phone duplicate</span><strong>{data?.duplicate_policy?.exact_email_or_phone || "Block and review"}</strong></div>
-            <div><ShieldCheck size={15} /><span>Name similarity</span><strong>{data?.duplicate_policy?.probable_name_match || "Manual review"}</strong></div>
-            <div><ShieldCheck size={15} /><span>Protected fields</span><strong>Excluded from ranking</strong></div>
-          </div>
-        </section>
+        <AiCvRanker candidates={allCandidates} />
       </div>
       <section className="panel">
         <div className="panel-heading">
@@ -303,6 +919,13 @@ function CandidatesModule({ data, loading, role, search }) {
           </div>
           <StatusPill value={loading ? "Pending" : `${candidates.length} profiles`} />
         </div>
+        <CandidateSearchControls
+          filters={filters}
+          setFilters={setFilters}
+          options={filterOptions}
+          totalCount={allCandidates.length}
+          resultCount={candidates.length}
+        />
         {candidates.length === 0 ? (
           <EmptyModule
             icon={Users}
@@ -334,38 +957,63 @@ function CandidatesModule({ data, loading, role, search }) {
   );
 }
 
-export default function CandidatesModuleInteractive({ data, loading, role, search, onNavigate, onApplicationTransition }) {
-  const [selectedCandidateId, setSelectedCandidateId] = useState(null);
-  const candidates = (data?.candidates || []).filter((candidate) => {
-    const haystack = `${candidate.full_name} ${candidate.email || ""} ${candidate.location || ""} ${candidate.source || ""} ${candidate.skills?.join(" ") || ""} ${candidate.applications?.map((app) => app.requisition_title).join(" ") || ""}`.toLowerCase();
-    return haystack.includes(search.toLowerCase());
-  });
-  const selectedCandidate = candidates.find((candidate) => candidate.id === selectedCandidateId) || candidates[0] || null;
+export default function CandidatesModuleInteractive({ data, loading, role, search, onNavigate, onApplicationTransition, onCandidateCreated, requisitions = [], onAttachCandidate }) {
+  const [filters, setFilters] = useState(defaultCandidateFilters);
+  const [addingCandidate, setAddingCandidate] = useState(false);
+  const [aiQueueFeedback, setAiQueueFeedback] = useState(null);
+  const [selectedCandidateIds, setSelectedCandidateIds] = useState(() => new Set());
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const allCandidates = data?.candidates || [];
+  const filterOptions = useMemo(() => buildCandidateFilterOptions(allCandidates), [allCandidates]);
+  const candidates = useMemo(
+    () => allCandidates.filter((candidate) => matchesCandidateFilters(candidate, filters, search)),
+    [allCandidates, filters, search]
+  );
+  async function applyBulkAvailability(availability) {
+    if (!selectedCandidateIds.size) return;
+    setBulkBusy(true);
+    try {
+      await api("/api/candidates/bulk-availability", { method: "POST", body: JSON.stringify({ candidate_ids: [...selectedCandidateIds], availability }) });
+      setSelectedCandidateIds(new Set());
+      await onCandidateCreated?.();
+    } finally {
+      setBulkBusy(false);
+    }
+  }
   return (
     <>
       <ModuleHeader
         eyebrow="Talent intake"
         title="Candidate Management"
-        description="Click any candidate to open a detailed HR profile with applications, skills, source, consent, and AI next-step guidance."
+        description="Click any candidate to open a detailed recruitment profile with applications, skills, source, consent, and AI next-step guidance."
+        action={
+          <button className="primary-button" type="button" onClick={() => setAddingCandidate(true)}>
+            <Plus size={16} />
+            Add candidate
+          </button>
+        }
       />
+      <AddCandidateDialog
+        open={addingCandidate}
+        onClose={() => setAddingCandidate(false)}
+        onCreated={async (candidate) => {
+          await onCandidateCreated?.(candidate);
+          if (candidate?.id) onNavigate?.(`/app/candidates/${candidate.id}`);
+        }}
+      />
+      {aiQueueFeedback && (
+        <div className={`candidate-handoff-toast ${aiQueueFeedback.type === "error" ? "error" : "success"}`} role="status" aria-live="polite">
+          <strong>{aiQueueFeedback.type === "error" ? "Action blocked" : "Workflow updated"}</strong>
+          <span>{aiQueueFeedback.message}</span>
+          {aiQueueFeedback.detail ? <small>{aiQueueFeedback.detail}</small> : null}
+        </div>
+      )}
       <div className="module-grid">
-        <DuplicateChecker role={role} selectedCandidate={selectedCandidate} />
-        <section className="panel policy-panel">
-          <div className="panel-heading">
-            <div>
-              <span>Data quality</span>
-              <h2>Intake policy</h2>
-            </div>
-          </div>
-          <div className="health-list">
-            <div><ShieldCheck size={15} /><span>Email or phone duplicate</span><strong>{data?.duplicate_policy?.exact_email_or_phone || "Block and review"}</strong></div>
-            <div><ShieldCheck size={15} /><span>Name similarity</span><strong>{data?.duplicate_policy?.probable_name_match || "Manual review"}</strong></div>
-            <div><ShieldCheck size={15} /><span>Protected fields</span><strong>Excluded from ranking</strong></div>
-          </div>
-        </section>
+        <DuplicateChecker role={role} selectedCandidate={null} />
+        <AiCvRanker candidates={allCandidates} onNavigate={onNavigate} />
       </div>
-      <div className="candidate-workspace">
-        <section className="panel candidate-directory-panel" id="candidate-directory" data-action-target="candidate-directory" tabIndex={-1}>
+      <div className="candidate-workspace candidate-directory-workspace">
+        <section className="panel candidate-directory-panel candidate-directory-lock" id="candidate-directory" data-action-target="candidate-directory" tabIndex={-1}>
           <div className="panel-heading">
             <div>
               <span>Talent pool</span>
@@ -373,6 +1021,26 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
             </div>
             <StatusPill value={loading ? "Pending" : `${candidates.length} profiles`} />
           </div>
+          <CandidateSearchControls
+            filters={filters}
+            setFilters={setFilters}
+            options={filterOptions}
+            totalCount={allCandidates.length}
+            resultCount={candidates.length}
+          />
+          <div className="candidate-bulk-toolbar">
+            <label><input type="checkbox" checked={candidates.length > 0 && candidates.every((candidate) => selectedCandidateIds.has(candidate.id))} onChange={(event) => setSelectedCandidateIds(event.target.checked ? new Set(candidates.map((candidate) => candidate.id)) : new Set())} /> Select visible</label>
+            <span>{selectedCandidateIds.size} selected</span>
+            <button className="small-action" type="button" disabled={!selectedCandidateIds.size || bulkBusy} onClick={() => applyBulkAvailability("Available")}>Mark available</button>
+            <button className="small-action" type="button" disabled={!selectedCandidateIds.size || bulkBusy} onClick={() => applyBulkAvailability("On Hold")}>Put on hold</button>
+            <button className="small-action ghost-action" type="button" disabled={!selectedCandidateIds.size || bulkBusy} onClick={() => applyBulkAvailability("Do Not Contact")}>Do not contact</button>
+          </div>
+          {role === "Recruiter" && (
+            <div className="recruiter-scope-filter">
+              <span>Shared talent pool</span>
+              <strong>Common CV directory visible across permitted roles</strong>
+            </div>
+          )}
           {candidates.length === 0 ? (
             <EmptyModule
               icon={Users}
@@ -385,16 +1053,31 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
                 <CandidateDirectoryCard
                   key={candidate.id}
                   candidate={candidate}
-                  selected={selectedCandidate?.id === candidate.id}
-                  onSelect={setSelectedCandidateId}
+                  selected={false}
+                  onSelect={(candidateId) => onNavigate?.(`/app/candidates/${candidateId}`)}
                   onNavigate={onNavigate}
                   onApplicationTransition={onApplicationTransition}
+                  requisitions={requisitions}
+                  onAttach={onAttachCandidate}
+                  bulkSelected={selectedCandidateIds.has(candidate.id)}
+                  onBulkSelect={(candidateId, checked) => setSelectedCandidateIds((current) => { const next = new Set(current); if (checked) next.add(candidateId); else next.delete(candidateId); return next; })}
+                  onAiQueued={async (feedback) => {
+                    setAiQueueFeedback(feedback);
+                    if (feedback?.type === "success") {
+                      window.setTimeout(() => {
+                        if (feedback.target) onNavigate?.(feedback.target);
+                      }, 700);
+                      window.setTimeout(() => setAiQueueFeedback(null), 2600);
+                      window.setTimeout(() => onCandidateCreated?.(), 1200);
+                    } else {
+                      window.setTimeout(() => setAiQueueFeedback(null), 4200);
+                    }
+                  }}
                 />
               ))}
             </div>
           )}
         </section>
-        <CandidateProfilePanel candidate={selectedCandidate} role={role} />
       </div>
     </>
   );
@@ -425,7 +1108,7 @@ function CandidateProfilePanel({ candidate, role }) {
           <h2>{candidate.full_name}</h2>
           <p>{candidate.location} - {candidate.work_auth} - {candidate.source || "Direct"}</p>
         </div>
-        <StatusPill value={candidate.consent_flag ? "Active" : "Pending"} />
+        <StatusPill value={candidate.screening_status || (candidate.consent_flag ? "Active" : "Pending")} />
       </div>
       <div className="detail-grid candidate-detail-grid">
         <div><span>Email</span><strong>{candidate.email || "Not available"}</strong></div>
@@ -447,12 +1130,14 @@ function CandidateProfilePanel({ candidate, role }) {
         </div>
         <div className="candidate-application-list">
           {(candidate.applications || []).map((app) => (
-            <div className="compact-row candidate-application-row" key={app.id}>
-              <div className="candidate-score">{app.score}</div>
+            <div className="compact-row candidate-application-row workflow-item" key={app.id}>
+              <span className="workflow-item-icon"><BriefcaseBusiness size={15} /></span>
               <div>
                 <strong>{app.req_code} - {app.requisition_title}</strong>
-                <span>{app.stage} - {app.status} - submitted {formatDate(app.submitted_at)}</span>
+                <span>{app.screening_status || app.stage} - {app.status} - submitted {formatDate(app.submitted_at)}</span>
+                {app.disposition_code && <small>Disposition: {app.disposition_code.replaceAll("_", " ")}{app.disposition_reason ? ` - ${app.disposition_reason}` : ""}{app.reusable ? " - reusable" : ""}</small>}
               </div>
+              <StatusPill value={`${app.score} score`} />
             </div>
           ))}
         </div>

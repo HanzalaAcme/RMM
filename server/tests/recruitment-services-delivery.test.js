@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import express from "express";
 import { createRecruitmentServicesRouter } from "../modules/recruitment-services/index.js";
 import { insert, update, json, parseJson, nowIso } from "../db.js";
+import { createPostgresTestDatabase } from "./postgres-test-db.js";
 
 const originalEnv = {
   RECRUITMENT_SERVICES_ENABLED: process.env.RECRUITMENT_SERVICES_ENABLED,
@@ -15,10 +12,6 @@ const originalEnv = {
   SERVICES_REQUIREMENT_INTELLIGENCE_ENABLED: process.env.SERVICES_REQUIREMENT_INTELLIGENCE_ENABLED,
   SERVICES_SOURCING_ENABLED: process.env.SERVICES_SOURCING_ENABLED
 };
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const schemaSql = readFileSync(path.resolve(__dirname, "../schema.sql"), "utf8");
 
 function apiSuccess(req, data) {
   return { success: true, data, correlation_id: req.correlationId || "test" };
@@ -141,8 +134,7 @@ function seedApplication(db, tenantIdValue, requisitionId) {
 }
 
 async function withServer(callback) {
-  const db = new DatabaseSync(":memory:");
-  db.exec(schemaSql);
+  const db = createPostgresTestDatabase("recruitment-services-delivery");
   const tenantIdValue = insert(db, "tenants", {
     code: "test",
     name: "Test Tenant",
@@ -237,18 +229,8 @@ try {
     assert.equal(clientResponse.status, 201);
     const clientPayload = await clientResponse.json();
 
-    const contractResponse = await postJson(baseUrl, "/api/recruitment-services/contracts", {
-      service_client_id: clientPayload.data.client.id,
-      fee_model: "contingency",
-      fee_percentage: 15,
-      replacement_days: 90
-    });
-    assert.equal(contractResponse.status, 201);
-    const contractPayload = await contractResponse.json();
-
     const requirementResponse = await postJson(baseUrl, "/api/recruitment-services/requirements", {
       service_client_id: clientPayload.data.client.id,
-      service_contract_id: contractPayload.data.contract.id,
       requisition_id: requisitionId,
       title: "Senior Dynamics Consultant",
       department: "Technology",
@@ -266,6 +248,8 @@ try {
       target_closure_date: "2026-07-10"
     });
     assert.equal(assignResponse.status, 201);
+    const assignmentPayload = await assignResponse.json();
+    const assignmentId = assignmentPayload.data.assignment.id;
 
     const submissionResponse = await postJson(baseUrl, "/api/recruitment-services/submissions", {
       service_requirement_id: requirementPayload.data.requirement.id,
@@ -313,6 +297,30 @@ try {
     assert.ok(audits.some((entry) => entry.entity === "service_client_decision" && entry.action === "created"));
     assert.ok(outbox.some((entry) => entry.eventType === "service.client_submission.created"));
     assert.ok(outbox.some((entry) => entry.eventType === "service.client_decision.shortlist"));
+
+    const handoffResponse = await postJson(baseUrl, `/api/recruitment-services/assignments/${assignmentId}/workflow/submit-to-sales`, {
+      reason: "Recruiter approved shortlist and handed off to Sales for review.",
+      metadata: {
+        submission_id: submissionPayload.data.submission.id,
+        source: "delivery_regression"
+      }
+    });
+    assert.equal(handoffResponse.status, 200);
+    const handoffPayload = await handoffResponse.json();
+    assert.equal(handoffPayload.data.assignment.status, "Sales Handoff Ready");
+
+    const handoffSubmissionResponse = await fetch(`${baseUrl}/api/recruitment-services/submissions/${submissionPayload.data.submission.id}`);
+    assert.equal(handoffSubmissionResponse.status, 200);
+    const handoffSubmission = await handoffSubmissionResponse.json();
+    assert.equal(handoffSubmission.data.submission.status, "Sales Handoff Ready");
+
+    const submitToSalesResponse = await postJson(baseUrl, `/api/recruitment-services/submissions/${submissionPayload.data.submission.id}/submit-to-sales`, {
+      reason: "Recruiter forwarded Sales Handoff packet to Sales review."
+    });
+    assert.equal(submitToSalesResponse.status, 200);
+    const submitToSalesPayload = await submitToSalesResponse.json();
+    assert.equal(submitToSalesPayload.data.submission.status, "Recruiter Approved Submission");
+    assert.equal(db.prepare("SELECT status FROM service_recruiter_assignments WHERE id = ?").get(assignmentId).status, "Submitted to Sales");
   });
 
   console.log("Recruitment Services delivery bridge checks passed");

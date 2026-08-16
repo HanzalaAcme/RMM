@@ -1,4 +1,4 @@
-import { CheckCircle2, ExternalLink, RotateCcw } from "lucide-react";
+import { CheckCircle2, ClipboardList, ExternalLink, RotateCcw } from "lucide-react";
 import StatusPill from "../../components/Common/StatusPill.jsx";
 
 function formatDate(value) {
@@ -9,10 +9,13 @@ function formatDate(value) {
 export default function TaskDetailDrawer({ task, onComplete, onReopen, onEdit, onDelete, onNavigate }) {
   if (!task) {
     return (
-      <aside className="panel planner-detail-panel">
-        <span>Selected task</span>
-        <h2>No task selected</h2>
-        <p className="muted-copy">Choose a task to view ownership, due date, related record, and action history.</p>
+      <aside className="panel planner-detail-panel planner-selection-empty">
+        <span className="planner-selection-icon" aria-hidden="true"><ClipboardList size={25} /></span>
+        <div className="planner-selection-copy">
+          <span>Selected task</span>
+          <h2>No task selected</h2>
+          <p className="muted-copy">Choose a task to view ownership, due date, related record, and action history.</p>
+        </div>
       </aside>
     );
   }

@@ -1,28 +1,7 @@
 /* Final polish overrides imported after all legacy module CSS. */
-.brand .acme-logo.full-brand {
-  width: 100% !important;
-  max-width: 262px !important;
-  height: 74px !important;
-  min-height: 74px !important;
-  padding: 0 !important;
-  overflow: hidden !important;
-  border-radius: 14px !important;
-}
 
-.brand .acme-logo.full-brand .acme-logo-image,
-.sidebar .brand .acme-logo.full-brand > img.acme-logo-image {
-  display: block !important;
-  flex: 1 1 100% !important;
-  width: 100% !important;
-  max-width: none !important;
-  min-width: 100% !important;
-  height: 100% !important;
-  padding: 0 !important;
-  object-fit: contain !important;
-  object-position: center !important;
-  border-radius: 14px !important;
-  background: #fff !important;
-}
+
+
 
 .analytics-grid {
   grid-template-columns: repeat(2, minmax(360px, 1fr)) !important;
@@ -254,31 +233,9 @@
 }
 
 /* Hard stability pass for the enterprise demo shell. Keep this last. */
-.brand .acme-logo.full-brand {
-  width: 100% !important;
-  max-width: 262px !important;
-  height: 74px !important;
-  min-height: 74px !important;
-  padding: 0 !important;
-  overflow: hidden !important;
-  border-radius: 14px !important;
-  background: #fff !important;
-}
 
-.brand .acme-logo.full-brand .acme-logo-image,
-.sidebar .brand .acme-logo.full-brand > img.acme-logo-image {
-  display: block !important;
-  width: 100% !important;
-  min-width: 100% !important;
-  height: 100% !important;
-  max-width: none !important;
-  padding: 0 !important;
-  object-fit: contain !important;
-  object-position: center !important;
-  transform: scale(1.32) !important;
-  transform-origin: center !important;
-  background: #fff !important;
-}
+
+
 
 .focused-main {
   align-content: start !important;
@@ -335,15 +292,14 @@
   display: grid !important;
   align-content: start !important;
   gap: 22px !important;
-  min-height: 560px !important;
 }
 
 .analytics-card.analytics-compact-card {
-  min-height: 360px !important;
+  min-height: 0 !important;
 }
 
 .analytics-card.analytics-wide-card {
-  min-height: 320px !important;
+  min-height: 0 !important;
 }
 
 .source-chart-plot {
@@ -952,38 +908,29 @@
   gap: 8px !important;
 }
 
-/* Sidebar brand: keep the complete ACME GlobalRaas360 logo inside the original placeholder. */
+/* Sidebar brand: keep the complete ACME Global Hub logo inside the original placeholder. */
 .sidebar .brand {
-  padding: 20px 20px 18px !important;
+  box-sizing: border-box !important;
+  width: auto !important;
+  margin: -20px -14px 0 !important;
+  padding: 10px 8px 12px !important;
+  background: transparent !important;
+  justify-content: center !important;
+  position: relative !important;
+  border-radius: 0 !important;
+  border-bottom: 0 !important;
 }
 
-.brand .acme-logo.full-brand {
-  width: 100% !important;
-  height: 74px !important;
-  min-height: 74px !important;
-  max-height: 74px !important;
-  max-width: none !important;
-  padding: 0 !important;
-  background: #ffffff !important;
-  border-radius: 14px !important;
-  overflow: hidden !important;
+.sidebar .brand .sidebar-close {
+  position: absolute !important;
+  right: 12px !important;
+  top: 12px !important;
 }
 
-.brand .acme-logo.full-brand .acme-logo-image,
-.sidebar .brand .acme-logo.full-brand > img.acme-logo-image {
-  width: 100% !important;
-  height: 100% !important;
-  padding: 8px 16px !important;
-  object-fit: contain !important;
-  object-position: center !important;
-  transform: none !important;
-  border-radius: 14px !important;
-  background: #ffffff !important;
-}
 
-.brand .acme-logo.full-brand .acme-logo-copy {
-  display: none !important;
-}
+
+
+
 
 /* Final workflow gap repair.
    Keep two-column workbench rows compact so policy, owner, and AI sections
@@ -1070,8 +1017,7 @@
 .focused-layout.module-requisitions .table-wrap,
 .focused-layout.module-interviews .priority-table-wrap,
 .focused-layout.module-interviews #interview-queue .table-wrap,
-.focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
-.focused-layout.module-pipeline .pipeline-board-scroll {
+.focused-layout.module-interviews #interview-needs-scheduling .table-wrap {
   max-height: clamp(300px, 42dvh, 480px) !important;
   overflow: auto !important;
 }
@@ -1089,6 +1035,2612 @@
 ) .focused-main > :is(.module-note, .panel.module-note, .ai-module-panel, .ai-sidecar, .ai-enhancement-panel, .module-feedback, .ai-module-feedback, .dashboard-section) {
   margin-top: 0 !important;
   min-height: 0 !important;
+}
+
+/* Universal action-card wrapping guard.
+   Detail panels are narrow in most workspaces; action headings, pills, and buttons
+   must wrap instead of clipping or forcing horizontal overflow. */
+.focused-layout :is(
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack,
+  .preboarding-record-panel
+) :is(.mini-section, .workflow-summary-card, .offer-draft-panel, .client-submit-panel, .candidate-attach-panel) {
+  min-width: 0 !important;
+  overflow: visible !important;
+}
+
+.focused-layout :is(
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack,
+  .preboarding-record-panel
+) :is(.mini-heading, .segment-actions, .offer-draft-actions, .candidate-attach-header, .workflow-summary-head, .candidate-actions) {
+  min-width: 0 !important;
+  flex-wrap: wrap !important;
+  align-items: flex-start !important;
+  gap: 8px !important;
+}
+
+.focused-layout :is(
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack,
+  .preboarding-record-panel
+) :is(h2, h3, p, span, strong, small, .muted-copy, .status-pill) {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  overflow-wrap: anywhere !important;
+}
+
+.focused-layout :is(
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack,
+  .preboarding-record-panel
+) :is(.small-action, .candidate-workflow-button, .workflow-icon-action, .rs-action-button) {
+  min-width: 0 !important;
+  max-width: 100% !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.25 !important;
+}
+
+.focused-layout :is(
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack,
+  .preboarding-record-panel
+) :is(.recruiter-workflow-grid, .transition-actions, .candidate-actions, .segment-actions) {
+  display: flex !important;
+  flex-wrap: wrap !important;
+}
+
+/* Absolute final Pre-boarding height lock.
+   The left queue and right selected-task card must be the same height. The
+   cards stay fixed to that shared height; their inner content scrolls. */
+body .focused-layout.module-preboarding .focused-main > .preboarding-workspace,
+body .focused-layout[class*="module-preboarding"] .focused-main > .preboarding-workspace {
+  align-items: start !important;
+  align-content: start !important;
+  grid-auto-rows: min-content !important;
+  min-height: 0 !important;
+  height: auto !important;
+  margin-bottom: 0 !important;
+}
+
+body .focused-layout.module-preboarding .focused-main > .preboarding-workspace > #preboarding-queue.panel,
+body .focused-layout[class*="module-preboarding"] .focused-main > .preboarding-workspace > #preboarding-queue.panel,
+body .focused-layout.module-preboarding .focused-main > .preboarding-workspace > .preboarding-record-panel.panel,
+body .focused-layout[class*="module-preboarding"] .focused-main > .preboarding-workspace > .preboarding-record-panel.panel {
+  align-self: start !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  height: clamp(520px, 62dvh, 700px) !important;
+  max-height: clamp(520px, 62dvh, 700px) !important;
+  overflow: hidden !important;
+}
+
+body .focused-layout.module-preboarding #preboarding-queue .requirements-panel,
+body .focused-layout[class*="module-preboarding"] #preboarding-queue .requirements-panel {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+body .focused-layout.module-preboarding #preboarding-queue .requirements-list,
+body .focused-layout[class*="module-preboarding"] #preboarding-queue .requirements-list {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain !important;
+  padding-right: 6px !important;
+}
+
+body .focused-layout.module-preboarding .focused-main > .preboarding-workspace > .preboarding-record-panel.panel,
+body .focused-layout[class*="module-preboarding"] .focused-main > .preboarding-workspace > .preboarding-record-panel.panel {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+body .focused-layout.module-preboarding .focused-main > .panel.module-note,
+body .focused-layout[class*="module-preboarding"] .focused-main > .panel.module-note {
+  margin-top: 0 !important;
+}
+
+/* Absolute EOF Pre-boarding lock.
+   This deliberately lives after the duplicated workflow/gap overrides above:
+   the board and selected task panel get bounded frames, and only their inner
+   content scrolls, so the Owner matrix starts immediately after the row. */
+body .focused-layout.module-preboarding .focused-main > .preboarding-workspace,
+body .focused-layout[class*="module-preboarding"] .focused-main > .preboarding-workspace {
+  align-items: start !important;
+  align-content: start !important;
+  grid-auto-rows: min-content !important;
+  min-height: 0 !important;
+  height: auto !important;
+  margin-bottom: 0 !important;
+}
+
+body .focused-layout.module-preboarding .focused-main > .preboarding-workspace > #preboarding-queue.panel,
+body .focused-layout[class*="module-preboarding"] .focused-main > .preboarding-workspace > #preboarding-queue.panel,
+body .focused-layout.module-preboarding .focused-main > .preboarding-workspace > .preboarding-record-panel.panel,
+body .focused-layout[class*="module-preboarding"] .focused-main > .preboarding-workspace > .preboarding-record-panel.panel {
+  align-self: start !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  height: clamp(430px, 52dvh, 560px) !important;
+  max-height: clamp(430px, 52dvh, 560px) !important;
+  overflow: hidden !important;
+}
+
+body .focused-layout.module-preboarding #preboarding-queue .requirements-panel,
+body .focused-layout[class*="module-preboarding"] #preboarding-queue .requirements-panel {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+body .focused-layout.module-preboarding #preboarding-queue .requirements-list,
+body .focused-layout[class*="module-preboarding"] #preboarding-queue .requirements-list {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain !important;
+  padding-right: 6px !important;
+}
+
+body .focused-layout.module-preboarding .focused-main > .preboarding-workspace > .preboarding-record-panel.panel,
+body .focused-layout[class*="module-preboarding"] .focused-main > .preboarding-workspace > .preboarding-record-panel.panel {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+body .focused-layout.module-preboarding .focused-main > .panel.module-note,
+body .focused-layout[class*="module-preboarding"] .focused-main > .panel.module-note {
+  margin-top: 0 !important;
+}
+
+/* Pre-boarding final lock: keep the task board compact, with internal scrolling,
+   so the Owner matrix does not get pushed below an empty grid row. */
+.focused-layout.module-preboarding .focused-main > .preboarding-workspace {
+  align-items: start !important;
+  align-content: start !important;
+  grid-auto-rows: min-content !important;
+  min-height: 0 !important;
+  height: auto !important;
+  margin-bottom: 0 !important;
+}
+
+.focused-layout.module-preboarding .focused-main > .preboarding-workspace > #preboarding-queue.panel,
+.focused-layout.module-preboarding .focused-main > .preboarding-workspace > .preboarding-record-panel.panel {
+  align-self: start !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  height: clamp(430px, 52dvh, 560px) !important;
+  max-height: clamp(430px, 52dvh, 560px) !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirements-panel {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirements-list {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior: contain !important;
+  padding-right: 6px !important;
+}
+
+.focused-layout.module-preboarding .focused-main > .preboarding-workspace > .preboarding-record-panel.panel {
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+.focused-layout.module-preboarding .focused-main > .panel.module-note {
+  margin-top: 0 !important;
+}
+
+/* Final local override: Pre-boarding queue card owns the frame; the checklist owns the scroll. */
+.focused-layout.module-preboarding .candidate-workspace > #preboarding-queue.panel {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 680px !important;
+  max-height: calc(100dvh - 205px) !important;
+  min-height: 520px !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-preboarding .candidate-workspace > #preboarding-queue.panel .requirements-panel {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-preboarding .candidate-workspace > #preboarding-queue.panel .requirements-list {
+  flex: 1 1 auto !important;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+  padding-right: 6px !important;
+}
+
+.focused-layout.module-preboarding .candidate-workspace > #preboarding-queue.panel:first-child {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 680px !important;
+  max-height: calc(100dvh - 205px) !important;
+  min-height: 520px !important;
+  overflow: hidden !important;
+}
+
+/* Absolute final Requisition Management restore.
+   This must remain at EOF because older workflow-lock blocks are duplicated
+   above and otherwise force the queue/detail/workbench back into nested panes. */
+body .focused-layout.module-requisitions .focused-main > .workspace-grid,
+body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid {
+  align-items: stretch !important;
+  align-content: stretch !important;
+  grid-auto-rows: minmax(0, auto) !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+body .focused-layout.module-requisitions .focused-main > .workspace-grid > .workspace-main,
+body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid > .workspace-main {
+  display: grid !important;
+  grid-template-rows: auto minmax(0, 1fr) !important;
+  gap: 24px !important;
+  align-self: stretch !important;
+  height: 3130px !important;
+  min-height: 0 !important;
+  max-height: 3130px !important;
+  overflow: hidden !important;
+}
+
+body .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-queue-panel,
+body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-queue-panel,
+body .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-workbench-panel,
+body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-workbench-panel,
+body .focused-layout.module-requisitions .focused-main > .workspace-grid > .detail-panel,
+body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid > .detail-panel {
+  display: block !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+body .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-queue-list,
+body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-queue-list {
+  display: grid !important;
+  align-content: start !important;
+  grid-auto-rows: max-content !important;
+  gap: 10px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+body .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-workbench-panel > .table-wrap,
+body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-workbench-panel > .table-wrap {
+  contain: none !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+}
+
+/* Requisitions queue should stay usable without making the whole page endless.
+   Four approval cards are visible; the queue list scrolls internally after that. */
+body .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-queue-panel,
+body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-queue-panel {
+  display: flex !important;
+  flex-direction: column !important;
+  align-self: start !important;
+  height: clamp(742px, 64dvh, 760px) !important;
+  min-height: 742px !important;
+  max-height: 760px !important;
+  overflow: hidden !important;
+}
+
+body .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-queue-list,
+body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-queue-list {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  padding-right: 4px !important;
+  scrollbar-gutter: stable !important;
+}
+
+body .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-workbench-panel,
+body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-workbench-panel {
+  align-self: stretch !important;
+  display: flex !important;
+  flex-direction: column !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow: hidden !important;
+}
+
+body .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-workbench-panel > .table-wrap,
+body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-workbench-panel > .table-wrap {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  max-height: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  scrollbar-gutter: stable both-edges !important;
+}
+
+body .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-workbench-panel > .table-wrap > table,
+body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-workbench-panel > .table-wrap > table {
+  height: auto !important;
+  min-height: 0 !important;
+}
+
+/* Pipeline Kanban final cascade owner.
+   This is intentionally last so no shared workflow sizing rule can shrink the
+   stage board or disable its internal scrolling. */
+.focused-layout.module-pipeline .candidate-workspace > #pipeline-board.panel,
+.focused-layout[class*="module-pipeline"] .candidate-workspace > #pipeline-board.panel {
+  min-height: clamp(760px, 78dvh, 980px) !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board > .pipeline-board-scroll,
+.focused-layout[class*="module-pipeline"] #pipeline-board > .pipeline-board-scroll {
+  contain: none !important;
+  display: block !important;
+  height: clamp(560px, 62dvh, 800px) !important;
+  min-height: 560px !important;
+  max-height: clamp(560px, 62dvh, 800px) !important;
+  min-block-size: 560px !important;
+  max-block-size: clamp(560px, 62dvh, 800px) !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+  scrollbar-gutter: stable both-edges !important;
+  padding: 0 18px 22px 0 !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board .pipeline-board.kanban-board,
+.focused-layout[class*="module-pipeline"] #pipeline-board .pipeline-board.kanban-board {
+  height: auto !important;
+  min-height: 100% !important;
+  max-height: none !important;
+  align-items: start !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board .kanban-column,
+.focused-layout[class*="module-pipeline"] #pipeline-board .kanban-column {
+  height: auto !important;
+  min-height: 100% !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+/* Requisitions page-flow restore.
+   Keep the Requisition Management module out of the fixed-pane workflow locks
+   so it behaves like the original page: cards size to content and the page
+   scrolls normally instead of showing nested queue/detail scrollbars. */
+.focused-layout.module-requisitions .focused-main > .workspace-grid,
+.focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid {
+  align-items: start !important;
+  align-content: start !important;
+  grid-auto-rows: auto !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.focused-layout.module-requisitions .focused-main > .workspace-grid > .workspace-main,
+.focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid > .workspace-main {
+  display: grid !important;
+  grid-template-rows: auto auto !important;
+  gap: 24px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.focused-layout.module-requisitions .requisition-queue-panel,
+.focused-layout[class*="module-requisitions"] .requisition-queue-panel,
+.focused-layout.module-requisitions .requisition-workbench-panel,
+.focused-layout[class*="module-requisitions"] .requisition-workbench-panel,
+.focused-layout.module-requisitions .workspace-grid > .detail-panel,
+.focused-layout[class*="module-requisitions"] .workspace-grid > .detail-panel {
+  align-self: start !important;
+  display: block !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.focused-layout.module-requisitions .requisition-queue-list,
+.focused-layout[class*="module-requisitions"] .requisition-queue-list {
+  display: grid !important;
+  align-content: start !important;
+  grid-auto-rows: max-content !important;
+  gap: 10px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.focused-layout.module-requisitions .requisition-workbench-panel > .table-wrap,
+.focused-layout[class*="module-requisitions"] .requisition-workbench-panel > .table-wrap {
+  contain: none !important;
+  height: auto !important;
+  min-height: 260px !important;
+  max-height: none !important;
+  overflow-x: auto !important;
+  overflow-y: visible !important;
+}
+
+/* Pipeline Kanban scroll repair.
+   Keep this after the broad workflow gap rules so the stage board gets a
+   taller, stable scroll viewport instead of inheriting the compact list cap. */
+.focused-layout.module-pipeline .candidate-workspace > #pipeline-board.panel {
+  min-height: clamp(720px, 76dvh, 940px) !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board > .pipeline-board-scroll {
+  height: clamp(520px, 58dvh, 760px) !important;
+  max-height: clamp(520px, 58dvh, 760px) !important;
+  min-height: 520px !important;
+  overflow: auto !important;
+  overscroll-behavior: contain !important;
+  scrollbar-gutter: stable both-edges !important;
+  padding: 0 18px 22px 0 !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board .pipeline-board.kanban-board {
+  align-items: stretch !important;
+  min-height: 100% !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board .kanban-column {
+  min-height: 100% !important;
+}
+
+
+/* Final candidate application card fit: keep workflow cards readable in the narrow right rail. */
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-list {
+  width: 100% !important;
+  min-width: 0 !important;
+  overflow: visible !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  grid-template-columns: 38px minmax(0, 1fr) auto !important;
+  gap: 10px !important;
+  padding: 12px !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row .workflow-item-icon,
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row > .workflow-item-icon {
+  width: 38px !important;
+  height: 38px !important;
+  min-width: 38px !important;
+  border-radius: 14px !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row > div {
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row strong,
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row span {
+  max-width: 100% !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  overflow-wrap: anywhere !important;
+  word-break: normal !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row strong {
+  font-size: 16px !important;
+  line-height: 1.22 !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row span {
+  font-size: 13px !important;
+  line-height: 1.35 !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row > .status-pill {
+  max-width: 82px !important;
+  justify-self: end !important;
+  font-size: 11px !important;
+  padding-inline: 8px !important;
+}
+
+@media (max-width: 900px) {
+  .focused-layout.module-candidates .candidate-detail-panel .candidate-application-row {
+    grid-template-columns: 38px minmax(0, 1fr) !important;
+  }
+
+  .focused-layout.module-candidates .candidate-detail-panel .candidate-application-row > .status-pill {
+    grid-column: 2 !important;
+    justify-self: start !important;
+    max-width: none !important;
+  }
+}
+
+/* Analytics paired-card layout. Replaces the legacy independent-column masonry rules. */
+.focused-layout.module-analytics .analytics-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  grid-template-rows: auto auto auto !important;
+  align-items: stretch !important;
+  gap: 24px !important;
+}
+
+.focused-layout.module-analytics .analytics-column {
+  display: contents !important;
+}
+
+.focused-layout.module-analytics .source-chart-card {
+  grid-column: 1 !important;
+  grid-row: 1 !important;
+}
+
+.focused-layout.module-analytics .pipeline-chart-card {
+  grid-column: 2 !important;
+  grid-row: 1 !important;
+}
+
+.focused-layout.module-analytics .analytics-column:first-of-type > .analytics-compact-card {
+  grid-column: 1 !important;
+  grid-row: 2 !important;
+}
+
+.focused-layout.module-analytics .analytics-column:nth-of-type(2) > .analytics-compact-card {
+  grid-column: 2 !important;
+  grid-row: 2 !important;
+}
+
+.focused-layout.module-analytics .analytics-wide-card {
+  grid-column: 1 / -1 !important;
+  grid-row: 3 !important;
+}
+
+.focused-layout.module-analytics .analytics-grid > .analytics-column > .analytics-card {
+  height: 100% !important;
+  min-height: 0 !important;
+  align-self: stretch !important;
+}
+
+@media (max-width: 1280px) {
+  .focused-layout.module-analytics .analytics-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-rows: none !important;
+  }
+
+  .focused-layout.module-analytics :is(
+    .source-chart-card,
+    .pipeline-chart-card,
+    .analytics-column:first-of-type > .analytics-compact-card,
+    .analytics-column:nth-of-type(2) > .analytics-compact-card,
+    .analytics-wide-card
+  ) {
+    grid-column: 1 !important;
+    grid-row: auto !important;
+  }
+}
+
+/* Final shared fact-card treatment for AI/interview explanations and operational detail rows. */
+.focused-layout .candidate-profile-panel .candidate-profile-facts {
+  display: grid !important;
+  gap: 12px !important;
+}
+
+.focused-layout .candidate-profile-panel .candidate-profile-facts > .operational-fact-card {
+  display: grid !important;
+  grid-template-columns: 42px minmax(180px, 0.38fr) minmax(0, 1fr) !important;
+  gap: 14px !important;
+  align-items: center !important;
+  min-height: 74px !important;
+  padding: 14px 16px !important;
+  border: 1px solid #dfe9f6 !important;
+  border-radius: 20px !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.045) !important;
+}
+
+.focused-layout .candidate-profile-panel .candidate-profile-facts > .operational-fact-card:hover {
+  border-color: #9ac0ff !important;
+  box-shadow: 0 16px 34px rgba(37, 99, 235, 0.1) !important;
+}
+
+.focused-layout .candidate-profile-panel .candidate-profile-facts > .operational-fact-card > svg {
+  width: 42px !important;
+  height: 42px !important;
+  padding: 12px !important;
+  border: 1px solid #c7dcff !important;
+  border-radius: 15px !important;
+  background: linear-gradient(180deg, #edf5ff, #e3efff) !important;
+  color: #1f5fe8 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+.focused-layout .candidate-profile-panel .candidate-profile-facts > .operational-fact-card > span {
+  min-width: 0 !important;
+  color: #64748b !important;
+  font-size: 15px !important;
+  line-height: 1.35 !important;
+}
+
+.focused-layout .candidate-profile-panel .candidate-profile-facts > .operational-fact-card > strong {
+  min-width: 0 !important;
+  color: #111827 !important;
+  font-size: 18px !important;
+  line-height: 1.3 !important;
+  font-weight: 850 !important;
+  white-space: normal !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  overflow-wrap: anywhere !important;
+}
+
+.focused-layout.module-interviews .candidate-profile-panel .mini-section {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.focused-layout.module-interviews .candidate-profile-panel .mini-section + .mini-section {
+  margin-top: 22px !important;
+  padding-top: 22px !important;
+  border-top: 1px solid #e5edf7 !important;
+}
+
+@media (max-width: 760px) {
+  .focused-layout .candidate-profile-panel .candidate-profile-facts > .operational-fact-card {
+    grid-template-columns: 42px minmax(0, 1fr) !important;
+  }
+
+  .focused-layout .candidate-profile-panel .candidate-profile-facts > .operational-fact-card > strong {
+    grid-column: 2 !important;
+  }
+}
+
+/* Workflow-card parity: make standalone Candidate and Pre-boarding modules match the Requisition cards. */
+.focused-layout.module-preboarding #preboarding-queue,
+.focused-layout.module-candidates .candidate-detail-panel {
+  position: relative !important;
+  overflow: hidden !important;
+  padding: 24px !important;
+  border: 1px solid rgba(155, 190, 255, 0.78) !important;
+  border-radius: 24px !important;
+  background:
+    radial-gradient(circle at 12% 6%, rgba(37, 99, 235, 0.11), transparent 32%),
+    linear-gradient(180deg, #ffffff 0%, #f8fbff 100%) !important;
+  box-shadow: 0 22px 52px rgba(15, 23, 42, 0.08) !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue::before,
+.focused-layout.module-candidates .candidate-detail-panel::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: 14px auto 14px 0 !important;
+  width: 4px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #2563eb, #67d7c7) !important;
+  opacity: 0.95 !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue::before {
+  background: linear-gradient(180deg, #14b8a6, #f5b84b) !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue > *,
+.focused-layout.module-candidates .candidate-detail-panel > * {
+  position: relative !important;
+  z-index: 1 !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .panel-heading,
+.focused-layout.module-candidates .candidate-detail-panel .detail-title {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-items: start !important;
+  gap: 14px !important;
+  margin: 0 0 18px !important;
+  padding: 0 !important;
+  border: 0 !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .panel-heading h2,
+.focused-layout.module-candidates .candidate-detail-panel .detail-title h2 {
+  margin: 4px 0 0 !important;
+  color: #111827 !important;
+  font-size: 24px !important;
+  line-height: 1.12 !important;
+  letter-spacing: 0 !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirements-panel {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirements-heading {
+  margin: 0 0 14px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirements-heading strong {
+  color: #111827 !important;
+  font-size: 15px !important;
+  font-weight: 800 !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirements-list,
+.focused-layout.module-candidates .candidate-application-list {
+  display: grid !important;
+  gap: 12px !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirement-item,
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  display: grid !important;
+  grid-template-columns: 42px minmax(0, 1fr) auto !important;
+  gap: 14px !important;
+  align-items: center !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 78px !important;
+  padding: 14px 16px !important;
+  border: 1px solid #dfe9f6 !important;
+  border-radius: 20px !important;
+  background: rgba(255, 255, 255, 0.96) !important;
+  color: #111827 !important;
+  text-align: left !important;
+  font: inherit !important;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, 0.045) !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirement-item::before {
+  content: none !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirement-item:hover,
+.focused-layout.module-preboarding #preboarding-queue .requirement-item.selected,
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row:hover {
+  border-color: #9ac0ff !important;
+  background: #ffffff !important;
+  box-shadow: 0 16px 34px rgba(37, 99, 235, 0.11) !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .workflow-item-icon,
+.focused-layout.module-candidates .candidate-detail-panel .workflow-item-icon {
+  display: inline-grid !important;
+  place-items: center !important;
+  width: 42px !important;
+  height: 42px !important;
+  border: 1px solid #c7dcff !important;
+  border-radius: 15px !important;
+  background: linear-gradient(180deg, #edf5ff, #e3efff) !important;
+  color: #1f5fe8 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row .workflow-item-icon {
+  align-self: center !important;
+  justify-self: center !important;
+  border-color: #8fb7ff !important;
+  background:
+    radial-gradient(circle at 30% 20%, rgba(255, 255, 255, 0.95) 0 18%, transparent 19%),
+    linear-gradient(180deg, #dbeafe 0%, #bfdbfe 100%) !important;
+  color: #155dfc !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 8px 18px rgba(37, 99, 235, 0.14) !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row .workflow-item-icon svg {
+  display: block !important;
+  width: 18px !important;
+  height: 18px !important;
+  stroke-width: 2.4 !important;
+  filter: drop-shadow(0 1px 0 rgba(255, 255, 255, 0.65));
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirement-item-main {
+  display: block !important;
+  min-width: 0 !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirement-item-main strong,
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row strong {
+  display: block !important;
+  margin: 0 !important;
+  color: #111827 !important;
+  font-size: 18px !important;
+  line-height: 1.2 !important;
+  font-weight: 850 !important;
+  overflow-wrap: anywhere !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirement-item-main small,
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row span {
+  display: block !important;
+  margin-top: 6px !important;
+  color: #64748b !important;
+  font-size: 15px !important;
+  line-height: 1.35 !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirement-item > .status-pill,
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row > .status-pill {
+  justify-self: end !important;
+  align-self: center !important;
+  white-space: nowrap !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row .candidate-score {
+  display: none !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .mini-section {
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .mini-section + .mini-section {
+  margin-top: 22px !important;
+  padding-top: 22px !important;
+  border-top: 1px solid #e5edf7 !important;
+}
+
+@media (max-width: 760px) {
+  .focused-layout.module-preboarding #preboarding-queue .requirement-item,
+  .focused-layout.module-candidates .candidate-detail-panel .candidate-application-row {
+    grid-template-columns: 42px minmax(0, 1fr) !important;
+  }
+
+  .focused-layout.module-preboarding #preboarding-queue .requirement-item > .status-pill,
+  .focused-layout.module-candidates .candidate-detail-panel .candidate-application-row > .status-pill {
+    grid-column: 2 !important;
+    justify-self: start !important;
+  }
+}
+
+/* Candidate and Pre-boarding parity with the Requisitions workflow cards. */
+.focused-layout:is(.module-candidates, .module-preboarding) :is(.candidate-detail-panel, .preboarding-record-panel) {
+  border-color: rgba(155, 190, 255, 0.72) !important;
+  border-radius: 22px !important;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(37, 99, 235, 0.08), transparent 34%),
+    linear-gradient(180deg, #ffffff 0%, #f8fbff 100%) !important;
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.08) !important;
+}
+
+.focused-layout:is(.module-candidates, .module-preboarding) :is(.candidate-detail-panel, .preboarding-record-panel) .mini-section {
+  margin-top: 18px !important;
+  padding: 18px !important;
+  border: 1px solid #dbe6f4 !important;
+  border-radius: 18px !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.045) !important;
+}
+
+.focused-layout:is(.module-candidates, .module-preboarding) :is(.candidate-detail-panel, .preboarding-record-panel) .mini-heading {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px !important;
+  margin-bottom: 14px !important;
+}
+
+.focused-layout:is(.module-candidates, .module-preboarding) :is(.candidate-detail-panel, .preboarding-record-panel) .mini-heading h3 {
+  margin: 0 !important;
+  color: #111827 !important;
+  font-size: 18px !important;
+  line-height: 1.2 !important;
+}
+
+.focused-layout:is(.module-candidates, .module-preboarding) :is(.candidate-detail-panel, .preboarding-record-panel) .mini-heading > span,
+.focused-layout:is(.module-candidates, .module-preboarding) :is(.candidate-detail-panel, .preboarding-record-panel) .status-pill {
+  white-space: nowrap !important;
+}
+
+.focused-layout.module-candidates .candidate-application-list {
+  gap: 10px !important;
+}
+
+.focused-layout.module-candidates .candidate-application-row {
+  display: grid !important;
+  grid-template-columns: 92px minmax(0, 1fr) !important;
+  gap: 12px !important;
+  align-items: center !important;
+  padding: 12px !important;
+  border: 1px solid #dfe9f6 !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.04) !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .candidate-application-row .candidate-score {
+  min-height: 58px !important;
+  border-radius: 14px !important;
+  background: #eaf6f5 !important;
+  color: #0f172a !important;
+  font-size: 17px !important;
+  font-weight: 800 !important;
+}
+
+.focused-layout.module-candidates .candidate-detail-panel .tag-row em {
+  border: 1px solid #dcebf0 !important;
+  border-radius: 999px !important;
+  background: #edf7f7 !important;
+  color: #315e67 !important;
+  font-size: 12px !important;
+  font-style: normal !important;
+}
+
+.focused-layout.module-candidates .candidate-profile-facts,
+.focused-layout.module-preboarding .preboarding-record-panel .candidate-profile-facts {
+  gap: 10px !important;
+}
+
+.focused-layout.module-candidates .candidate-profile-facts > div,
+.focused-layout.module-preboarding .preboarding-record-panel .candidate-profile-facts > div {
+  min-height: 64px !important;
+  padding: 13px 14px !important;
+  border: 1px solid #e4edf7 !important;
+  border-radius: 15px !important;
+  background: #fbfdff !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue {
+  border-color: rgba(155, 190, 255, 0.72) !important;
+  border-radius: 22px !important;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(37, 99, 235, 0.08), transparent 34%),
+    linear-gradient(180deg, #ffffff 0%, #f8fbff 100%) !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirements-panel {
+  border-color: #dbe6f4 !important;
+  border-radius: 18px !important;
+  background: rgba(248, 251, 255, 0.9) !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirement-item {
+  position: relative !important;
+  overflow: hidden !important;
+  min-height: 76px !important;
+  border-color: #dfe9f6 !important;
+  border-radius: 16px !important;
+  background: #ffffff !important;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.04) !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirement-item::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: linear-gradient(180deg, #14b8a6, #f5b84b);
+  opacity: 0.85;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirement-item:hover,
+.focused-layout.module-preboarding #preboarding-queue .requirement-item.selected {
+  border-color: #8db8ff !important;
+  background: #f8fbff !important;
+  box-shadow: 0 14px 30px rgba(37, 99, 235, 0.11) !important;
+}
+
+.focused-layout.module-preboarding .preboarding-record-panel .mini-table-wrap {
+  overflow: auto !important;
+}
+
+.focused-layout.module-preboarding .preboarding-record-panel .mini-table {
+  border-collapse: separate !important;
+  border-spacing: 0 10px !important;
+}
+
+.focused-layout.module-preboarding .preboarding-record-panel .mini-table :is(th, td) {
+  border: 0 !important;
+}
+
+.focused-layout.module-preboarding .preboarding-record-panel .mini-table tbody tr {
+  background: #ffffff !important;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.04) !important;
+}
+
+.focused-layout.module-preboarding .preboarding-record-panel .mini-table tbody td {
+  padding: 14px 16px !important;
+  border-top: 1px solid #dfe9f6 !important;
+  border-bottom: 1px solid #dfe9f6 !important;
+}
+
+.focused-layout.module-preboarding .preboarding-record-panel .mini-table tbody td:first-child {
+  border-left: 1px solid #dfe9f6 !important;
+  border-radius: 16px 0 0 16px !important;
+}
+
+.focused-layout.module-preboarding .preboarding-record-panel .mini-table tbody td:last-child {
+  border-right: 1px solid #dfe9f6 !important;
+  border-radius: 0 16px 16px 0 !important;
+}
+
+@media (max-width: 760px) {
+  .focused-layout.module-candidates .candidate-application-row {
+    grid-template-columns: 1fr !important;
+  }
+
+  .focused-layout.module-preboarding .preboarding-record-panel .mini-table {
+    min-width: 620px !important;
+  }
+}
+
+/* Shared product-card workspace treatment.
+   This final layer deliberately overrides older compact height rules so the
+   recruitment modules keep the same readable card rhythm as Requisitions. */
+.focused-layout:is(
+  .module-candidates,
+  .module-job-postings,
+  .module-offers,
+  .module-interviews,
+  .module-preboarding,
+  .module-pipeline
+) .focused-main {
+  gap: 28px !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-job-postings,
+  .module-offers,
+  .module-interviews,
+  .module-preboarding,
+  .module-pipeline
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) {
+  display: grid !important;
+  gap: 28px !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin-inline: 0 !important;
+  align-items: stretch !important;
+  align-content: start !important;
+}
+
+.focused-layout.module-candidates .candidate-workspace,
+.focused-layout.module-interviews .priority-workspace,
+.focused-layout.module-interviews .candidate-workspace {
+  grid-template-columns: minmax(760px, 1.35fr) minmax(420px, .65fr) !important;
+}
+
+.focused-layout.module-job-postings .job-postings-workspace,
+.focused-layout.module-offers .candidate-workspace,
+.focused-layout.module-offers .workspace-grid,
+.focused-layout.module-preboarding .candidate-workspace,
+.focused-layout.module-preboarding .workspace-grid,
+.focused-layout.module-pipeline .candidate-workspace,
+.focused-layout.module-pipeline .workspace-grid {
+  grid-template-columns: minmax(820px, 1.45fr) minmax(360px, .55fr) !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-job-postings,
+  .module-offers,
+  .module-interviews,
+  .module-preboarding,
+  .module-pipeline
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(
+  #candidate-directory,
+  #posting-queue,
+  #offer-ledger,
+  #preboarding-queue,
+  #interview-queue,
+  #interview-priority-queue,
+  #interview-needs-scheduling,
+  #pipeline-board,
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack
+) {
+  align-self: stretch !important;
+  min-height: min(760px, calc(100dvh - 210px)) !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  border: 1px solid rgba(191, 210, 235, .88) !important;
+  border-radius: 24px !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f9fbff 100%) !important;
+  box-shadow: 0 22px 52px rgba(15, 23, 42, .08) !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-job-postings,
+  .module-offers,
+  .module-interviews,
+  .module-preboarding,
+  .module-pipeline
+) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(
+  .candidate-profile-panel,
+  .candidate-detail-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack
+) {
+  justify-self: end !important;
+  width: 100% !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-job-postings,
+  .module-offers,
+  .module-interviews,
+  .module-preboarding,
+  .module-pipeline
+) :is(
+  .candidate-directory-list,
+  .posting-list,
+  .posting-queue-list,
+  .offer-ledger-list,
+  .requirements-list,
+  .priority-table-wrap,
+  .table-wrap,
+  .pipeline-board-scroll
+) {
+  min-height: min(560px, calc(100dvh - 360px)) !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.focused-layout.module-candidates .candidate-directory-list,
+.focused-layout.module-job-postings .posting-list,
+.focused-layout.module-job-postings .posting-queue-list {
+  min-height: 650px !important;
+}
+
+.focused-layout:is(
+  .module-candidates,
+  .module-job-postings,
+  .module-offers,
+  .module-interviews,
+  .module-preboarding,
+  .module-pipeline
+) :is(
+  .candidate-card,
+  .posting-card,
+  .offer-card,
+  .requirement-card,
+  .pipeline-card,
+  .kanban-card,
+  .queue-card
+) {
+  border-radius: 20px !important;
+  border-color: rgba(191, 210, 235, .9) !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%) !important;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, .055) !important;
+}
+
+@media (max-width: 1240px) {
+  .focused-layout:is(
+    .module-candidates,
+    .module-job-postings,
+    .module-offers,
+    .module-interviews,
+    .module-preboarding,
+    .module-pipeline
+  ) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) {
+    grid-template-columns: 1fr !important;
+  }
+
+  .focused-layout:is(
+    .module-candidates,
+    .module-job-postings,
+    .module-offers,
+    .module-interviews,
+    .module-preboarding,
+    .module-pipeline
+  ) .focused-main > :is(.candidate-workspace, .workspace-grid, .job-postings-workspace, .priority-workspace) > :is(
+    #candidate-directory,
+    #posting-queue,
+    #offer-ledger,
+    #preboarding-queue,
+    #interview-queue,
+    #interview-priority-queue,
+    #interview-needs-scheduling,
+    #pipeline-board,
+    .candidate-profile-panel,
+    .candidate-detail-panel,
+    .detail-panel,
+    .posting-detail-panel,
+    .pipeline-detail-panel,
+    .interview-detail-stack
+  ) {
+    min-height: auto !important;
+  }
+}
+
+/* Requisition detail workflow cards: keep this after global layout overrides. */
+.focused-layout.module-requisitions .workflow-summary-section {
+  margin-top: 18px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+.focused-layout.module-requisitions .workflow-summary-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 16px !important;
+  align-items: stretch !important;
+}
+
+.focused-layout.module-requisitions .workflow-summary-card {
+  position: relative !important;
+  overflow: hidden !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  padding: 18px !important;
+  border: 1px solid rgba(155, 190, 255, 0.75) !important;
+  border-radius: 22px !important;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(37, 99, 235, 0.11), transparent 34%),
+    linear-gradient(180deg, #ffffff 0%, #f8fbff 100%) !important;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.08) !important;
+}
+
+.focused-layout.module-requisitions .workflow-summary-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 4px;
+  background: linear-gradient(180deg, #2563eb, #67d7c7);
+  opacity: 0.9;
+}
+
+.focused-layout.module-requisitions .workflow-summary-card-preboarding::before {
+  background: linear-gradient(180deg, #14b8a6, #f5b84b);
+}
+
+.focused-layout.module-requisitions .workflow-summary-card-offers::before {
+  background: linear-gradient(180deg, #2563eb, #8b5cf6);
+}
+
+.focused-layout.module-requisitions .workflow-summary-head {
+  display: grid !important;
+  grid-template-columns: 42px minmax(0, 1fr) auto !important;
+  gap: 12px !important;
+  align-items: center !important;
+  margin-bottom: 14px !important;
+}
+
+.focused-layout.module-requisitions .workflow-summary-head h3 {
+  margin: 0 !important;
+  color: #111827 !important;
+  font-size: 19px !important;
+  line-height: 1.15 !important;
+  letter-spacing: 0 !important;
+}
+
+.focused-layout.module-requisitions .workflow-summary-head small {
+  display: block !important;
+  margin-top: 4px !important;
+  color: #64748b !important;
+  font-size: 13px !important;
+  line-height: 1.35 !important;
+}
+
+.focused-layout.module-requisitions .workflow-summary-icon,
+.focused-layout.module-requisitions .workflow-item-icon {
+  display: inline-grid !important;
+  place-items: center !important;
+  flex: 0 0 auto !important;
+  color: #1f5fe8 !important;
+  background: linear-gradient(180deg, #edf5ff, #e3efff) !important;
+  border: 1px solid #c7dcff !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+}
+
+.focused-layout.module-requisitions .workflow-summary-icon {
+  width: 42px !important;
+  height: 42px !important;
+  border-radius: 15px !important;
+}
+
+.focused-layout.module-requisitions .workflow-item-icon {
+  width: 36px !important;
+  height: 36px !important;
+  border-radius: 13px !important;
+}
+
+.focused-layout.module-requisitions .workflow-count {
+  justify-self: end !important;
+  white-space: nowrap !important;
+  padding: 6px 10px !important;
+  border: 1px solid #d3e4ff !important;
+  border-radius: 999px !important;
+  background: #eef5ff !important;
+  color: #34527a !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+}
+
+.focused-layout.module-requisitions .workflow-items {
+  display: grid !important;
+  gap: 10px !important;
+}
+
+.focused-layout.module-requisitions .workflow-item {
+  appearance: none !important;
+  -webkit-appearance: none !important;
+  display: grid !important;
+  grid-template-columns: 36px minmax(0, 1fr) auto !important;
+  gap: 12px !important;
+  align-items: center !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  padding: 12px !important;
+  border: 1px solid #dfe9f6 !important;
+  border-radius: 16px !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  color: #111827 !important;
+  text-align: left !important;
+  font: inherit !important;
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.04) !important;
+}
+
+.focused-layout.module-requisitions .workflow-interview-item {
+  grid-template-columns: 36px minmax(0, 1fr) !important;
+}
+
+.focused-layout.module-requisitions .workflow-task {
+  cursor: pointer !important;
+}
+
+.focused-layout.module-requisitions .workflow-task:hover,
+.focused-layout.module-requisitions .workflow-icon-action:hover:not(:disabled) {
+  border-color: #8db8ff !important;
+  box-shadow: 0 14px 30px rgba(37, 99, 235, 0.12) !important;
+  transform: translateY(-1px) !important;
+}
+
+.focused-layout.module-requisitions .workflow-item > div {
+  min-width: 0 !important;
+}
+
+.focused-layout.module-requisitions .workflow-item strong {
+  display: block !important;
+  margin: 0 !important;
+  color: #111827 !important;
+  font-size: 15px !important;
+  line-height: 1.25 !important;
+  overflow-wrap: anywhere !important;
+}
+
+.focused-layout.module-requisitions .workflow-item > div > span {
+  display: block !important;
+  margin-top: 4px !important;
+  color: #66758a !important;
+  font-size: 13px !important;
+  line-height: 1.35 !important;
+}
+
+.focused-layout.module-requisitions .workflow-task .status-pill {
+  justify-self: end !important;
+  align-self: center !important;
+  white-space: nowrap !important;
+}
+
+.focused-layout.module-requisitions .workflow-icon-action {
+  display: inline-grid !important;
+  place-items: center !important;
+  width: 38px !important;
+  height: 38px !important;
+  padding: 0 !important;
+  border: 1px solid #d8e3ef !important;
+  border-radius: 13px !important;
+  background: #ffffff !important;
+  color: #1f2937 !important;
+  cursor: pointer !important;
+}
+
+.focused-layout.module-requisitions .workflow-icon-action:disabled {
+  cursor: not-allowed !important;
+  color: #94a3b8 !important;
+  background: #f6f8fb !important;
+}
+
+.focused-layout.module-requisitions .workflow-empty {
+  margin: 0 !important;
+  padding: 14px !important;
+  border: 1px dashed #d5e2f0 !important;
+  border-radius: 16px !important;
+  background: #fbfdff !important;
+  color: #64748b !important;
+}
+
+@media (max-width: 1100px) {
+  .focused-layout.module-requisitions .workflow-summary-grid {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.workflow-summary-section {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.workflow-summary-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px;
+}
+
+.workflow-summary-card {
+  min-width: 0;
+  border: 1px solid var(--line, #d9e3ef);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  box-shadow: 0 16px 36px rgba(15, 23, 42, 0.06);
+  padding: 18px;
+}
+
+.workflow-summary-card-wide {
+  width: 100%;
+}
+
+.workflow-summary-head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 14px;
+}
+
+.workflow-summary-head h3 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.workflow-summary-head small {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted, #64748b);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.workflow-summary-icon,
+.workflow-item-icon {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  color: #1f5fe8;
+  background: #eaf2ff;
+  border: 1px solid #cfe0ff;
+}
+
+.workflow-summary-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 14px;
+}
+
+.workflow-item-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 12px;
+}
+
+.workflow-count {
+  justify-self: end;
+  white-space: nowrap;
+  border-radius: 999px;
+  padding: 6px 10px;
+  background: #eef3f8;
+  color: #536273;
+  border: 1px solid #dce5ee;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.workflow-items {
+  display: grid;
+  gap: 10px;
+}
+
+.workflow-item {
+  min-width: 0;
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid #e1e9f2;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--text, #111827);
+  text-align: left;
+}
+
+.workflow-item > div {
+  min-width: 0;
+}
+
+.workflow-item strong {
+  display: block;
+  font-size: 15px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.workflow-item > div > span {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted, #64748b);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+.workflow-task {
+  cursor: pointer;
+  font: inherit;
+}
+
+.workflow-task:hover,
+.workflow-icon-action:hover:not(:disabled) {
+  border-color: #9fc2ff;
+  box-shadow: 0 10px 24px rgba(37, 99, 235, 0.1);
+  transform: translateY(-1px);
+}
+
+.workflow-task,
+.workflow-icon-action {
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.workflow-icon-action {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid #d8e3ef;
+  background: #fff;
+  color: #1f2937;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.workflow-icon-action:disabled {
+  cursor: not-allowed;
+  color: #94a3b8;
+  background: #f6f8fb;
+}
+
+.workflow-empty {
+  margin: 0;
+  padding: 14px;
+  border: 1px dashed #d9e3ef;
+  border-radius: 14px;
+  color: var(--muted, #64748b);
+  background: #fbfdff;
+}
+
+@media (max-width: 1100px) {
+  .workflow-summary-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Final requisition candidate attach layout: keep the controls usable in the side panel. */
+.candidate-attach-panel .candidate-attach-header {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-items: start !important;
+  gap: 12px !important;
+  max-width: 100% !important;
+}
+
+.candidate-attach-panel .candidate-attach-header > div {
+  min-width: 0 !important;
+}
+
+.candidate-attach-panel .candidate-attach-header .status-pill {
+  max-width: 100% !important;
+  white-space: nowrap !important;
+  justify-self: end !important;
+}
+
+.candidate-attach-panel .candidate-attach-controls {
+  display: grid !important;
+  grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.05fr) minmax(150px, max-content) !important;
+  gap: 12px !important;
+  align-items: stretch !important;
+  max-width: 100% !important;
+}
+
+.candidate-attach-panel .candidate-attach-controls input,
+.candidate-attach-panel .candidate-attach-controls select {
+  min-width: 0 !important;
+  width: 100% !important;
+}
+
+.candidate-attach-panel .candidate-attach-controls .small-action {
+  min-width: 0 !important;
+  width: 100% !important;
+  min-height: 48px !important;
+  justify-content: center !important;
+  white-space: nowrap !important;
+  line-height: 1.1 !important;
+  padding-inline: 14px !important;
+}
+
+.candidate-attach-panel .candidate-attach-controls .small-action svg {
+  flex: 0 0 auto !important;
+}
+
+.candidate-attach-panel .candidate-attach-preview {
+  max-width: 100% !important;
+  overflow: hidden !important;
+}
+
+.candidate-attach-panel .candidate-attach-preview-main {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) max-content !important;
+  align-items: center !important;
+  gap: 12px !important;
+  min-width: 0 !important;
+}
+
+.candidate-attach-panel .candidate-attach-preview-main > div {
+  min-width: 0 !important;
+}
+
+.candidate-attach-panel .candidate-attach-preview-action {
+  min-height: 44px !important;
+  justify-content: center !important;
+  white-space: nowrap !important;
+  padding-inline: 16px !important;
+}
+
+.candidate-drawer .candidate-drawer-steps {
+  gap: 8px !important;
+  padding: 12px 22px 10px !important;
+}
+
+.candidate-drawer .candidate-drawer-step {
+  gap: 5px !important;
+  font-size: 10px !important;
+  line-height: 1.2 !important;
+  text-align: center !important;
+}
+
+.candidate-drawer .candidate-drawer-step:not(:last-child)::after {
+  top: 11px !important;
+  left: calc(50% + 18px) !important;
+  width: calc(100% - 36px) !important;
+}
+
+.candidate-drawer .candidate-drawer-step i {
+  width: 22px !important;
+  height: 22px !important;
+  font-size: 11px !important;
+  box-shadow: 0 6px 14px rgba(37, 99, 235, 0.18) !important;
+}
+
+.candidate-drawer .candidate-drawer-step span {
+  max-width: 100% !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+@media (max-width: 680px) {
+  .candidate-attach-panel .candidate-attach-header,
+  .candidate-attach-panel .candidate-attach-controls {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .candidate-attach-panel .candidate-attach-header .status-pill {
+    justify-self: start !important;
+  }
+}
+
+/* Candidate directory search and scalable filtering. */
+.candidate-search-panel {
+  display: grid !important;
+  gap: 16px !important;
+  padding: 18px !important;
+  border: 1px solid rgba(203, 213, 225, .72) !important;
+  border-radius: 22px !important;
+  background:
+    radial-gradient(85% 120% at 0% 0%, rgba(255,255,255,.96), transparent 64%),
+    linear-gradient(145deg, rgba(248,250,252,.88), rgba(255,255,255,.7)) !important;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.98), 0 14px 34px rgba(15,23,42,.055) !important;
+  backdrop-filter: blur(22px) saturate(135%) !important;
+}
+
+.candidate-search-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  align-items: center !important;
+  gap: 10px !important;
+}
+
+.candidate-search-field {
+  display: flex !important;
+  align-items: center !important;
+  gap: 10px !important;
+  min-width: 0 !important;
+  min-height: 54px !important;
+  padding: 0 17px !important;
+  border: 1px solid rgba(203,213,225,.82) !important;
+  border-radius: 17px !important;
+  background: linear-gradient(145deg, rgba(255,255,255,.96), rgba(248,250,252,.82)) !important;
+  color: #64748b !important;
+  box-shadow: inset 0 1px 0 #fff, 0 5px 14px rgba(15,23,42,.045) !important;
+  transition: border-color 180ms ease, box-shadow 180ms ease, transform 180ms ease !important;
+}
+
+.candidate-search-field:focus-within {
+  border-color: rgba(59,130,246,.62) !important;
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 4px rgba(59,130,246,.09), 0 8px 18px rgba(15,23,42,.07) !important;
+  transform: translateY(-1px);
+}
+
+.candidate-search-field input {
+  width: 100% !important;
+  min-width: 0 !important;
+  border: 0 !important;
+  outline: 0 !important;
+  background: transparent !important;
+  color: #172033 !important;
+  font: inherit !important;
+  font-weight: 620 !important;
+  font-size: 15px !important;
+}
+
+.candidate-filter-summary {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 6px !important;
+  min-height: 50px !important;
+  padding: 0 16px !important;
+  border: 1px solid rgba(203,213,225,.78) !important;
+  border-radius: 16px !important;
+  background: rgba(255,255,255,.72) !important;
+  color: #5f6f86 !important;
+  white-space: nowrap !important;
+  box-shadow: inset 0 1px 0 #fff !important;
+}
+
+.candidate-filter-summary strong {
+  color: #2563eb !important;
+  font-size: 17px !important;
+}
+
+.candidate-filter-grid {
+  display: grid !important;
+  grid-template-columns: repeat(7, minmax(125px, 1fr)) minmax(92px, .55fr) !important;
+  gap: 11px !important;
+  align-items: end !important;
+}
+
+.candidate-filter-grid label {
+  display: grid !important;
+  gap: 7px !important;
+  min-width: 0 !important;
+}
+
+.candidate-filter-grid label span {
+  color: #64748b !important;
+  font-size: 10px !important;
+  font-weight: 800 !important;
+  letter-spacing: .075em !important;
+  text-transform: uppercase !important;
+  padding-left: 3px !important;
+}
+
+.candidate-filter-grid select {
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 46px !important;
+  border: 1px solid rgba(203,213,225,.82) !important;
+  border-radius: 14px !important;
+  background: linear-gradient(145deg, rgba(255,255,255,.96), rgba(248,250,252,.8)) !important;
+  color: #172033 !important;
+  font: inherit !important;
+  font-weight: 650 !important;
+  padding: 0 13px !important;
+  box-shadow: inset 0 1px 0 #fff, 0 3px 10px rgba(15,23,42,.035) !important;
+  transition: border-color 160ms ease, box-shadow 160ms ease !important;
+}
+
+.candidate-filter-grid select:focus {
+  outline: none !important;
+  border-color: rgba(59,130,246,.6) !important;
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 3px rgba(59,130,246,.08) !important;
+}
+
+.candidate-filter-clear {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 7px !important;
+  min-height: 46px !important;
+  border-radius: 14px !important;
+  white-space: nowrap !important;
+}
+
+.candidate-filter-clear:disabled {
+  opacity: .48 !important;
+  box-shadow: none !important;
+}
+
+@media (max-width: 1200px) {
+  .candidate-filter-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .candidate-search-row,
+  .candidate-filter-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .candidate-filter-summary {
+    justify-content: center !important;
+  }
+}
+
+/* Login branding: preserve the official ACME Global Hub mark in the sign-in card. */
+.login-panel .brand.login-brand {
+  display: flex !important;
+  justify-content: flex-start !important;
+  padding: 0 0 18px !important;
+}
+
+.login-panel .brand.login-brand .acme-logo {
+  width: min(330px, 100%) !important;
+  align-items: center !important;
+  gap: 0 !important;
+}
+
+.login-panel .brand.login-brand .acme-logo-image {
+  width: 100% !important;
+  height: 74px !important;
+  flex: 0 0 auto !important;
+  object-fit: contain !important;
+  object-position: left center !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* Requisition add-candidate drawer. */
+.candidate-attach-controls {
+  grid-template-columns: minmax(180px, 1fr) minmax(220px, 1.1fr) minmax(132px, auto) minmax(150px, auto) !important;
+}
+
+.candidate-attach-controls .secondary-action {
+  background: #f8fbff !important;
+}
+
+.candidate-drawer-backdrop {
+  position: fixed !important;
+  inset: 0 !important;
+  z-index: 120 !important;
+  display: flex !important;
+  justify-content: flex-end !important;
+  background: rgba(15, 23, 42, 0.16) !important;
+  backdrop-filter: blur(2px) !important;
+}
+
+.candidate-drawer {
+  width: min(560px, 100vw) !important;
+  height: 100dvh !important;
+  background: #ffffff !important;
+  border-left: 1px solid #dbe6f4 !important;
+  box-shadow: -24px 0 60px rgba(15, 23, 42, 0.18) !important;
+  display: grid !important;
+  grid-template-rows: auto auto minmax(0, 1fr) !important;
+}
+
+.candidate-drawer-head {
+  display: flex !important;
+  align-items: flex-start !important;
+  justify-content: space-between !important;
+  gap: 18px !important;
+  padding: 22px 24px 18px !important;
+  border-bottom: 1px solid #e5edf7 !important;
+}
+
+.candidate-drawer-head span,
+.candidate-section-title span {
+  color: #64748b !important;
+  font-size: 12px !important;
+  font-weight: 650 !important;
+}
+
+.candidate-drawer-head h2,
+.candidate-section-title h3 {
+  margin: 2px 0 0 !important;
+  color: #0f172a !important;
+  line-height: 1.15 !important;
+}
+
+.candidate-drawer-head h2 {
+  font-size: 24px !important;
+}
+
+.candidate-drawer-head button {
+  width: 38px !important;
+  height: 38px !important;
+  border-radius: 12px !important;
+  border: 1px solid #dbe6f4 !important;
+  background: #ffffff !important;
+  display: grid !important;
+  place-items: center !important;
+}
+
+.candidate-drawer-steps {
+  display: grid !important;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+  padding: 16px 24px !important;
+  border-bottom: 1px solid #e5edf7 !important;
+}
+
+.candidate-drawer-step {
+  display: grid !important;
+  justify-items: center !important;
+  gap: 6px !important;
+  color: #64748b !important;
+  font-size: 11px !important;
+  font-weight: 650 !important;
+  position: relative !important;
+}
+
+.candidate-drawer-step:not(:last-child)::after {
+  content: "" !important;
+  position: absolute !important;
+  top: 14px !important;
+  left: calc(50% + 24px) !important;
+  width: calc(100% - 48px) !important;
+  height: 2px !important;
+  background: #cfe0f7 !important;
+}
+
+.candidate-drawer-step i {
+  width: 28px !important;
+  height: 28px !important;
+  border-radius: 999px !important;
+  display: grid !important;
+  place-items: center !important;
+  color: #ffffff !important;
+  background: #2563eb !important;
+  font-style: normal !important;
+  box-shadow: 0 8px 18px rgba(37, 99, 235, 0.2) !important;
+  position: relative !important;
+  z-index: 1 !important;
+}
+
+.candidate-drawer-body {
+  min-height: 0 !important;
+  overflow: auto !important;
+  padding: 18px 24px 22px !important;
+  display: grid !important;
+  gap: 18px !important;
+}
+
+.candidate-drawer-section {
+  display: grid !important;
+  gap: 12px !important;
+}
+
+.candidate-section-title.inline {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 10px !important;
+}
+
+.candidate-section-title small {
+  color: #64748b !important;
+  font-size: 12px !important;
+}
+
+.candidate-upload-zone {
+  min-height: 150px !important;
+  border: 1px dashed #b9cff0 !important;
+  border-radius: 16px !important;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%) !important;
+  display: grid !important;
+  place-items: center !important;
+  align-content: center !important;
+  gap: 8px !important;
+  color: #64748b !important;
+  text-align: center !important;
+  cursor: pointer !important;
+}
+
+.candidate-upload-zone.dragging {
+  border-color: #2563eb !important;
+  background: #eff6ff !important;
+}
+
+.candidate-upload-zone svg {
+  color: #2563eb !important;
+}
+
+.candidate-upload-zone strong {
+  color: #0f172a !important;
+}
+
+.candidate-upload-zone input {
+  display: none !important;
+}
+
+.candidate-form-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 12px !important;
+}
+
+.candidate-form-grid label {
+  display: grid !important;
+  gap: 6px !important;
+  color: #64748b !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+}
+
+.candidate-form-grid label.wide {
+  grid-column: 1 / -1 !important;
+}
+
+.candidate-form-grid input,
+.candidate-form-grid textarea {
+  width: 100% !important;
+  min-height: 42px !important;
+  border: 1px solid #dbe6f4 !important;
+  border-radius: 10px !important;
+  padding: 10px 12px !important;
+  color: #0f172a !important;
+  font: inherit !important;
+  font-weight: 650 !important;
+}
+
+.candidate-form-grid textarea {
+  resize: vertical !important;
+  line-height: 1.45 !important;
+}
+
+.candidate-chip-list {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  gap: 8px !important;
+}
+
+.candidate-chip-list em {
+  padding: 5px 9px !important;
+  border-radius: 999px !important;
+  background: #eaf4f3 !important;
+  color: #315b5b !important;
+  font-size: 11px !important;
+  font-style: normal !important;
+  font-weight: 650 !important;
+}
+
+.candidate-match-panel {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto !important;
+  gap: 14px !important;
+  padding: 16px !important;
+  border: 1px solid #dbe6f4 !important;
+  border-radius: 16px !important;
+  background: #f8fbff !important;
+}
+
+.candidate-match-panel span {
+  display: block !important;
+  color: #64748b !important;
+  font-size: 12px !important;
+  font-weight: 700 !important;
+  margin-bottom: 4px !important;
+}
+
+.candidate-match-panel strong {
+  color: #0f172a !important;
+  font-size: 15px !important;
+}
+
+.candidate-match-score {
+  color: #059669 !important;
+  font-size: 28px !important;
+}
+
+.candidate-match-score small {
+  font-size: 13px !important;
+  color: #1f6fff !important;
+}
+
+.candidate-match-panel p {
+  grid-column: 1 / -1 !important;
+  margin: 0 !important;
+  color: #1f6fff !important;
+  font-weight: 750 !important;
+}
+
+.candidate-drawer-actions {
+  position: sticky !important;
+  bottom: -22px !important;
+  display: grid !important;
+  grid-template-columns: 1fr 1fr !important;
+  gap: 12px !important;
+  padding: 14px 0 0 !important;
+  background: #ffffff !important;
+}
+
+.candidate-drawer-actions button {
+  min-height: 48px !important;
+  border-radius: 12px !important;
+}
+
+@media (max-width: 720px) {
+  .candidate-attach-controls,
+  .candidate-form-grid,
+  .candidate-match-panel,
+  .candidate-drawer-actions {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/* Analytics pipeline: keep selected state on the track, not the whole row. */
+.analytics-grid .pipeline-bar-row,
+.analytics-grid .pipeline-bar-row.active,
+.analytics-grid .pipeline-bar-row:focus,
+.analytics-grid .pipeline-bar-row:focus-visible {
+  border: 0 !important;
+  outline: 0 !important;
+  box-shadow: none !important;
+  background: transparent !important;
+}
+
+.analytics-grid .pipeline-bar-row {
+  grid-template-columns: minmax(112px, 128px) minmax(180px, 1fr) 48px !important;
+  gap: 14px !important;
+  min-height: 52px !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+}
+
+.analytics-grid .pipeline-bar-row > span {
+  min-width: 128px !important;
+  color: #4b5565 !important;
+  font-size: 18px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.03em !important;
+  text-align: right !important;
+}
+
+.analytics-grid .pipeline-track {
+  position: relative !important;
+  height: 48px !important;
+  border: 1px solid #d8e4f5 !important;
+  border-radius: 999px !important;
+  background: #dce7f7 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.75) !important;
+  overflow: hidden !important;
+}
+
+.analytics-grid .pipeline-bar-row.active .pipeline-track {
+  border-color: #8bb7ff !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.75) !important;
+}
+
+.analytics-grid .pipeline-track i,
+.analytics-grid .pipeline-track i.success {
+  position: absolute !important;
+  inset: 0 auto 0 0 !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  min-width: 0 !important;
+  border-radius: 999px !important;
+  background: linear-gradient(180deg, #72a6ff 0%, #2563eb 100%) !important;
+  color: #ffffff !important;
+  overflow: visible !important;
+}
+
+.analytics-grid .pipeline-count {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 42px !important;
+  height: 36px !important;
+  border: 1px solid rgba(37, 99, 235, 0.18) !important;
+  border-radius: 12px !important;
+  background: rgba(239, 246, 255, 0.92) !important;
+  color: #1d4ed8 !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  font-size: 18px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  font-variant-numeric: tabular-nums !important;
+}
+
+.analytics-grid .pipeline-count.success {
+  border-color: rgba(5, 150, 105, 0.2) !important;
+  background: rgba(236, 253, 245, 0.94) !important;
+  color: #047857 !important;
+}
+
+.analytics-grid .pipeline-track i.success {
+  background: linear-gradient(180deg, #48d5a0 0%, #059669 100%) !important;
+}
+
+.analytics-grid .pipeline-track i strong,
+.analytics-grid .pipeline-zero {
+  position: static !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 34px !important;
+  height: 34px !important;
+  margin-right: 0 !important;
+  border-radius: 999px !important;
+  color: inherit !important;
+  font-size: 20px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  background: transparent !important;
+  transform: none !important;
+}
+
+.analytics-grid .pipeline-zero {
+  position: absolute !important;
+  left: 18px !important;
+  top: 50% !important;
+  color: #64748b !important;
+  transform: translateY(-50%) !important;
+}
+
+.candidate-attach-panel {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 16px;
+  padding: 16px;
+  border: 1px solid #dbe7f5;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #f8fbff 0%, #ffffff 100%);
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+.analytics-grid .adapter-readiness-row {
+  display: grid !important;
+  grid-template-columns: 44px minmax(220px, 1fr) minmax(180px, auto) !important;
+  align-items: center !important;
+  gap: 14px !important;
+  min-height: 64px !important;
+  padding: 8px 10px !important;
+}
+
+.analytics-grid .adapter-readiness-brand {
+  display: grid !important;
+  place-items: center !important;
+  width: 40px !important;
+  height: 40px !important;
+  border: 1px solid #dbe6f4 !important;
+  border-radius: 12px !important;
+  background: #ffffff !important;
+  box-shadow: 0 5px 14px rgba(15, 23, 42, 0.08) !important;
+}
+
+.analytics-grid .adapter-readiness-brand img {
+  width: 27px !important;
+  height: 27px !important;
+  object-fit: contain !important;
+}
+
+.analytics-grid .adapter-readiness-name {
+  display: grid !important;
+  gap: 3px !important;
+}
+
+.analytics-grid .adapter-readiness-name strong {
+  color: #172033 !important;
+  font-size: 15px !important;
+  font-weight: 750 !important;
+}
+
+.analytics-grid .adapter-readiness-name small {
+  color: #738096 !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+}
+
+.analytics-grid .adapter-readiness-status {
+  justify-self: end !important;
+  color: #334155 !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+}
+
+/* Analytics detail cards: keep metric tiles contained and remove artificial empty space. */
+.focused-layout.module-analytics .analytics-selection-card {
+  width: 100% !important;
+  min-width: 0 !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-analytics .analytics-selection-facts {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)) !important;
+  gap: 12px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+.focused-layout.module-analytics .analytics-selection-facts > div {
+  min-width: 0 !important;
+  padding: 14px 16px !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-analytics .analytics-selection-facts :is(span, strong) {
+  max-width: 100% !important;
+  overflow-wrap: anywhere !important;
+}
+
+.focused-layout.module-analytics .analytics-compact-card:has(.analytics-empty-state) {
+  min-height: 0 !important;
+  align-content: start !important;
+}
+
+.focused-layout.module-analytics .analytics-empty-state {
+  min-height: 0 !important;
+  padding: 20px 22px !important;
+}
+
+@media (max-width: 1500px) {
+  .focused-layout.module-analytics .analytics-selection-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .focused-layout.module-analytics .analytics-selection-facts > div:last-child:nth-child(odd) {
+    grid-column: 1 / -1 !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .focused-layout.module-analytics .analytics-selection-facts {
+    grid-template-columns: 1fr !important;
+  }
+
+  .focused-layout.module-analytics .analytics-selection-facts > div:last-child:nth-child(odd) {
+    grid-column: auto !important;
+  }
+}
+
+.candidate-attach-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.candidate-attach-header strong,
+.candidate-attach-preview strong {
+  display: block;
+  color: #172033;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.candidate-attach-header span,
+.candidate-attach-preview span {
+  display: block;
+  margin-top: 4px;
+  color: #64748b;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.candidate-attach-controls {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) minmax(180px, 1fr) max-content;
+  gap: 10px;
+  align-items: center;
+  max-width: 100%;
+}
+
+.candidate-attach-controls input,
+.candidate-attach-controls select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid #d7e2f0;
+  border-radius: 12px;
+  padding: 0 14px;
+  background: #ffffff;
+  color: #172033;
+  font: inherit;
+  font-weight: 650;
+}
+
+.candidate-attach-preview {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #e6edf7;
+  border-radius: 12px;
+  background: #f7fafc;
+  max-width: 100%;
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .candidate-attach-controls {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .candidate-attach-panel .candidate-attach-preview-main {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .candidate-attach-panel .candidate-attach-preview-action {
+    width: 100% !important;
+  }
+}
+
+/* Clean top-bar tenant text after removing the small logo mark. */
+.command-bar .tenant-block {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  justify-content: center !important;
+  gap: 2px !important;
+  min-width: 260px !important;
+  max-width: 360px !important;
+  padding: 0 !important;
+}
+
+.command-bar .tenant-block span {
+  display: block !important;
+  color: #64748b !important;
+  font-size: 13px !important;
+  line-height: 1.05 !important;
+  font-weight: 650 !important;
+}
+
+.command-bar .tenant-block strong {
+  display: block !important;
+  margin: 0 !important;
+  color: #111827 !important;
+  font-size: 22px !important;
+  line-height: 1.12 !important;
+  font-weight: 850 !important;
+  white-space: nowrap !important;
+}
+
+/* Single authoritative sidebar logo rule. */
+.sidebar .brand .acme-logo.full-brand {
+  width: 100% !important;
+  box-sizing: border-box !important;
+  height: 104px !important;
+  padding: 10px 12px !important;
+  border-radius: 18px !important;
+  background: #ffffff !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  overflow: hidden !important;
+}
+
+.sidebar .brand .acme-logo.full-brand > img.acme-logo-image {
+  display: block !important;
+  width: min(100%, 304px) !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  margin: 0 auto !important;
+  padding: 0 !important;
+  object-fit: contain !important;
+  object-position: center !important;
+  border-radius: 0 !important;
+  background: #ffffff !important;
+  box-shadow: none !important;
+  transform: none !important;
 }
 
 /* Absolute final gap closer.
@@ -1813,27 +4365,9 @@
   text-overflow: ellipsis !important;
 }
 
-.brand .acme-logo.full-brand {
-  width: 100% !important;
-  max-width: 262px !important;
-  height: 56px !important;
-  min-height: 56px !important;
-  padding: 0 !important;
-  border-radius: 13px !important;
-  overflow: hidden !important;
-  background: #ffffff !important;
-}
 
-.brand .acme-logo.full-brand .acme-logo-image,
-.sidebar .brand .acme-logo.full-brand > img.acme-logo-image {
-  width: 100% !important;
-  height: 100% !important;
-  min-width: 100% !important;
-  object-fit: contain !important;
-  object-position: center !important;
-  padding: 5px 10px !important;
-  background: #ffffff !important;
-}
+
+
 
 /* Final no-gap pass: repeated module workbenches should end when their
    usable content ends, with scrolling inside the list/detail panes. */
@@ -1997,18 +4531,9 @@
   text-overflow: ellipsis !important;
 }
 
-/* Compact but readable sidebar logo rectangle. */
-.brand .acme-logo.full-brand {
-  height: 56px !important;
-  min-height: 56px !important;
-  max-width: 262px !important;
-}
 
-.brand .acme-logo.full-brand .acme-logo-image,
-.sidebar .brand .acme-logo.full-brand > img.acme-logo-image {
-  object-fit: contain !important;
-  padding: 6px 10px !important;
-}
+
+
 
 /* Pipeline normal width: keep Kanban usable without stretching the whole page. */
 .focused-layout.module-pipeline .candidate-workspace {
@@ -2849,6 +5374,34 @@
   grid-auto-columns: minmax(300px, 330px) !important;
 }
 
+/* Local pre-boarding queue: keep the card stable and scroll only the task list. */
+.focused-layout.module-preboarding #preboarding-queue {
+  display: flex !important;
+  flex-direction: column !important;
+  height: 680px !important;
+  max-height: calc(100dvh - 205px) !important;
+  min-height: 520px !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirements-panel {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  flex-direction: column !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-preboarding #preboarding-queue .requirements-list {
+  flex: 1 1 auto !important;
+  height: auto !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+  padding-right: 6px !important;
+}
+
 .focused-layout.module-pipeline .kanban-column {
   min-height: 330px !important;
   max-height: 500px !important;
@@ -2867,7 +5420,7 @@
 .analytics-grid {
   display: grid !important;
   grid-template-columns: repeat(2, minmax(420px, 1fr)) !important;
-  align-items: start !important;
+  align-items: stretch !important;
   gap: 24px !important;
 }
 
@@ -2879,7 +5432,7 @@
 
 .analytics-card.source-chart-card,
 .analytics-card.pipeline-chart-card {
-  min-height: 520px !important;
+  min-height: 0 !important;
 }
 
 .source-chart-plot {
@@ -2924,12 +5477,12 @@
 }
 
 .planner-main-grid-dashboard {
-  align-items: start !important;
-  grid-auto-rows: min-content !important;
+  align-items: stretch !important;
+  grid-auto-rows: auto !important;
 }
 
 .planner-main-grid-dashboard > * {
-  align-self: start !important;
+  align-self: stretch !important;
   height: auto !important;
   min-height: 0 !important;
 }
@@ -2944,13 +5497,64 @@
   max-height: none !important;
 }
 
-.planner-task-board,
-.planner-meetings {
-  min-height: 360px !important;
+.planner-calendar-dashboard {
+  display: flex !important;
+  flex-direction: column !important;
 }
 
-.planner-activity-card {
-  min-height: 360px !important;
+.planner-calendar-dashboard .planner-calendar-shell-dashboard {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
+
+.planner-calendar-dashboard .planner-calendar-board-dashboard {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  height: auto !important;
+}
+
+.planner-calendar-dashboard .planner-calendar-orb-grid {
+  display: grid !important;
+  flex: 1 1 auto !important;
+  grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+  grid-auto-rows: minmax(38px, 1fr) !important;
+  align-items: stretch !important;
+  gap: 7px !important;
+  width: 100% !important;
+  min-height: 245px !important;
+}
+
+.planner-calendar-dashboard .planner-calendar-orb {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 0 !important;
+  min-height: 38px !important;
+  max-height: 52px !important;
+  overflow: visible !important;
+}
+
+.planner-calendar-dashboard .planner-calendar-orb-core {
+  width: clamp(30px, 76%, 46px) !important;
+  height: clamp(30px, 76%, 46px) !important;
+}
+
+.planner-calendar-dashboard .planner-calendar-orb-meta {
+  position: absolute !important;
+  top: -5px !important;
+  right: -3px !important;
+  bottom: auto !important;
+  z-index: 10 !important;
+  transform: none !important;
+  border: 2px solid #ffffff !important;
+  background: #2563eb !important;
+  color: #ffffff !important;
+  box-shadow: 0 3px 8px rgba(37, 99, 235, 0.28) !important;
 }
 
 .planner-activity-card .planner-bar-chart,
@@ -3020,31 +5624,11 @@
 }
 
 /* Sidebar branding: use the supplied image as the full rectangle, no duplicate text. */
-.brand .acme-logo.full-brand {
-  width: 100% !important;
-  max-width: 262px !important;
-  height: 74px !important;
-  min-height: 74px !important;
-  padding: 0 !important;
-  border-radius: 14px !important;
-  overflow: hidden !important;
-  background: #ffffff !important;
-}
 
-.brand .acme-logo.full-brand .acme-logo-image,
-.sidebar .brand .acme-logo.full-brand > img.acme-logo-image {
-  width: 100% !important;
-  height: 100% !important;
-  min-width: 100% !important;
-  object-fit: contain !important;
-  object-position: center !important;
-  padding: 8px 12px !important;
-  background: #ffffff !important;
-}
 
-.brand .acme-logo.full-brand .acme-logo-copy {
-  display: none !important;
-}
+
+
+
 
 /* Final workflow gap repair.
    Keep two-column workbench rows compact so policy, owner, and AI sections
@@ -3150,4 +5734,396 @@
 ) .focused-main > :is(.module-note, .panel.module-note, .ai-module-panel, .ai-sidecar, .ai-enhancement-panel, .module-feedback, .ai-module-feedback, .dashboard-section) {
   margin-top: 0 !important;
   min-height: 0 !important;
+}
+/* DM Approvals: keep the module tiles visibly soft regardless of generic button rules. */
+.dm-approval-grid .dm-approval-card {
+  position: relative !important;
+  overflow: hidden !important;
+  padding: 20px !important;
+  border-radius: 24px !important;
+  border-color: rgba(148, 163, 184, .28) !important;
+  background: linear-gradient(145deg, rgba(255, 255, 255, .98), rgba(248, 251, 255, .94)) !important;
+  box-shadow: 0 10px 26px rgba(15, 23, 42, .075), inset 0 1px 0 rgba(255, 255, 255, .98) !important;
+  transition: transform 180ms ease, border-color 180ms ease, box-shadow 180ms ease !important;
+}
+
+.dm-approval-grid .dm-approval-card:hover {
+  transform: translateY(-2px) !important;
+  border-color: rgba(96, 165, 250, .55) !important;
+  box-shadow: 0 16px 34px rgba(30, 64, 175, .11), inset 0 1px 0 #fff !important;
+}
+
+.dm-approval-grid .dm-approval-card.selected {
+  border-radius: 24px !important;
+  border-color: #7db7ff !important;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, .13), 0 15px 32px rgba(37, 99, 235, .11) !important;
+}
+
+.dm-approval-grid .dm-approval-icon {
+  border-radius: 16px !important;
+}
+
+.dm-approval-inline-actions .undo-decision-action,
+.dm-approval-inline-actions .undo-decision-action:hover,
+.dm-approval-inline-actions .undo-decision-action:focus-visible,
+.dm-approval-inline-actions .undo-decision-action:disabled {
+  color: #ffffff !important;
+  background: linear-gradient(145deg, #4ade80 0%, #16a368 52%, #087248 100%) !important;
+  border-color: rgba(52, 211, 153, .72) !important;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,.5), 0 8px 18px rgba(5,150,105,.2) !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.dm-approval-inline-actions .undo-decision-action {
+  position: relative !important;
+  isolation: isolate;
+  min-width: 132px;
+}
+
+.dm-approval-inline-actions .undo-decision-action > span {
+  position: relative;
+  z-index: 2;
+  display: inline-block;
+  color: inherit;
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Planner weekly workload: keep values readable instead of squeezed into the glossy bar knob. */
+.planner-activity-card .planner-bar-chart {
+  align-items: end !important;
+  grid-template-columns: repeat(7, minmax(54px, 1fr)) !important;
+  gap: 14px !important;
+  min-height: 220px !important;
+  max-height: none !important;
+  overflow: visible !important;
+  padding: 18px 8px 8px !important;
+}
+
+.planner-activity-card .planner-bar-column {
+  display: grid !important;
+  grid-template-rows: 136px auto auto !important;
+  justify-items: center !important;
+  align-items: end !important;
+  gap: 8px !important;
+  overflow: visible !important;
+}
+
+.planner-activity-card .planner-bar-track {
+  position: relative !important;
+  width: 44px !important;
+  height: 136px !important;
+  padding: 7px !important;
+  overflow: visible !important;
+}
+
+.planner-activity-card .planner-bar-fill {
+  position: absolute !important;
+  left: 50% !important;
+  bottom: 7px !important;
+  width: 28px !important;
+  min-width: 28px !important;
+  max-width: 28px !important;
+  transform: translateX(-50%) !important;
+  padding: 0 !important;
+  align-items: center !important;
+  justify-content: center !important;
+  overflow: visible !important;
+}
+
+.planner-activity-card .planner-bar-fill span {
+  position: absolute !important;
+  left: 50% !important;
+  bottom: calc(100% + 7px) !important;
+  min-width: 28px !important;
+  height: 24px !important;
+  padding: 0 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 999px !important;
+  background: rgba(255, 255, 255, .96) !important;
+  border: 1px solid rgba(191, 219, 254, .95) !important;
+  box-shadow: 0 6px 14px rgba(30, 64, 175, .12), inset 0 1px 0 #fff !important;
+  color: #172033 !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+  line-height: 1 !important;
+  transform: translateX(-50%) !important;
+  writing-mode: horizontal-tb !important;
+  z-index: 4 !important;
+}
+
+.planner-activity-card .planner-bar-column > small {
+  color: #172033 !important;
+  font-size: 14px !important;
+  font-weight: 800 !important;
+  line-height: 1.1 !important;
+}
+
+.planner-activity-card .planner-bar-column > span:not(.planner-bar-fill span) {
+  color: #64748b !important;
+  font-size: 13px !important;
+  font-weight: 600 !important;
+  line-height: 1.1 !important;
+}
+
+.planner-hero-card .planner-hero-stats button {
+  position: relative !important;
+  display: grid !important;
+  min-height: 94px !important;
+  gap: 7px !important;
+  padding: 16px 18px !important;
+  border: 1px solid rgba(191, 219, 254, .78) !important;
+  border-radius: 18px !important;
+  background:
+    radial-gradient(circle at 92% 18%, rgba(96, 165, 250, .16), transparent 16%),
+    linear-gradient(145deg, rgba(255,255,255,.98), rgba(247,250,255,.94)) !important;
+  box-shadow: inset 0 1px 0 #fff, 0 10px 22px rgba(15, 23, 42, .055) !important;
+  color: inherit !important;
+  cursor: pointer !important;
+  text-align: left !important;
+  transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease, background 160ms ease !important;
+}
+
+.planner-hero-card .planner-hero-stats button::after {
+  content: "" !important;
+  position: absolute !important;
+  right: 14px !important;
+  top: 14px !important;
+  width: 8px !important;
+  height: 8px !important;
+  border-radius: 999px !important;
+  background: #60a5fa !important;
+  box-shadow: 0 0 0 6px rgba(96, 165, 250, .12) !important;
+}
+
+.planner-hero-card .planner-hero-stats button:hover,
+.planner-hero-card .planner-hero-stats button:focus-visible {
+  transform: translateY(-3px) !important;
+  border-color: rgba(96, 165, 250, .95) !important;
+  background:
+    radial-gradient(circle at 92% 18%, rgba(59, 130, 246, .22), transparent 18%),
+    linear-gradient(145deg, #ffffff, #eef6ff) !important;
+  box-shadow: inset 0 1px 0 #fff, 0 16px 30px rgba(37, 99, 235, .14) !important;
+  outline: none !important;
+}
+
+.planner-hero-card .planner-hero-stats button:active {
+  transform: translateY(-1px) !important;
+}
+
+/* Audit trail: readable compliance workspace instead of dense flat rows. */
+.focused-layout.module-audit .audit-panel {
+  gap: 22px !important;
+  padding: clamp(22px, 2vw, 30px) !important;
+  border-radius: 28px !important;
+  background:
+    radial-gradient(circle at 92% 3%, rgba(96, 165, 250, .12), transparent 32%),
+    linear-gradient(145deg, rgba(255,255,255,.98), rgba(248,251,255,.94)) !important;
+  border: 1px solid rgba(191, 219, 254, .72) !important;
+  box-shadow: inset 0 1px 0 #fff, 0 22px 48px rgba(15, 23, 42, .07) !important;
+}
+
+.focused-layout.module-audit .audit-panel > .panel-heading {
+  align-items: flex-start !important;
+  padding: 0 2px 4px !important;
+  margin-bottom: 0 !important;
+}
+
+.focused-layout.module-audit .audit-panel > .panel-heading h2 {
+  font-size: clamp(34px, 3vw, 48px) !important;
+  letter-spacing: -.04em !important;
+}
+
+.focused-layout.module-audit .audit-panel .panel-subcopy {
+  max-width: 82ch !important;
+  margin-top: 8px !important;
+  color: #5b6b83 !important;
+  font-size: 15px !important;
+  line-height: 1.55 !important;
+}
+
+.focused-layout.module-audit .audit-toolbar .small-action {
+  min-height: 42px !important;
+  border-radius: 14px !important;
+  padding-inline: 16px !important;
+}
+
+.focused-layout.module-audit .audit-summary-grid {
+  grid-template-columns: repeat(4, minmax(180px, 1fr)) !important;
+  gap: 16px !important;
+}
+
+.focused-layout.module-audit .audit-summary-card {
+  position: relative !important;
+  overflow: hidden !important;
+  min-height: 120px !important;
+  padding: 18px 20px !important;
+  border-radius: 22px !important;
+  border-color: rgba(191, 219, 254, .72) !important;
+  background:
+    radial-gradient(circle at 96% 12%, rgba(96, 165, 250, .16), transparent 28%),
+    linear-gradient(145deg, rgba(255,255,255,.98), rgba(247,250,255,.95)) !important;
+  box-shadow: inset 0 1px 0 #fff, 0 12px 26px rgba(15, 23, 42, .055) !important;
+}
+
+.focused-layout.module-audit .audit-summary-card span {
+  color: #667993 !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+  letter-spacing: .04em !important;
+}
+
+.focused-layout.module-audit .audit-summary-card strong {
+  color: #172033 !important;
+  font-size: clamp(26px, 2.2vw, 36px) !important;
+  letter-spacing: -.035em !important;
+}
+
+.focused-layout.module-audit .audit-summary-card small {
+  color: #65758b !important;
+  font-size: 13px !important;
+}
+
+.focused-layout.module-audit .audit-filter-grid {
+  display: grid !important;
+  grid-template-columns: repeat(5, minmax(150px, 1fr)) !important;
+  gap: 14px !important;
+  padding: 16px !important;
+  border: 1px solid rgba(191, 219, 254, .72) !important;
+  border-radius: 22px !important;
+  background: rgba(255,255,255,.72) !important;
+  box-shadow: inset 0 1px 0 #fff, 0 10px 24px rgba(15, 23, 42, .045) !important;
+}
+
+.focused-layout.module-audit .audit-filter-grid label {
+  display: grid !important;
+  gap: 8px !important;
+  color: #667993 !important;
+  font-size: 12px !important;
+  font-weight: 800 !important;
+}
+
+.focused-layout.module-audit .audit-filter-grid :is(input, select) {
+  min-height: 44px !important;
+  border-radius: 14px !important;
+  border: 1px solid rgba(191, 219, 254, .9) !important;
+  background: linear-gradient(145deg, #fff, #f8fbff) !important;
+  color: #172033 !important;
+  font-size: 14px !important;
+  font-weight: 700 !important;
+  box-shadow: inset 0 1px 0 #fff !important;
+}
+
+.focused-layout.module-audit .audit-record-list {
+  position: relative !important;
+  max-height: min(70vh, 840px) !important;
+  gap: 14px !important;
+  padding: 2px 10px 2px 22px !important;
+  overflow: auto !important;
+}
+
+.focused-layout.module-audit .audit-record-list::before {
+  content: "" !important;
+  position: absolute !important;
+  left: 7px !important;
+  top: 16px !important;
+  bottom: 16px !important;
+  width: 2px !important;
+  border-radius: 999px !important;
+  background: linear-gradient(#bfdbfe, rgba(191, 219, 254, .12)) !important;
+}
+
+.focused-layout.module-audit .audit-record-card {
+  position: relative !important;
+  grid-template-columns: minmax(0, 1fr) minmax(260px, .36fr) !important;
+  gap: 20px !important;
+  min-height: 128px !important;
+  padding: 18px 20px !important;
+  border-radius: 22px !important;
+  border-color: rgba(203, 213, 225, .78) !important;
+  background:
+    radial-gradient(circle at 98% 12%, rgba(96, 165, 250, .09), transparent 28%),
+    linear-gradient(145deg, #ffffff, #fbfdff) !important;
+  box-shadow: inset 0 1px 0 #fff, 0 12px 26px rgba(15, 23, 42, .055) !important;
+  transform: translateZ(0) !important;
+}
+
+.focused-layout.module-audit .audit-record-card::before {
+  content: "" !important;
+  position: absolute !important;
+  left: -22px !important;
+  top: 28px !important;
+  width: 12px !important;
+  height: 12px !important;
+  border-radius: 999px !important;
+  background: #3b82f6 !important;
+  box-shadow: 0 0 0 5px rgba(59, 130, 246, .14), 0 4px 10px rgba(37, 99, 235, .2) !important;
+}
+
+.focused-layout.module-audit .audit-record-card:hover,
+.focused-layout.module-audit .audit-record-card:focus-visible {
+  transform: translateY(-2px) !important;
+  border-color: rgba(96, 165, 250, .85) !important;
+  box-shadow: inset 0 1px 0 #fff, 0 18px 36px rgba(37, 99, 235, .12) !important;
+}
+
+.focused-layout.module-audit .audit-record-eyebrow {
+  justify-content: flex-start !important;
+}
+
+.focused-layout.module-audit .audit-record-kind {
+  min-height: 32px !important;
+  padding: 0 11px !important;
+  border-radius: 999px !important;
+  background: rgba(239, 246, 255, .95) !important;
+  border: 1px solid rgba(191, 219, 254, .82) !important;
+  color: #2563eb !important;
+  font-weight: 800 !important;
+}
+
+.focused-layout.module-audit .audit-record-kind svg {
+  color: #2563eb !important;
+}
+
+.focused-layout.module-audit .audit-record-main > strong {
+  font-size: 19px !important;
+  letter-spacing: -.02em !important;
+}
+
+.focused-layout.module-audit .audit-record-main > p {
+  color: #53647c !important;
+  font-size: 14px !important;
+}
+
+.focused-layout.module-audit .audit-record-details span {
+  min-height: 32px !important;
+  border-color: rgba(191, 219, 254, .74) !important;
+  background: rgba(239, 246, 255, .78) !important;
+  color: #1e3a8a !important;
+}
+
+.focused-layout.module-audit .audit-record-side {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+
+.focused-layout.module-audit .audit-record-side > div {
+  border-radius: 16px !important;
+  border-color: rgba(226, 232, 240, .92) !important;
+  background: rgba(248, 251, 255, .9) !important;
+  box-shadow: inset 0 1px 0 #fff !important;
+}
+
+@media (max-width: 1100px) {
+  .focused-layout.module-audit .audit-summary-grid,
+  .focused-layout.module-audit .audit-filter-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  .focused-layout.module-audit .audit-record-card {
+    grid-template-columns: 1fr !important;
+  }
 }

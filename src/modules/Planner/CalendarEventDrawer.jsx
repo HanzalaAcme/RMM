@@ -14,6 +14,7 @@ function sourceLabel(sourceType) {
   if (sourceType === "preboarding") return "Pre-boarding bookmark";
   if (sourceType === "meeting") return "Meeting bookmark";
   if (sourceType === "agency_sla") return "Agency SLA bookmark";
+  if (sourceType === "service_assignment") return "Service assignment bookmark";
   if (sourceType === "manual") return "Manual planner event";
   return sourceType || "Workflow bookmark";
 }

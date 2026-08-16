@@ -29,6 +29,7 @@ if ([string]::IsNullOrWhiteSpace($SetupToken)) {
 }
 
 $env:RMM_SETUP_TOKEN = $SetupToken
+$env:RMM_DB_DRIVER = "postgres"
 $env:RMM_SEED_DEMO = "false"
 $env:RMM_ENABLE_DEV_AUTH = "false"
 $env:PORT = $Port

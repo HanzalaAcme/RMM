@@ -1,0 +1,697 @@
+/* Final RMM width authority.
+   This file intentionally loads last so old layout locks cannot squeeze the shell,
+   sidebar, or main module surfaces on desktop screens. */
+
+.app-shell {
+  --sidebar-width: clamp(272px, 15vw, 304px) !important;
+  grid-template-columns: var(--sidebar-width) minmax(0, 1fr) !important;
+  width: 100% !important;
+  max-width: none !important;
+}
+
+.app-shell .sidebar {
+  width: var(--sidebar-width) !important;
+  min-width: var(--sidebar-width) !important;
+  max-width: var(--sidebar-width) !important;
+  background:
+    radial-gradient(circle at 8% 6%, rgba(28, 72, 180, 0.2), transparent 25%),
+    linear-gradient(135deg, #0a32a8 0%, #071f68 26%, #041034 58%, #01040e 100%) !important;
+  background-size: 250% 250%, 380% 380% !important;
+  background-position: 0% 0%, 0% 50% !important;
+  animation: rmm-sidebar-gradient-drift 10s ease-in-out infinite !important;
+  box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.08) !important;
+}
+
+@keyframes rmm-sidebar-gradient-drift {
+  0% {
+    background-position: 0% 0%, 0% 50%;
+  }
+  50% {
+    background-position: 100% 86%, 100% 50%;
+  }
+  100% {
+    background-position: 0% 0%, 0% 50%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-shell .sidebar {
+    animation: none !important;
+  }
+}
+
+.app-shell .sidebar .brand,
+.app-shell .sidebar nav,
+.app-shell .sidebar .nav-section,
+.app-shell .sidebar .nav-item {
+  width: 100% !important;
+  max-width: 100% !important;
+}
+
+.app-shell .sidebar .brand {
+  inline-size: calc(100% + 28px) !important;
+  width: calc(100% + 28px) !important;
+  max-inline-size: none !important;
+  max-width: none !important;
+  margin: -20px -14px 0 !important;
+  padding: 12px 4px 16px !important;
+  box-sizing: border-box !important;
+  display: flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 0 !important;
+  overflow: visible !important;
+}
+
+.app-shell .sidebar .brand .acme-logo.full-brand {
+  inline-size: calc(100% - 8px) !important;
+  width: calc(100% - 8px) !important;
+  max-inline-size: none !important;
+  max-width: none !important;
+  margin-inline: 0 !important;
+  padding-inline: 10px !important;
+}
+
+.app-shell .sidebar .brand .acme-logo.full-brand > img.acme-logo-image {
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-inline-size: none !important;
+  max-width: none !important;
+  object-fit: contain !important;
+}
+
+.app-shell .sidebar .nav-item {
+  grid-template-columns: 34px minmax(0, 1fr) !important;
+  overflow: visible !important;
+}
+
+.app-shell .sidebar .nav-item > span:not(.nav-icon-frame) {
+  min-width: 0 !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  white-space: nowrap !important;
+}
+
+.app-shell .main-shell,
+.app-shell main,
+.app-shell .page-container,
+.app-shell .focused-main,
+.app-shell .module-shell,
+.app-shell .module-page,
+.app-shell .module-content,
+.app-shell .workspace-page,
+.app-shell .workspace-grid,
+.app-shell .focused-layout,
+.app-shell .rs-shell,
+.app-shell .rs-dashboard,
+.app-shell .recruitment-services-shell {
+  width: 100% !important;
+  max-width: none !important;
+  min-width: 0 !important;
+}
+
+.app-shell .main-shell {
+  padding-inline: clamp(20px, 2vw, 34px) !important;
+}
+
+.app-shell .focused-main {
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-inline-size: none !important;
+  max-width: none !important;
+  margin-inline: 0 !important;
+  justify-self: stretch !important;
+  align-self: stretch !important;
+}
+
+.app-shell .focused-main > :is(
+  .module-header,
+  .role-workspace-panel,
+  .metrics-strip,
+  .metric-insight-panel,
+  .planner-command-panel,
+  .recent-requisitions-panel,
+  .panel
+) {
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-inline-size: none !important;
+  max-width: none !important;
+  justify-self: stretch !important;
+  align-self: stretch !important;
+}
+
+.app-shell .focused-main > .recent-requisitions-panel {
+  box-sizing: border-box !important;
+}
+
+.app-shell .recent-requisitions-panel .panel-heading {
+  display: grid !important;
+  grid-template-columns: minmax(0, max-content) minmax(280px, 1fr) !important;
+  align-items: start !important;
+}
+
+.app-shell .recent-requisitions-panel .panel-heading .text-action {
+  justify-self: stretch !important;
+}
+
+.app-shell .recent-requisition-list,
+.app-shell .recent-requisition-row,
+.app-shell .pending-approval-card {
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-inline-size: none !important;
+  max-width: none !important;
+}
+
+.app-shell :is(
+  .module-header,
+  .module-hero,
+  .panel,
+  .workspace-card,
+  .section-card,
+  .queue-card,
+  .content-card,
+  .rs-panel,
+  .rs-card
+) {
+  max-width: none !important;
+}
+
+.app-shell .recruitment-services-shell .rs-tabs {
+  display: flex !important;
+  flex-wrap: wrap !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-height: 58px !important;
+  height: auto !important;
+  padding: 8px !important;
+  overflow: visible !important;
+  box-sizing: border-box !important;
+}
+
+.app-shell .recruitment-services-shell .rs-tabs > button {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: max-content !important;
+  max-width: none !important;
+  min-height: 40px !important;
+  height: auto !important;
+  padding: 0 16px !important;
+  line-height: 1.2 !important;
+  white-space: nowrap !important;
+  overflow: visible !important;
+  text-overflow: clip !important;
+}
+
+@media (max-width: 1099px) {
+  .app-shell {
+    --sidebar-width: min(320px, 86vw) !important;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .app-shell .sidebar {
+    width: var(--sidebar-width) !important;
+    min-width: 0 !important;
+    max-width: var(--sidebar-width) !important;
+  }
+}
+
+/*
+  Interview pages must not inherit the older split-window locks.
+  The detail card now opens as its own route, so the queue/table card should
+  use the page width and natural page scrolling instead of a clipped inner pane.
+*/
+body .app-shell .focused-layout.module-interviews .focused-main > :is(.candidate-workspace, .priority-workspace),
+body .app-shell .focused-layout[class*="module-interviews"] .focused-main > :is(.candidate-workspace, .priority-workspace) {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-auto-rows: auto !important;
+  align-items: start !important;
+  align-content: start !important;
+  gap: 24px !important;
+  inline-size: 100% !important;
+  width: 100% !important;
+  min-block-size: 0 !important;
+  min-height: 0 !important;
+  block-size: auto !important;
+  height: auto !important;
+  max-block-size: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+body .app-shell .focused-layout.module-interviews :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue),
+body .app-shell .focused-layout[class*="module-interviews"] :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) {
+  display: block !important;
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-inline-size: none !important;
+  max-width: none !important;
+  min-block-size: 0 !important;
+  min-height: 0 !important;
+  block-size: auto !important;
+  height: auto !important;
+  max-block-size: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+  padding: clamp(26px, 2.4vw, 38px) !important;
+  contain: none !important;
+}
+
+body .app-shell .focused-layout.module-interviews :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) :is(.table-wrap, .priority-table-wrap),
+body .app-shell .focused-layout[class*="module-interviews"] :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) :is(.table-wrap, .priority-table-wrap) {
+  inline-size: 100% !important;
+  width: 100% !important;
+  display: block !important;
+  min-block-size: 0 !important;
+  min-height: 0 !important;
+  block-size: auto !important;
+  height: auto !important;
+  max-block-size: min(560px, calc(100dvh - 360px)) !important;
+  max-height: min(560px, calc(100dvh - 360px)) !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  padding-block-end: 6px !important;
+  scrollbar-gutter: stable !important;
+  overscroll-behavior: contain !important;
+  contain: none !important;
+}
+
+body .app-shell .module-interviews :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) :is(.table-wrap, .priority-table-wrap),
+body .app-shell [class*="module-interviews"] :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) :is(.table-wrap, .priority-table-wrap) {
+  block-size: auto !important;
+  height: auto !important;
+  max-block-size: min(560px, calc(100dvh - 360px)) !important;
+  max-height: min(560px, calc(100dvh - 360px)) !important;
+  overflow-y: auto !important;
+  overflow-x: auto !important;
+}
+
+body .app-shell .focused-layout.module-interviews :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue),
+body .app-shell .focused-layout[class*="module-interviews"] :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) {
+  contain: none !important;
+}
+
+body .app-shell .focused-layout.module-interviews :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) table,
+body .app-shell .focused-layout[class*="module-interviews"] :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) table {
+  width: 100% !important;
+  min-width: 1280px !important;
+  table-layout: auto !important;
+  border-collapse: collapse !important;
+  block-size: auto !important;
+  height: auto !important;
+  max-block-size: none !important;
+  max-height: none !important;
+}
+
+body .app-shell .focused-layout.module-interviews :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) :is(thead, tbody, tr),
+body .app-shell .focused-layout[class*="module-interviews"] :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) :is(thead, tbody, tr) {
+  block-size: auto !important;
+  height: auto !important;
+}
+
+body .app-shell .focused-layout.module-interviews :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) :is(th, td):last-child,
+body .app-shell .focused-layout[class*="module-interviews"] :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) :is(th, td):last-child {
+  min-width: 320px !important;
+}
+
+body .app-shell .focused-layout.module-interviews #interview-queue .row-actions,
+body .app-shell .focused-layout[class*="module-interviews"] #interview-queue .row-actions {
+  display: grid !important;
+  grid-template-columns: minmax(120px, max-content) minmax(220px, 1fr) !important;
+  align-items: center !important;
+  gap: 10px !important;
+  width: 100% !important;
+}
+
+body .app-shell .focused-layout.module-interviews :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) :is(th, td),
+body .app-shell .focused-layout[class*="module-interviews"] :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) :is(th, td) {
+  padding: 12px 16px !important;
+  vertical-align: middle !important;
+  line-height: 1.25 !important;
+}
+
+body .app-shell .focused-layout.module-interviews :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) td > span,
+body .app-shell .focused-layout[class*="module-interviews"] :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) td > span {
+  margin-block-start: 4px !important;
+  line-height: 1.25 !important;
+}
+
+body .app-shell .focused-layout.module-interviews :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) .small-action,
+body .app-shell .focused-layout[class*="module-interviews"] :is(#interview-queue, #interview-needs-scheduling, #interview-priority-queue) .small-action,
+body .app-shell .focused-layout.module-interviews .interview-move-control.compact :is(select, button),
+body .app-shell .focused-layout[class*="module-interviews"] .interview-move-control.compact :is(select, button) {
+  min-height: 36px !important;
+  height: 36px !important;
+  padding-block: 0 !important;
+  padding-inline: 12px !important;
+}
+
+body .app-shell .focused-layout.module-interviews .interview-move-control.compact,
+body .app-shell .focused-layout[class*="module-interviews"] .interview-move-control.compact {
+  grid-template-columns: minmax(170px, 1fr) auto !important;
+  min-width: 260px !important;
+  gap: 8px !important;
+}
+
+body .app-shell .focused-layout.module-interviews .interview-detail-stack,
+body .app-shell .focused-layout[class*="module-interviews"] .interview-detail-stack {
+  display: none !important;
+}
+
+/*
+  Job postings now use a full-width queue and route-level detail page.
+  Keep old split-panel locks from squeezing the posting queue back into columns.
+*/
+body .app-shell .focused-layout.module-job-postings .focused-main > .job-postings-workspace,
+body .app-shell .focused-layout[class*="module-job-postings"] .focused-main > .job-postings-workspace {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  grid-auto-rows: auto !important;
+  align-items: start !important;
+  gap: 24px !important;
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-inline-size: none !important;
+  max-width: none !important;
+  min-block-size: 0 !important;
+  min-height: 0 !important;
+  block-size: auto !important;
+  height: auto !important;
+  max-block-size: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+body .app-shell .focused-layout.module-job-postings .posting-queue-panel,
+body .app-shell .focused-layout[class*="module-job-postings"] .posting-queue-panel {
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-inline-size: none !important;
+  max-width: none !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+  height: auto !important;
+  max-block-size: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+body .app-shell .focused-layout.module-job-postings .posting-queue-list,
+body .app-shell .focused-layout[class*="module-job-postings"] .posting-queue-list {
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-inline-size: none !important;
+  max-width: none !important;
+  block-size: auto !important;
+  height: auto !important;
+  max-block-size: min(680px, calc(100dvh - 330px)) !important;
+  max-height: min(680px, calc(100dvh - 330px)) !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  padding-inline-end: 6px !important;
+  scrollbar-gutter: stable !important;
+  overscroll-behavior: contain !important;
+}
+
+body .app-shell .focused-layout.module-job-postings .posting-queue-main,
+body .app-shell .focused-layout[class*="module-job-postings"] .posting-queue-main {
+  grid-template-columns: minmax(280px, 1.4fr) minmax(180px, 0.6fr) minmax(220px, 0.8fr) !important;
+}
+
+body .app-shell .focused-layout.module-job-postings .posting-detail-panel:not(.posting-detail-page-panel),
+body .app-shell .focused-layout[class*="module-job-postings"] .posting-detail-panel:not(.posting-detail-page-panel) {
+  display: none !important;
+}
+
+body .app-shell .focused-layout.module-job-postings .job-posting-detail-page,
+body .app-shell .focused-layout[class*="module-job-postings"] .job-posting-detail-page,
+body .app-shell .focused-layout.module-job-postings .posting-detail-page-panel,
+body .app-shell .focused-layout[class*="module-job-postings"] .posting-detail-page-panel {
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-inline-size: none !important;
+  max-width: none !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+  height: auto !important;
+  max-block-size: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+/*
+  Universal RMM accent rail authority.
+  Keep every thin left rail on workflow/detail cards aligned with the sidebar's
+  darker animated ACME gradient instead of scattered blue/teal/yellow accents.
+*/
+.app-shell {
+  --rmm-hero-gradient:
+    radial-gradient(circle at 8% 6%, rgba(28, 72, 180, 0.2), transparent 25%),
+    linear-gradient(135deg, #0a32a8 0%, #071f68 26%, #041034 58%, #01040e 100%);
+}
+
+.app-shell .sidebar {
+  background: var(--rmm-hero-gradient) !important;
+}
+
+body .app-shell :is(
+  .candidate-attach-panel,
+  .workflow-summary-card,
+  .candidate-detail-panel,
+  .rs-panel,
+  .rs-card,
+  .operational-record-panel,
+  .route-record-panel,
+  .posting-queue-panel,
+  .posting-detail-panel
+) {
+  --rmm-local-rail-gradient: var(--rmm-hero-gradient);
+  border-left-color: transparent !important;
+}
+
+body .app-shell :is(
+  .candidate-attach-panel,
+  .workflow-summary-card,
+  .candidate-detail-panel,
+  .rs-panel,
+  .rs-card,
+  .operational-record-panel,
+  .route-record-panel,
+  .posting-queue-panel,
+  .posting-detail-panel
+)::before {
+  background: var(--rmm-local-rail-gradient) !important;
+  background-size: 250% 250%, 380% 380% !important;
+  background-position: 0% 0%, 0% 50% !important;
+  animation: rmm-sidebar-gradient-drift 6s ease-in-out infinite !important;
+}
+
+body .app-shell .candidate-attach-panel::after {
+  content: "" !important;
+  position: absolute !important;
+  inset: 0 auto 0 0 !important;
+  width: 6px !important;
+  border-radius: inherit !important;
+  border-top-right-radius: 0 !important;
+  border-bottom-right-radius: 0 !important;
+  background: var(--rmm-local-rail-gradient) !important;
+  background-size: 250% 250%, 380% 380% !important;
+  background-position: 0% 0%, 0% 50% !important;
+  animation: rmm-sidebar-gradient-drift 6s ease-in-out infinite !important;
+  pointer-events: none !important;
+  z-index: 0 !important;
+}
+
+body .app-shell .candidate-attach-panel > * {
+  position: relative !important;
+  z-index: 1 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body .app-shell :is(
+    .candidate-attach-panel,
+    .workflow-summary-card,
+    .candidate-detail-panel,
+    .rs-panel,
+    .rs-card,
+    .operational-record-panel,
+    .route-record-panel,
+    .posting-queue-panel,
+    .posting-detail-panel
+  )::before,
+  body .app-shell .candidate-attach-panel::after {
+    animation: none !important;
+  }
+}
+
+/*
+  Pre-boarding queue restore.
+  The workspace must grow naturally with the selected task details. Older
+  fixed-height locks clipped the right panel and pushed following sections
+  underneath it, so this module only scrolls the task list itself.
+*/
+body .app-shell .focused-layout.module-preboarding .candidate-workspace.preboarding-workspace,
+body .app-shell .focused-layout[class*="module-preboarding"] .candidate-workspace.preboarding-workspace {
+  align-items: stretch !important;
+  align-content: start !important;
+  grid-auto-rows: auto !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  overflow: visible !important;
+}
+
+body .app-shell .focused-layout.module-preboarding .candidate-workspace.preboarding-workspace > #preboarding-queue.panel,
+body .app-shell .focused-layout[class*="module-preboarding"] .candidate-workspace.preboarding-workspace > #preboarding-queue.panel {
+  align-self: stretch !important;
+  display: flex !important;
+  flex-direction: column !important;
+  inline-size: 100% !important;
+  width: 100% !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+  max-block-size: none !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  max-height: none !important;
+  overflow: hidden !important;
+  position: relative !important;
+}
+
+body .app-shell .focused-layout.module-preboarding .candidate-workspace.preboarding-workspace > .preboarding-record-panel.panel,
+body .app-shell .focused-layout[class*="module-preboarding"] .candidate-workspace.preboarding-workspace > .preboarding-record-panel.panel {
+  align-self: stretch !important;
+  min-block-size: 0 !important;
+  block-size: auto !important;
+  min-height: 0 !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+body .app-shell .focused-layout.module-preboarding #preboarding-queue::before,
+body .app-shell .focused-layout[class*="module-preboarding"] #preboarding-queue::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: 16px auto 16px 0 !important;
+  width: 5px !important;
+  border-radius: 999px !important;
+  background: var(--rmm-hero-gradient) !important;
+  background-size: 250% 250%, 380% 380% !important;
+  background-position: 0% 0%, 0% 50% !important;
+  animation: rmm-sidebar-gradient-drift 6s ease-in-out infinite !important;
+  pointer-events: none !important;
+}
+
+body .app-shell .focused-layout.module-preboarding #preboarding-queue > *,
+body .app-shell .focused-layout[class*="module-preboarding"] #preboarding-queue > * {
+  position: relative !important;
+  z-index: 1 !important;
+}
+
+body .app-shell .focused-layout.module-preboarding #preboarding-queue .requirements-panel,
+body .app-shell .focused-layout[class*="module-preboarding"] #preboarding-queue .requirements-panel {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  flex-direction: column !important;
+  min-block-size: 0 !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+body .app-shell .focused-layout.module-preboarding #preboarding-queue .requirements-list,
+body .app-shell .focused-layout[class*="module-preboarding"] #preboarding-queue .requirements-list {
+  display: flex !important;
+  flex: 1 1 auto !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  min-block-size: 0 !important;
+  min-height: 0 !important;
+  block-size: 100% !important;
+  height: auto !important;
+  max-block-size: none !important;
+  max-height: none !important;
+  overflow-x: hidden !important;
+  overflow-y: auto !important;
+  padding-inline-end: 8px !important;
+  scrollbar-gutter: stable !important;
+  overscroll-behavior: contain !important;
+}
+
+/*
+  Recruiter workflow card restore.
+  A generic detail-panel rule later converted action grids to wrapping flex;
+  when only the outcome buttons remain, that makes this section look abruptly
+  sliced into two long strips. Keep this workflow as a bounded card with a
+  stable grid and enough internal breathing room.
+*/
+body .app-shell .focused-layout .detail-panel .recruiter-requisition-workflow,
+body .app-shell .focused-layout .route-record-panel .recruiter-requisition-workflow,
+body .app-shell .focused-layout .operational-record-panel .recruiter-requisition-workflow {
+  display: block !important;
+  border: 1px solid #bfdbfe !important;
+  border-radius: 18px !important;
+  background:
+    linear-gradient(135deg, rgba(248, 251, 255, 0.98) 0%, rgba(255, 255, 255, 0.99) 58%),
+    linear-gradient(135deg, rgba(37, 99, 235, 0.06), rgba(3, 48, 178, 0.04)) !important;
+  padding: 22px 24px 24px !important;
+  margin-block: 24px !important;
+  overflow: visible !important;
+  box-shadow: 0 18px 44px rgba(15, 23, 42, 0.05) !important;
+}
+
+body .app-shell .focused-layout .detail-panel .recruiter-requisition-workflow .mini-heading,
+body .app-shell .focused-layout .route-record-panel .recruiter-requisition-workflow .mini-heading,
+body .app-shell .focused-layout .operational-record-panel .recruiter-requisition-workflow .mini-heading {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  padding-block-end: 12px !important;
+  border-block-end: 1px solid rgba(147, 197, 253, 0.45) !important;
+}
+
+body .app-shell .focused-layout .detail-panel .recruiter-requisition-workflow .recruiter-workflow-grid,
+body .app-shell .focused-layout .route-record-panel .recruiter-requisition-workflow .recruiter-workflow-grid,
+body .app-shell .focused-layout .operational-record-panel .recruiter-requisition-workflow .recruiter-workflow-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)) !important;
+  gap: 12px !important;
+  margin-block-start: 18px !important;
+  padding-block-end: 0 !important;
+  inline-size: 100% !important;
+}
+
+body .app-shell .focused-layout .detail-panel .recruiter-requisition-workflow .recruiter-workflow-grid .small-action,
+body .app-shell .focused-layout .route-record-panel .recruiter-requisition-workflow .recruiter-workflow-grid .small-action,
+body .app-shell .focused-layout .operational-record-panel .recruiter-requisition-workflow .recruiter-workflow-grid .small-action {
+  min-block-size: 50px !important;
+  justify-content: center !important;
+  border-radius: 12px !important;
+  background: rgba(255, 255, 255, 0.92) !important;
+}
+
+@media (max-width: 760px) {
+  body .app-shell .focused-layout .detail-panel .recruiter-requisition-workflow,
+  body .app-shell .focused-layout .route-record-panel .recruiter-requisition-workflow,
+  body .app-shell .focused-layout .operational-record-panel .recruiter-requisition-workflow {
+    padding: 18px !important;
+  }
+
+  body .app-shell .focused-layout .detail-panel .recruiter-requisition-workflow .mini-heading,
+  body .app-shell .focused-layout .route-record-panel .recruiter-requisition-workflow .mini-heading,
+  body .app-shell .focused-layout .operational-record-panel .recruiter-requisition-workflow .mini-heading {
+    align-items: flex-start !important;
+    flex-direction: column !important;
+  }
+
+  body .app-shell .focused-layout .detail-panel .recruiter-requisition-workflow .recruiter-workflow-grid,
+  body .app-shell .focused-layout .route-record-panel .recruiter-requisition-workflow .recruiter-workflow-grid,
+  body .app-shell .focused-layout .operational-record-panel .recruiter-requisition-workflow .recruiter-workflow-grid {
+    grid-template-columns: 1fr !important;
+  }
+}

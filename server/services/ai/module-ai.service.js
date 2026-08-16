@@ -25,6 +25,10 @@ export const moduleAiRegistry = {
     title: "AI Pipeline Flow Optimizer",
     actions: ["bottlenecks", "next-best-action", "stale-candidates", "shortlist-priority", "dropoff-risk"]
   },
+  planner: {
+    title: "AI Recruitment Planner Assistant",
+    actions: ["weekly-plan", "scheduling-risks", "workload-balance", "deadline-risk"]
+  },
   interviews: {
     title: "AI Interview Intelligence",
     actions: ["interview-kit", "slot-recommendations", "scorecard-review", "feedback-quality", "panel-consensus"]
@@ -66,6 +70,32 @@ export const moduleAiRegistry = {
     actions: ["resume-intelligence", "semantic-search", "candidate-ranking", "interview-intelligence", "offer-intelligence", "risk-intelligence", "governance"]
   }
 };
+
+export function resolveModuleAiAction(moduleKey, requestedAction, question = "") {
+  const actions = moduleAiRegistry[moduleKey]?.actions || [];
+  if (actions.includes(requestedAction)) return requestedAction;
+  if (requestedAction !== "custom-analysis") return null;
+  const words = new Set(String(question).toLowerCase().match(/[a-z0-9]+/g) || []);
+  let best = { key: actions[0] || null, score: -1 };
+  actions.forEach((key) => {
+    const score = key.split("-").reduce((total, word) => total + (words.has(word) ? 1 : 0), 0);
+    if (score > best.score) best = { key, score };
+  });
+  return best.key;
+}
+
+export function moduleAiActionContract(moduleKey, actionKey) {
+  if (!moduleAiRegistry[moduleKey]?.actions.includes(actionKey)) return null;
+  return {
+    module: moduleKey,
+    action: actionKey,
+    mode: "decision-support",
+    mutates_records: false,
+    human_review_required: true,
+    tenant_scoped: true,
+    evidence_required: true
+  };
+}
 
 function pct(numerator, denominator) {
   return Math.round((Number(numerator || 0) / Math.max(1, Number(denominator || 0))) * 100);
@@ -147,6 +177,36 @@ export function analyzeModuleAi({ moduleKey, actionKey, data }) {
       recommendations: [
         buildRecommendation("Open highest-pressure pipeline stage", worst ? `/app/pipeline?stage=${encodeURIComponent(worst.stage)}#pipeline-board` : "/app/pipeline#pipeline-board", "pipeline_stage", null),
         buildRecommendation("Review shortlist priorities", "/app/ai-insights#cv-optimizer", "ai_workbench", null)
+      ]
+    });
+  }
+
+  if (moduleKey === "planner") {
+    const summary = data.planner || {};
+    const schedulingRisk = Number(summary.interviews_awaiting_scheduling || 0);
+    const overdue = Number(summary.overdue_tasks || 0);
+    const weeklyPlan = actionKey === "weekly-plan";
+    return result({
+      feature,
+      title: weeklyPlan ? "Recruitment plan for the week" : "Recruitment scheduling risk queue",
+      summary: weeklyPlan
+        ? `${Number(summary.open_tasks || 0)} open tasks, ${Number(summary.meetings_today || 0)} meetings today, and ${schedulingRisk} interviews awaiting scheduling are visible in the current workspace.`
+        : `${schedulingRisk} interviews awaiting scheduling and ${overdue} overdue tasks need owner review.`,
+      severity: schedulingRisk || overdue ? "High" : "Info",
+      confidence: 0.8,
+      metrics: [
+        { label: "Open tasks", value: Number(summary.open_tasks || 0) },
+        { label: "Overdue", value: overdue },
+        { label: "Scheduling gaps", value: schedulingRisk }
+      ],
+      evidence: [
+        `${schedulingRisk} interviews currently await scheduling`,
+        `${overdue} planner tasks are overdue`,
+        `${Number(summary.meetings_today || 0)} recruitment meetings are scheduled today`
+      ],
+      recommendations: [
+        buildRecommendation("Open planner task board", "/app/planner#task-board", "planner", null),
+        ...(schedulingRisk ? [buildRecommendation("Open interviews needing scheduling", "/app/interviews#needs-scheduling", "interview", null)] : [])
       ]
     });
   }
@@ -461,9 +521,36 @@ export function analyzeModuleAi({ moduleKey, actionKey, data }) {
     const highSla = aiInsights.sla_predictions?.filter((item) => item.risk === "High") || [];
     const riskyOffers = aiInsights.offer_predictions?.filter((item) => item.acceptance_risk !== "Low") || [];
     const largestStage = topBy(reports.byStage || [], (stage) => stage.count);
+    if (actionKey === "critical-risks") {
+      const riskCount = highSla.length + riskyOffers.length;
+      return result({
+        feature,
+        title: "Urgent hiring risk queue",
+        summary: riskCount
+          ? `${riskCount} urgent hiring risks need an owner. Requisition SLA pressure is prioritized before offer follow-up and pipeline concentration.`
+          : "No critical SLA or offer risk is currently dominant. Continue monitoring approval holds and stage aging.",
+        severity: riskCount ? "High" : "Info",
+        confidence: 0.84,
+        metrics: [
+          { label: "High SLA risks", value: highSla.length },
+          { label: "Offer risks", value: riskyOffers.length },
+          { label: "Largest stage", value: largestStage?.stage || "None" }
+        ],
+        evidence: [
+          ...highSla.slice(0, 4).map((item) => `${item.req_code}: ${item.reason}`),
+          ...riskyOffers.slice(0, 4).map((offer) => `${offer.candidate_name}: ${offer.reason}`),
+          ...(largestStage ? [`${largestStage.stage}: ${largestStage.count} active applications`] : [])
+        ].slice(0, 8),
+        recommendations: [
+          ...(highSla.length ? [buildRecommendation("Review SLA-risk requisitions", "/app/requisitions?filter=At%20Risk#requisition-workbench", "requisition", null)] : []),
+          ...(riskyOffers.length ? [buildRecommendation("Review offer risks", "/app/offers#offer-ledger", "offer", null)] : []),
+          ...(largestStage ? [buildRecommendation(`Open ${largestStage.stage} pipeline`, `/app/pipeline?stage=${encodeURIComponent(largestStage.stage)}#pipeline-board`, "pipeline_stage", null)] : [])
+        ]
+      });
+    }
     return result({
       feature,
-      title: `${moduleConfig.title}: ${actionKey.replaceAll("-", " ")}`,
+      title: actionKey === "daily-brief" ? "Daily hiring operations brief" : `${moduleConfig.title}: ${actionKey.replaceAll("-", " ")}`,
       summary: highSla.length || riskyOffers.length
         ? `${highSla.length} requisition risks and ${riskyOffers.length} offer risks need operating attention. ${largestStage ? `${largestStage.stage} is the current pipeline concentration.` : ""}`.trim()
         : "No major cross-module anomaly is currently dominant in the command center.",

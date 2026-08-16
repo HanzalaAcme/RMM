@@ -76,3 +76,19 @@ export function scheduleInterview(payload) {
     body: JSON.stringify(payload)
   });
 }
+
+export function queueScheduledInterviewToAi(interview) {
+  return api(`/api/interviews/${encodeURIComponent(interview.id)}/schedule`, {
+    method: "PATCH",
+    body: JSON.stringify({
+      application_id: interview.application_id,
+      type: interview.type || "Structured interview",
+      scheduled_start: interview.scheduled_start || new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+      duration_minutes: Math.max(15, Math.round((new Date(interview.scheduled_end || 0) - new Date(interview.scheduled_start || 0)) / 60000) || 60),
+      mode: interview.mode || "Teams",
+      timezone: interview.timezone || "Asia/Dubai",
+      panelist_user_ids: [],
+      queue_ai: true
+    })
+  });
+}

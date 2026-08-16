@@ -68,6 +68,11 @@ function routeModule(type) {
     offer: "offers",
     preboarding_task: "preboarding",
     agency: "agencies",
+    service_requirement: "client-requirements",
+    service_client: "client-accounts",
+    service_assignment: "service-assignments",
+    service_client_submission: "client-submissions",
+    service_placement: "placement-finance",
     talent_pool: "talent-pools",
     audit: "audit",
     compliance_case: "audit",
@@ -107,18 +112,23 @@ export function createTaskService({
   function addTaskReminder(req, task) {
     if (!task?.due_at) return;
     const remindAt = new Date(new Date(task.due_at).getTime() - 60 * 60 * 1000).toISOString();
-    insert("planner_reminders", {
-      tenant_id: tenantId(req),
-      created_by: actorId(req),
-      created_at: nowIso(),
-      updated_at: nowIso(),
-      reminder_type: "Task due",
-      related_entity_type: "planner_task",
-      related_entity_id: task.id,
-      remind_at: remindAt,
-      channel: task.reminder_config?.channels?.[0] || "in-app",
-      status: "Pending",
-      payload_json: json({ task_id: task.id, title: task.title, due_at: task.due_at })
+    const channels = Array.isArray(task.reminder_config?.channels) && task.reminder_config.channels.length
+      ? task.reminder_config.channels
+      : ["in_app"];
+    [...new Set(channels.map((channel) => String(channel || "").trim()).filter(Boolean))].forEach((channel) => {
+      insert("planner_reminders", {
+        tenant_id: tenantId(req),
+        created_by: actorId(req),
+        created_at: nowIso(),
+        updated_at: nowIso(),
+        reminder_type: "Task due",
+        related_entity_type: "planner_task",
+        related_entity_id: task.id,
+        remind_at: remindAt,
+        channel,
+        status: "Pending",
+        payload_json: json({ task_id: task.id, title: task.title, due_at: task.due_at, channel })
+      });
     });
   }
 

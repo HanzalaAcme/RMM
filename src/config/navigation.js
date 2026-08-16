@@ -1,40 +1,54 @@
 import {
+  Activity,
   BarChart3,
+  BellRing,
+  BadgeDollarSign,
   BrainCircuit,
   BriefcaseBusiness,
   Building2,
   CalendarClock,
+  ClipboardCheck,
   Database,
+  ClipboardList,
+  ClipboardPenLine,
+  ContactRound,
   FileSignature,
   FileUp,
+  PhoneCall,
   KanbanSquare,
   LayoutDashboard,
   Link2,
   ListChecks,
   Megaphone,
+  PanelsTopLeft,
+  Send,
   Settings,
   ShieldCheck,
-  Users
+  Users,
+  UserRoundCog
 } from "lucide-react";
 import { isRecruitmentServicesUiEnabled } from "../modules/recruitment-services/flags.js";
 
 const recruitmentServicesNavItems = isRecruitmentServicesUiEnabled()
   ? [
-      { key: "recruitment-services", label: "Service Overview", icon: Building2 },
-      { key: "client-onboarding", label: "Client Onboarding", icon: FileUp },
-      { key: "client-accounts", label: "Client Accounts", icon: Building2 },
-      { key: "client-requirements", label: "Client Requirements", icon: BriefcaseBusiness },
-      { key: "service-assignments", label: "Service Assignments", icon: Users },
-      { key: "client-submissions", label: "Client Submissions", icon: FileUp },
-      { key: "placement-finance", label: "Placement Finance", icon: FileSignature }
+      { key: "recruitment-services", label: "Service Overview", icon: PanelsTopLeft },
+      { key: "client-onboarding", label: "Client Onboarding", icon: FileUp, hidden: true },
+      { key: "client-accounts", label: "Client Accounts", icon: ContactRound },
+      { key: "client-requirements", label: "Client Requirements", icon: ClipboardPenLine },
+      { key: "service-assignments", label: "Service Assignments", icon: UserRoundCog },
+      { key: "client-submissions", label: "Client Submissions", icon: Send },
+      { key: "placement-finance", label: "Placement Finance", icon: BadgeDollarSign }
     ]
   : [];
 const recruitmentServicesNavKeys = recruitmentServicesNavItems.map((item) => item.key);
 
 export const navItems = [
   { key: "command", label: "Command Center", icon: LayoutDashboard },
+  { key: "sales-command", label: "Sales Command Center", icon: LayoutDashboard },
+  { key: "dm-approvals", label: "Approvals", icon: ClipboardCheck },
   { key: "planner", label: "Planning Module", icon: CalendarClock },
   ...recruitmentServicesNavItems,
+  { key: "client-notifications", label: "Client Notification", icon: BellRing },
   { key: "requisitions", label: "Requisitions", icon: BriefcaseBusiness },
   { key: "job-postings", label: "Job Postings", icon: Megaphone },
   { key: "applicant-portal", label: "Applicant Portal", icon: FileUp },
@@ -47,134 +61,174 @@ export const navItems = [
   { key: "talent-pools", label: "Talent Pools", icon: Database },
   { key: "analytics", label: "Analytics", icon: BarChart3 },
   { key: "ai-insights", label: "AI Insights", icon: BrainCircuit },
+  { key: "ai-screening-tests", label: "AI Screening Tests", icon: ClipboardList },
+  { key: "ai-interview-calls", label: "AI Interview Calls", icon: PhoneCall },
   { key: "integrations", label: "Integrations", icon: Link2 },
-  { key: "admin", label: "Admin", icon: Settings },
+  { key: "operations", label: "Operations & Readiness", icon: Activity },
+  { key: "admin", label: "System Settings", icon: Settings },
   { key: "audit", label: "Audit", icon: ShieldCheck }
 ];
 
 export const navSections = [
-  { label: "Overview", keys: ["command", "planner", "analytics"] },
-  ...(isRecruitmentServicesUiEnabled() ? [{ label: "Client Services", keys: recruitmentServicesNavKeys }] : []),
+  { label: "Overview", keys: ["command", "sales-command", "dm-approvals", "planner", "analytics"] },
+  ...(isRecruitmentServicesUiEnabled() ? [{ label: "Client Services", keys: [...recruitmentServicesNavKeys, "client-notifications"] }] : []),
   { label: "Recruitment", keys: ["requisitions", "job-postings", "candidates", "pipeline", "interviews", "preboarding", "offers"] },
   { label: "Sourcing", keys: ["applicant-portal", "agencies", "talent-pools"] },
-  { label: "Intelligence", keys: ["ai-insights"] },
-  { label: "System", keys: ["integrations", "admin", "audit"] }
+  { label: "Intelligence", keys: ["ai-insights", "ai-screening-tests", "ai-interview-calls"] },
+  { label: "System", keys: ["operations", "integrations", "admin", "audit"] }
+];
+
+const blankDemoRoleProfile = (title, summary = "No modules have been assigned to this role yet.") => ({
+  defaultModule: "command",
+  nav: [],
+  title,
+  eyebrow: "Role",
+  summary,
+  description: summary,
+  cards: [],
+  tasks: []
+});
+
+const dmNav = [
+  "command",
+  "dm-approvals",
+  "planner",
+  "recruitment-services",
+  "client-accounts",
+  "client-requirements",
+  "service-assignments",
+  "client-submissions",
+  "placement-finance",
+  "client-notifications",
+  "requisitions",
+  "candidates",
+  "pipeline",
+  "interviews",
+  "preboarding",
+  "offers",
+  "analytics",
+  "ai-insights",
+  "ai-screening-tests",
+  "ai-interview-calls",
+  "audit"
+];
+
+const salesNav = [
+  "sales-command",
+  "planner",
+  "client-accounts",
+  "client-requirements",
+  "service-assignments",
+  "client-submissions",
+  "candidates",
+  "pipeline",
+  "interviews",
+  "offers",
+  "preboarding",
+  "placement-finance",
+  "analytics",
+  "ai-insights",
+  "ai-screening-tests",
+  "ai-interview-calls"
+];
+
+const recruiterNav = [
+  "command",
+  "planner",
+  "service-assignments",
+  "client-requirements",
+  "requisitions",
+  "candidates",
+  "pipeline",
+  "client-submissions",
+  "interviews",
+  "offers",
+  "preboarding",
+  "analytics",
+  "ai-insights",
+  "ai-screening-tests",
+  "ai-interview-calls"
 ];
 
 export const roleProfiles = {
   Admin: {
     defaultModule: "command",
-    nav: ["command", "planner", ...recruitmentServicesNavKeys, "requisitions", "job-postings", "applicant-portal", "candidates", "pipeline", "interviews", "preboarding", "offers", "agencies", "talent-pools", "analytics", "ai-insights", "integrations", "admin", "audit"],
-    summary: "Full enterprise administration, governance, audit, integrations, and hiring operations.",
+    nav: ["command", "planner", ...recruitmentServicesNavKeys, "requisitions", "job-postings", "applicant-portal", "candidates", "pipeline", "interviews", "preboarding", "offers", "agencies", "talent-pools", "analytics", "ai-insights", "ai-screening-tests", "ai-interview-calls", "operations", "integrations", "admin", "audit"],
+    title: "Super Admin Workspace",
+    eyebrow: "Super Admin",
+    summary: "Full system access across client services, recruitment delivery, approvals, governance, integrations, and performance.",
     cards: [
-      { label: "Tenant governance", value: "Admin", helper: "Roles, setup, master data" },
+      { label: "Access", value: "Full", helper: "All modules enabled" },
       { label: "Audit coverage", value: "Full", helper: "All activity and provider logs" },
-      { label: "Install readiness", value: "Enterprise", helper: "Security and integration checks" }
+      { label: "Controls", value: "System", helper: "Settings and master data" }
     ],
     tasks: [
-      { title: "Review admin configuration", copy: "Validate roles, departments, locations, feature flags, and scoring weights before production use.", target: "admin" },
-      { title: "Inspect integration readiness", copy: "Confirm provider adapters and local fallbacks are configured before go-live.", target: "integrations" },
-      { title: "Monitor audit evidence", copy: "Review workflow events and AI governance logs.", target: "audit" }
+      { title: "Review command center", copy: "Inspect client intake, requisition approvals, recruitment health, and SLA pressure.", target: "command" },
+      { title: "Inspect client services", copy: "Monitor commercial readiness, service assignments, submissions, and finance handoff.", target: "recruitment-services" },
+      { title: "Monitor governance", copy: "Review audit evidence, integrations, and master data readiness.", target: "audit" }
     ]
   },
-  "TA Lead": {
+  "Divisional Manager": {
     defaultModule: "command",
-    nav: ["command", "planner", ...recruitmentServicesNavKeys, "requisitions", "job-postings", "candidates", "pipeline", "interviews", "preboarding", "offers", "agencies", "talent-pools", "analytics", "ai-insights", "audit"],
-    summary: "Own hiring demand, SLA pressure, recruiter capacity, source quality, and offer movement.",
+    nav: dmNav,
+    title: "Divisional Manager Workspace",
+    eyebrow: "Operational owner",
+    summary: "Owns the RaaS360 lifecycle from client approval and requisition allocation through delivery quality, joining, invoice trigger approval, and executive analytics.",
+    description: "Client onboarding, requisition approval, recruiter allocation, shortlist quality review, delivery monitoring, invoice trigger approval, and operational reporting.",
     cards: [
-      { label: "Open demand", value: "Live", helper: "Requisition load and SLA" },
-      { label: "Source quality", value: "Tracked", helper: "Portal, agency, LinkedIn, referral" },
-      { label: "AI oversight", value: "Explainable", helper: "Shortlist and risk review" }
+      { label: "Client lifecycle", value: "Owner", helper: "Approvals, activation, clarification" },
+      { label: "Recruiter allocation", value: "Controls", helper: "Assign and reassign delivery owners" },
+      { label: "Invoice trigger", value: "Approves", helper: "Placement and commercial evidence" }
     ],
     tasks: [
-      { title: "Clear SLA risks", copy: "Review requisitions and pipeline stages that are aging fastest.", target: "requisitions" },
-      { title: "Balance recruiter load", copy: "Use the pipeline and analytics views to redirect sourcing effort.", target: "pipeline" },
-      { title: "Run AI optimizer", copy: "Use local AI ranking and explanations for high-volume roles.", target: "ai-insights" }
+      { title: "Review client registrations", copy: "Approve, reject, or request clarification before activating client accounts.", target: "dm-approvals" },
+      { title: "Approve new requisitions", copy: "Validate client requirements, priority, SLA, duplicate demand, and recruitment readiness.", target: "client-requirements" },
+      { title: "Review shortlists", copy: "Check match, salary, notice period, experience, and client expectations before submission.", target: "client-submissions" },
+      { title: "Approve invoice trigger", copy: "Confirm joined placements, fees, terms, taxes, discounts, and billing readiness.", target: "placement-finance" },
+      { title: "Monitor executive KPIs", copy: "Track clients, requisitions, recruiter performance, pipeline health, revenue, and SLA risk.", target: "analytics" }
+    ]
+  },
+  "Sales - Business Development Manager": {
+    defaultModule: "sales-command",
+    nav: salesNav,
+    title: "Sales - Business Development Manager Workspace",
+    eyebrow: "Account owner",
+    summary: "Owns assigned clients from lead qualification through requirements, recruiter assignment, client submissions, interviews, offers, joining follow-up, and Finance notification.",
+    description: "Sales can work only on assigned client accounts and Sales-owned requisitions. DM approval remains the upstream governance gate before activation and recruitment delivery can move forward.",
+    cards: [
+      { label: "Client scope", value: "Own only", helper: "Assigned accounts and requisitions" },
+      { label: "Delivery approval", value: "Sales lane", helper: "Shortlist forwarding and client coordination" },
+      { label: "Finance handoff", value: "Notify", helper: "No invoice approval access" }
+    ],
+    tasks: [
+      { title: "Manage assigned clients", copy: "Register clients, update account details, request clarification, and monitor DM activation status.", target: "client-accounts" },
+      { title: "Create client requisitions", copy: "Capture requirements, clarify scope, and prepare demand for DM governance review.", target: "client-requirements" },
+      { title: "Assign recruiters", copy: "Allocate recruiters only after DM-approved requirements enter the assignment lane.", target: "service-assignments" },
+      { title: "Forward client shortlists", copy: "Review submitted profiles for quality, fit, salary, notice, and client preference before sending to client.", target: "client-submissions" },
+      { title: "Coordinate interviews and offers", copy: "Track client feedback, interview movement, offer status, joining risk, and replacement readiness.", target: "interviews" },
+      { title: "Notify Finance", copy: "After verified joining, send the placement and commercial evidence to Finance for invoicing.", target: "placement-finance" }
     ]
   },
   Recruiter: {
-    defaultModule: "pipeline",
-    nav: ["command", "planner", ...recruitmentServicesNavKeys, "requisitions", "job-postings", "candidates", "pipeline", "interviews", "preboarding", "offers", "talent-pools", "ai-insights"],
-    summary: "Work active candidates, publish postings, move pipeline stages, schedule interviews, and prepare offers.",
+    defaultModule: "command",
+    nav: recruiterNav,
+    title: "Recruiter Command Center",
+    eyebrow: "Candidate delivery owner",
+    summary: "Owns assigned requisitions from acceptance through sourcing, screening, shortlist preparation, interviews, offers, joining confirmation, and post-joining follow-up.",
+    description: "Recruiter access is limited to assigned requisitions and candidate delivery work. Sales owns the client relationship, while DM keeps operational governance.",
     cards: [
-      { label: "Active candidates", value: "Pipeline", helper: "Daily movement and shortlist" },
-      { label: "Posting actions", value: "Live", helper: "Publish, sync, withdraw" },
-      { label: "Candidate comms", value: "Ready", helper: "Email drafts and follow-ups" }
+      { label: "Assignments", value: "Own", helper: "Assigned recruiter work only" },
+      { label: "Pipeline", value: "Delivery", helper: "Sourced, screened, shortlisted, interviewed" },
+      { label: "Joining", value: "Follow-up", helper: "Offer, pre-boarding, dropout risk" }
     ],
     tasks: [
-      { title: "Advance active candidates", copy: "Open the pipeline and move candidates through backend-owned stages.", target: "pipeline" },
-      { title: "Review candidate profiles", copy: "Inspect skills, consent, applications, and duplicate status.", target: "candidates" },
-      { title: "Prepare interview and offer actions", copy: "Schedule panels and trigger signature flows when configured.", target: "interviews" }
-    ]
-  },
-  "Hiring Manager": {
-    defaultModule: "requisitions",
-    nav: ["command", "planner", "requisitions", "candidates", "pipeline", "interviews", "analytics"],
-    summary: "Review role demand, approve requisitions, evaluate shortlists, and provide interview feedback.",
-    cards: [
-      { label: "Req ownership", value: "Assigned", helper: "Demand and approvals" },
-      { label: "Shortlist review", value: "Focused", helper: "Candidates by role" },
-      { label: "Feedback", value: "Required", helper: "Interview scorecards" }
-    ],
-    tasks: [
-      { title: "Review approval queue", copy: "Open requisitions that need hiring-manager decisions.", target: "requisitions" },
-      { title: "Inspect role pipeline", copy: "Review candidates grouped by requisition and stage.", target: "pipeline" },
-      { title: "Complete interview feedback", copy: "Use interview management to close feedback gaps.", target: "interviews" }
-    ]
-  },
-  Interviewer: {
-    defaultModule: "interviews",
-    nav: ["command", "planner", "interviews", "candidates", "pipeline"],
-    summary: "Focus on assigned interviews, candidate context, scorecards, and feedback completion.",
-    cards: [
-      { label: "Interview queue", value: "Focused", helper: "Scheduled panels" },
-      { label: "Scorecards", value: "Structured", helper: "Criteria-based review" },
-      { label: "PII scope", value: "Limited", helper: "Need-to-know access" }
-    ],
-    tasks: [
-      { title: "Open interview schedule", copy: "Review panel timing, candidate context, and feedback status.", target: "interviews" },
-      { title: "Check candidate context", copy: "View role-related candidate information without unnecessary PII.", target: "candidates" }
-    ]
-  },
-  Finance: {
-    defaultModule: "offers",
-    nav: ["command", "planner", ...recruitmentServicesNavKeys, "requisitions", "offers", "analytics", "audit"],
-    summary: "Review budget variance, offer approvals, compensation guardrails, and finance audit evidence.",
-    cards: [
-      { label: "Offer approvals", value: "Priority", helper: "Compensation guardrails" },
-      { label: "Budget control", value: "Tracked", helper: "Req and offer variance" },
-      { label: "Audit trail", value: "Visible", helper: "Approval evidence" }
-    ],
-    tasks: [
-      { title: "Review offer approvals", copy: "Open offers with compensation variance or pending finance approvals.", target: "offers" },
-      { title: "Inspect requisition budgets", copy: "Check role budgets and approval route evidence.", target: "requisitions" }
-    ]
-  },
-  Agency: {
-    defaultModule: "agencies",
-    nav: ["command", "planner", "requisitions", "agencies", "candidates"],
-    summary: "Track supplier submissions, SLA follow-ups, shortlist quality, and duplicate submission controls.",
-    cards: [
-      { label: "Supplier SLA", value: "Tracked", helper: "Submissions and follow-up" },
-      { label: "Open roles", value: "Visible", helper: "Agency-suitable demand" },
-      { label: "Shortlist quality", value: "Measured", helper: "Submission outcomes" }
-    ],
-    tasks: [
-      { title: "Review agency performance", copy: "Open partner metrics and SLA follow-up actions.", target: "agencies" },
-      { title: "Check open demand", copy: "Review requisitions suitable for partner sourcing.", target: "requisitions" }
-    ]
-  },
-  Candidate: {
-    defaultModule: "applicant-portal",
-    nav: ["applicant-portal"],
-    summary: "Applicant-facing job discovery and application submission.",
-    cards: [
-      { label: "Open roles", value: "Career portal", helper: "Apply from published jobs" },
-      { label: "Application status", value: "Tracked", helper: "SQL pipeline record" },
-      { label: "Consent", value: "Required", helper: "Resume and communication processing" }
-    ],
-    tasks: [
-      { title: "Open applicant portal", copy: "Browse published roles and submit a real application with resume upload.", target: "applicant-portal" }
+      { title: "Accept assigned requisitions", copy: "Open active service assignments, accept ownership, and mark recruitment started.", target: "service-assignments" },
+      { title: "Review requirements", copy: "Read JD, skills, budget, notice period, client preferences, and raise queries to Sales when unclear.", target: "client-requirements" },
+      { title: "Source and screen candidates", copy: "Add CVs, parse resumes, validate skills, salary, notice period, location, availability, and communication fit.", target: "candidates" },
+      { title: "Move candidate pipeline", copy: "Track suitable, rejected, hold, future-pipeline, interview, selected, offered, and joined movement.", target: "pipeline" },
+      { title: "Prepare Sales handoff", copy: "Move reviewed CV packets into Sales Handoff, then submit them to Sales with assessment, skill matrix, salary, notice, availability, and screening notes.", target: "client-submissions" },
+      { title: "Plan delivery work", copy: "Use the planning module for interviews, reminders, follow-ups, task deadlines, and recruiter-owned schedule movement.", target: "planner" },
+      { title: "Coordinate interviews and joining", copy: "Schedule interviews, collect feedback, update offer acceptance, pre-boarding, joining, and replacement risk.", target: "interviews" }
     ]
   }
 };

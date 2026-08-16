@@ -1,0 +1,158 @@
+import { DetectDocumentTextCommand, TextractClient } from "@aws-sdk/client-textract";
+import { ComprehendClient, DetectDominantLanguageCommand, DetectKeyPhrasesCommand, DetectPiiEntitiesCommand } from "@aws-sdk/client-comprehend";
+import { GetTranscriptionJobCommand, StartTranscriptionJobCommand, TranscribeClient } from "@aws-sdk/client-transcribe";
+import { BedrockAgentRuntimeClient, RetrieveCommand } from "@aws-sdk/client-bedrock-agent-runtime";
+import { InvokeEndpointCommand, SageMakerRuntimeClient } from "@aws-sdk/client-sagemaker-runtime";
+import { awsAiConfig } from "../../ai/aws-ai-config.js";
+
+function notConfigured(service) {
+  const error = new Error(`${service} is not configured for this environment.`);
+  error.code = "AWS_AI_NOT_CONFIGURED";
+  return error;
+}
+
+export class TextractDocumentProvider {
+  constructor({ env = process.env, client = null } = {}) {
+    this.config = awsAiConfig(env).textract;
+    this.client = client || new TextractClient({ region: awsAiConfig(env).region });
+  }
+
+  async extractText({ bytes }) {
+    if (!this.config.configured) throw notConfigured("Amazon Textract");
+    const body = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes || []);
+    if (!body.length || body.length > this.config.maxSyncBytes) {
+      const error = new Error("Document is empty or exceeds the configured synchronous Textract limit.");
+      error.code = "TEXTRACT_DOCUMENT_SIZE_INVALID";
+      throw error;
+    }
+    const response = await this.client.send(new DetectDocumentTextCommand({ Document: { Bytes: body } }));
+    const lines = (response.Blocks || [])
+      .filter((block) => block.BlockType === "LINE" && block.Text)
+      .map((block) => block.Text.trim())
+      .filter(Boolean);
+    return {
+      provider: "amazon-textract",
+      requestId: response.$metadata?.requestId || null,
+      text: lines.join("\n"),
+      pages: response.DocumentMetadata?.Pages || null,
+      lineCount: lines.length
+    };
+  }
+}
+
+export class ComprehendLanguageProvider {
+  constructor({ env = process.env, client = null } = {}) {
+    const root = awsAiConfig(env);
+    this.config = root.comprehend;
+    this.client = client || new ComprehendClient({ region: root.region });
+  }
+
+  async analyze({ text, includePii = true }) {
+    if (!this.config.configured) throw notConfigured("Amazon Comprehend");
+    const source = String(text || "").trim().slice(0, 90000);
+    if (!source) return { provider: "amazon-comprehend", language: this.config.languageCode, keyPhrases: [], piiEntities: [] };
+    const languageResponse = await this.client.send(new DetectDominantLanguageCommand({ Text: source.slice(0, 5000) }));
+    const language = languageResponse.Languages?.[0]?.LanguageCode || this.config.languageCode;
+    const [keyPhraseResponse, piiResponse] = await Promise.all([
+      this.client.send(new DetectKeyPhrasesCommand({ Text: source, LanguageCode: language })),
+      includePii
+        ? this.client.send(new DetectPiiEntitiesCommand({ Text: source, LanguageCode: language }))
+        : Promise.resolve({ Entities: [] })
+    ]);
+    return {
+      provider: "amazon-comprehend",
+      language,
+      keyPhrases: (keyPhraseResponse.KeyPhrases || []).map((item) => ({ text: item.Text, score: item.Score })),
+      piiEntities: (piiResponse.Entities || []).map((item) => ({
+        type: item.Type,
+        score: item.Score,
+        beginOffset: item.BeginOffset,
+        endOffset: item.EndOffset
+      }))
+    };
+  }
+}
+
+export class TranscribeInterviewProvider {
+  constructor({ env = process.env, client = null } = {}) {
+    const root = awsAiConfig(env);
+    this.config = root.transcribe;
+    this.client = client || new TranscribeClient({ region: root.region });
+  }
+
+  async start({ jobName, mediaUri, mediaFormat = "mp3" }) {
+    if (!this.config.configured) throw notConfigured("Amazon Transcribe");
+    const response = await this.client.send(new StartTranscriptionJobCommand({
+      TranscriptionJobName: jobName,
+      LanguageCode: this.config.languageCode,
+      MediaFormat: mediaFormat,
+      Media: { MediaFileUri: mediaUri },
+      OutputBucketName: this.config.outputBucket,
+      Settings: { ShowSpeakerLabels: true, MaxSpeakerLabels: 10 }
+    }));
+    return { provider: "amazon-transcribe", job: response.TranscriptionJob || null };
+  }
+
+  async status(jobName) {
+    if (!this.config.configured) throw notConfigured("Amazon Transcribe");
+    const response = await this.client.send(new GetTranscriptionJobCommand({ TranscriptionJobName: jobName }));
+    return { provider: "amazon-transcribe", job: response.TranscriptionJob || null };
+  }
+}
+
+export class BedrockKnowledgeBaseProvider {
+  constructor({ env = process.env, client = null } = {}) {
+    const root = awsAiConfig(env);
+    this.config = root.knowledgeBase;
+    this.client = client || new BedrockAgentRuntimeClient({ region: root.region });
+  }
+
+  async retrieve({ query, resultCount = this.config.resultCount }) {
+    if (!this.config.configured) throw notConfigured("Amazon Bedrock Knowledge Bases");
+    const response = await this.client.send(new RetrieveCommand({
+      knowledgeBaseId: this.config.knowledgeBaseId,
+      retrievalQuery: { text: String(query || "").trim() },
+      retrievalConfiguration: { vectorSearchConfiguration: { numberOfResults: resultCount } }
+    }));
+    return {
+      provider: "amazon-bedrock-knowledge-bases",
+      requestId: response.$metadata?.requestId || null,
+      results: (response.retrievalResults || []).map((item) => ({
+        text: item.content?.text || "",
+        score: item.score ?? null,
+        location: item.location || null,
+        metadata: item.metadata || {}
+      }))
+    };
+  }
+}
+
+export class SageMakerScoringProvider {
+  constructor({ env = process.env, client = null } = {}) {
+    const root = awsAiConfig(env);
+    this.config = root.sagemaker;
+    this.client = client || new SageMakerRuntimeClient({ region: root.region });
+  }
+
+  async score(payload) {
+    if (!this.config.configured) throw notConfigured("Amazon SageMaker");
+    const response = await this.client.send(new InvokeEndpointCommand({
+      EndpointName: this.config.endpointName,
+      ContentType: "application/json",
+      Accept: "application/json",
+      Body: Buffer.from(JSON.stringify(payload))
+    }));
+    const raw = new TextDecoder().decode(response.Body || new Uint8Array());
+    return {
+      provider: "amazon-sagemaker",
+      endpoint: this.config.endpointName,
+      requestId: response.$metadata?.requestId || null,
+      result: raw ? JSON.parse(raw) : {}
+    };
+  }
+}
+
+export function createTextractProvider(options = {}) {
+  const provider = new TextractDocumentProvider(options);
+  return provider.config.configured ? provider : null;
+}

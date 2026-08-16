@@ -4,11 +4,62 @@ import EmptyModule from "../../components/Common/EmptyModule.jsx";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import OperationalRecordPanel from "../../components/Common/OperationalRecordPanel.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
-import { getInterviewPriorities, overrideInterviewPriority, runInterviewPriority, scheduleInterview } from "../../services/staffApi.js";
+import { api } from "../../services/api.js";
+import { getInterviewPriorities, overrideInterviewPriority, queueScheduledInterviewToAi, runInterviewPriority, scheduleInterview } from "../../services/staffApi.js";
+import { runRecruitmentServicesAssignmentAction } from "../recruitment-services/api/index.js";
 
 function formatDate(value) {
   if (!value) return "Not set";
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
+}
+
+function formatDateTime(value, timezone) {
+  if (!value) return "Not set";
+  try {
+    return new Intl.DateTimeFormat("en", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: timezone || undefined,
+      timeZoneName: "short"
+    }).format(new Date(value));
+  } catch {
+    return new Intl.DateTimeFormat("en", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit"
+    }).format(new Date(value));
+  }
+}
+
+function interviewDuration(interview) {
+  const start = new Date(interview?.scheduled_start).getTime();
+  const end = new Date(interview?.scheduled_end).getTime();
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) return "Not set";
+  const minutes = Math.round((end - start) / 60000);
+  return minutes >= 60 && minutes % 60 === 0 ? `${minutes / 60} hr` : `${minutes} min`;
+}
+
+function feedbackProgress(interview) {
+  const panelists = Number(interview?.panelist_count || 0);
+  const scorecards = Number(interview?.scorecard_count || 0);
+  if (!panelists) return scorecards ? `${scorecards} submitted` : "Panel not assigned";
+  return `${scorecards} of ${panelists} submitted`;
+}
+
+function nextInterviewAction(interview) {
+  const outcome = String(interview?.outcome || "").toLowerCase();
+  if (outcome.includes("ai") && !hasAiScorecard(interview)) return "Complete AI interview and generate scorecard";
+  if (outcome === "scheduled") return "Confirm attendance, then collect panel feedback";
+  if (outcome === "feedback due") return "Chase outstanding scorecards and record decision";
+  if (outcome === "passed") return "Move the candidate to the next approved workflow";
+  if (outcome === "rejected") return "Confirm disposition and candidate communication";
+  if (outcome === "no show") return "Reschedule or close the interview";
+  return "Review the record and select the next workflow action";
 }
 
 function cx(...values) {
@@ -85,11 +136,17 @@ function slaTooltip(priority) {
 }
 
 const interviewOutcomeOptions = [
-  { label: "Scheduled", outcome: "Scheduled" },
+  { label: "Move to AI interview", outcome: "__ai_interview__" },
+  { label: "L1 Scheduled Interviews", outcome: "Scheduled" },
   { label: "Awaiting feedback", outcome: "Feedback due" },
   { label: "Completed - passed", outcome: "Passed" },
   { label: "Completed - rejected", outcome: "Rejected" },
   { label: "No show", outcome: "No Show" }
+];
+
+const noShowRecoveryOptions = [
+  { label: "Move to L1 Scheduled Interviews", outcome: "Scheduled" },
+  { label: "Reject candidate", outcome: "Rejected" }
 ];
 
 function PriorityMoveControl({ priority, onNavigate, onSchedule, onNeedsScheduling }) {
@@ -116,7 +173,7 @@ function PriorityMoveControl({ priority, onNavigate, onSchedule, onNeedsScheduli
   );
 }
 
-function InterviewMoveControl({ interview, onOutcome, compact = false }) {
+function InterviewMoveControl({ interview, onOutcome, onQueueAi, compact = false, options = interviewOutcomeOptions }) {
   const [target, setTarget] = useState("");
   const [busy, setBusy] = useState(false);
   if (!interview) return null;
@@ -124,7 +181,8 @@ function InterviewMoveControl({ interview, onOutcome, compact = false }) {
     if (!target) return;
     setBusy(true);
     try {
-      await onOutcome(interview, target);
+      if (target === "__ai_interview__") await onQueueAi(interview);
+      else await onOutcome(interview, target);
       setTarget("");
     } finally {
       setBusy(false);
@@ -140,7 +198,7 @@ function InterviewMoveControl({ interview, onOutcome, compact = false }) {
       )}
       <select value={target} onChange={(event) => setTarget(event.target.value)} aria-label={`Move ${interview.candidate_name} interview`}>
         <option value="">Choose destination</option>
-        {interviewOutcomeOptions.map((option) => (
+        {options.map((option) => (
           <option key={option.outcome} value={option.outcome}>{option.label}</option>
         ))}
       </select>
@@ -151,7 +209,41 @@ function InterviewMoveControl({ interview, onOutcome, compact = false }) {
   );
 }
 
-export default function InterviewsModule({ data, loading, search, onOutcome, onNavigate, onScheduled }) {
+function isAiInterview(interview) {
+  const type = String(interview?.type || "").toLowerCase();
+  const mode = String(interview?.mode || "").toLowerCase();
+  const outcome = String(interview?.outcome || "").toLowerCase();
+  return type.includes("ai ")
+    || mode.includes("ai ")
+    || outcome.includes("ai ")
+    || String(interview?.meeting_link || "").includes("/candidate/ai-interview/");
+}
+
+function canOpenCandidateAiLink(interview) {
+  const outcome = String(interview?.outcome || "").toLowerCase();
+  return isAiInterview(interview) && (
+    outcome.includes("queued")
+    || outcome.includes("ready")
+    || outcome.includes("consent")
+  );
+}
+
+function hasAiScorecard(interview) {
+  const outcome = String(interview?.outcome || "").toLowerCase();
+  return isAiInterview(interview) && (
+    outcome.includes("scorecard")
+    || ["passed", "rejected", "feedback due"].includes(outcome)
+  );
+}
+
+function aiInterviewScore(interview) {
+  const value = interview?.ai_interview_score;
+  if (value === null || value === undefined || value === "") return null;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? Math.max(0, Math.min(100, Math.round(numeric))) : null;
+}
+
+export default function InterviewsModule({ data, loading, role, search, onOutcome, onNavigate, onScheduled, detailId = null }) {
   const [selectedInterviewId, setSelectedInterviewId] = useState(null);
   const [activeTab, setActiveTab] = useState("Priority Queue");
   const [priorities, setPriorities] = useState([]);
@@ -160,19 +252,25 @@ export default function InterviewsModule({ data, loading, search, onOutcome, onN
   const [priorityError, setPriorityError] = useState("");
   const [scheduleRequest, setScheduleRequest] = useState(null);
   const [manualNeedsSchedulingIds, setManualNeedsSchedulingIds] = useState(() => new Set());
+  const [salesHandoffBusyId, setSalesHandoffBusyId] = useState(null);
+  const [salesHandoffMessage, setSalesHandoffMessage] = useState("");
+  const [salesHandoffApplicationIds, setSalesHandoffApplicationIds] = useState(() => new Set());
   const interviews = (data?.interviews || []).filter((interview) => {
     const haystack = `${interview.candidate_name} ${interview.req_code} ${interview.requisition_title} ${interview.type} ${interview.outcome}`.toLowerCase();
     return haystack.includes(search.toLowerCase());
   });
-  const tabs = ["Priority Queue", "Scheduled", "Needs Scheduling", "Awaiting Feedback", "Completed"];
+  const tabs = ["Priority Queue", "AI Interview Queue", "Awaiting Feedback", "L1 Scheduled Interviews", "Needs Scheduling", "Completed"];
   const tabbedInterviews = interviews.filter((interview) => {
-    if (activeTab === "Scheduled") return ["Scheduled"].includes(interview.outcome);
-    if (activeTab === "Needs Scheduling") return ["Draft", "Pending", "Needs Scheduling"].includes(interview.outcome);
+    if (activeTab === "AI Interview Queue") return isAiInterview(interview) && !["Passed", "Rejected"].includes(interview.outcome);
+    if (activeTab === "L1 Scheduled Interviews") return ["Scheduled"].includes(interview.outcome);
+    if (activeTab === "Needs Scheduling") return ["Draft", "Pending", "Needs Scheduling", "No Show"].includes(interview.outcome);
     if (activeTab === "Awaiting Feedback") return ["Feedback due", "Scheduled"].includes(interview.outcome);
-    if (activeTab === "Completed") return ["Passed", "Rejected", "No Show"].includes(interview.outcome);
+    if (activeTab === "Completed") return ["Passed", "Rejected"].includes(interview.outcome);
     return true;
   });
+  const noShowInterviews = interviews.filter((interview) => interview.outcome === "No Show");
   const selectedInterview = tabbedInterviews.find((interview) => interview.id === selectedInterviewId) || tabbedInterviews[0] || null;
+  const routeInterview = interviews.find((interview) => Number(interview.id) === Number(detailId)) || null;
   const selectedPriority = priorities.find((priority) => priority.application_id === selectedPriorityId) || priorities[0] || null;
 
   async function loadPriorities({ refresh = false } = {}) {
@@ -208,16 +306,25 @@ export default function InterviewsModule({ data, loading, search, onOutcome, onN
     return haystack.includes(search.toLowerCase());
   });
   const needsSchedulingPriorities = visiblePriorities.filter((priority) => (
-    priority.recommended_action === "Schedule interview" || manualNeedsSchedulingIds.has(priority.application_id)
+    String(priority.current_interview_status || "").trim().toLowerCase() === "needs scheduling"
+    || priority.recommended_action === "Schedule interview"
+    || manualNeedsSchedulingIds.has(priority.application_id)
   ));
+  const needsSchedulingCount = needsSchedulingPriorities.length + noShowInterviews.length;
   const selectedSchedulingPriority = needsSchedulingPriorities.find((priority) => priority.application_id === selectedPriorityId) || needsSchedulingPriorities[0] || null;
 
   const tabMeta = {
-    Scheduled: {
-      label: "Interview schedule",
+    "L1 Scheduled Interviews": {
+      label: "L1 Scheduled Interviews",
       count: tabbedInterviews.length,
       emptyTitle: "No interviews scheduled",
       emptyCopy: "Interviews will appear after candidates are moved into interview stages and calendar invitations are created through the scheduling workflow."
+    },
+    "AI Interview Queue": {
+      label: "AI-first interview queue",
+      count: tabbedInterviews.length,
+      emptyTitle: "No candidates queued for AI interview",
+      emptyCopy: "Candidates appear here only after an authorized user explicitly moves them from L1 Scheduled Interviews into AI interviewing."
     },
     "Awaiting Feedback": {
       label: "Feedback queue",
@@ -229,7 +336,7 @@ export default function InterviewsModule({ data, loading, search, onOutcome, onN
       label: "Completed interviews",
       count: tabbedInterviews.length,
       emptyTitle: "No completed interviews yet",
-      emptyCopy: "Completed interview outcomes will appear here after recruiters or panels mark them passed, rejected, or no show."
+      emptyCopy: "Completed interview outcomes will appear here after recruiters or panels mark them passed or rejected."
     }
   };
 
@@ -243,8 +350,15 @@ export default function InterviewsModule({ data, loading, search, onOutcome, onN
     });
     await loadPriorities({ refresh: true });
     await onScheduled?.(result?.created_interview_id);
-    setActiveTab("Scheduled");
+    setActiveTab("L1 Scheduled Interviews");
     if (result?.created_interview_id) setSelectedInterviewId(result.created_interview_id);
+  }
+
+  async function queueForAi(interview) {
+    await queueScheduledInterviewToAi(interview);
+    await onScheduled?.(interview.id);
+    setActiveTab("AI Interview Queue");
+    setSelectedInterviewId(interview.id);
   }
 
   function movePriorityToNeedsScheduling(priority) {
@@ -255,6 +369,139 @@ export default function InterviewsModule({ data, loading, search, onOutcome, onN
     });
     setSelectedPriorityId(priority.application_id);
     setActiveTab("Needs Scheduling");
+  }
+
+  async function moveInterviewOutcome(interview, outcome) {
+    await onOutcome(interview, outcome);
+    if (detailId) onNavigate?.("/app/interviews");
+  }
+
+  async function movePassedL1ToSalesHandoff(interview) {
+    if (salesHandoffApplicationIds.has(interview.application_id)) {
+      onNavigate?.("/app/client-submissions");
+      return;
+    }
+    if (interview.outcome !== "Passed" || isAiInterview(interview)) return;
+    setSalesHandoffBusyId(interview.id);
+    setSalesHandoffMessage("");
+    try {
+      const requisition = await api(`/api/requisitions/${encodeURIComponent(interview.requisition_id)}`);
+      const assignmentId = requisition?.service_assignment?.id || requisition?.service_assignment_id;
+      if (!assignmentId) throw new Error("This requisition does not have an active recruiter assignment for Sales Handoff.");
+      const result = await runRecruitmentServicesAssignmentAction(assignmentId, "submit-to-sales", {
+        reason: "Candidate passed the completed L1 interview and was moved to Sales Handoff.",
+        notes: `${interview.candidate_name} passed the L1 interview for ${interview.req_code}. The interview-backed profile is ready for Sales review.`,
+        application_ids: [Number(interview.application_id)],
+        candidate_ids: [Number(interview.candidate_id)],
+        metadata: {
+          source: "interview_completed_queue",
+          interview_id: Number(interview.id),
+          interview_outcome: interview.outcome,
+          requisition_id: Number(interview.requisition_id)
+        }
+      });
+      setSalesHandoffApplicationIds((current) => new Set(current).add(interview.application_id));
+      setSalesHandoffMessage(`${interview.candidate_name} moved to Sales Handoff${result?.submission?.submission_code ? ` as ${result.submission.submission_code}` : ""}.`);
+    } catch (error) {
+      setSalesHandoffMessage(error.message || "The candidate could not be moved to Sales Handoff.");
+    } finally {
+      setSalesHandoffBusyId(null);
+    }
+  }
+
+  if (detailId) {
+    return (
+      <>
+        <ModuleHeader
+          eyebrow="Interview workspace"
+          title="Interview Detail"
+          description="Review the full interview packet, candidate context, AI scorecard readiness, scheduling state, panel ownership, and next workflow action."
+          action={<button className="secondary-button" type="button" onClick={() => onNavigate?.("/app/interviews")}>Back to interviews</button>}
+        />
+        {!routeInterview ? (
+          <EmptyModule
+            icon={CalendarClock}
+            title="Interview record not found"
+            copy="The selected interview is not available in the current interview queue data. Return to Interview Management and choose an active record."
+            framed
+          />
+        ) : (
+          <div className="interview-detail-page">
+            <section className="panel interview-detail-hero">
+              <div className="panel-heading">
+                <div>
+                  <span>{isAiInterview(routeInterview) ? "AI-first interview packet" : "Panel interview packet"}</span>
+                  <h2>{routeInterview.candidate_name}</h2>
+                  <p>{routeInterview.req_code} - {routeInterview.requisition_title}</p>
+                </div>
+                <StatusPill value={routeInterview.outcome} />
+              </div>
+              <p className="interview-detail-overview">
+                {routeInterview.candidate_name} is scheduled against {routeInterview.requisition_title || "the selected requisition"} with a {routeInterview.type || "structured interview"} flow. Use this page to confirm the interview state, review AI or panel guidance, and move the candidate without squeezing the queue view.
+              </p>
+              <div className="detail-grid interview-detail-grid">
+                <div><span>Type</span><strong>{routeInterview.type || "Not set"}</strong></div>
+                <div><span>Scheduled start</span><strong>{formatDateTime(routeInterview.scheduled_start, routeInterview.timezone)}</strong></div>
+                <div><span>Duration</span><strong>{interviewDuration(routeInterview)}</strong></div>
+                <div><span>Mode</span><strong>{routeInterview.mode || "Not set"}</strong></div>
+                <div><span>Location</span><strong>{routeInterview.location || routeInterview.meeting_link || "Not set"}</strong></div>
+                <div><span>Requisition</span><strong>{routeInterview.req_code || "Not set"}</strong></div>
+              </div>
+              <div className="interview-detail-actions">
+                {routeInterview.meeting_link && isAiInterview(routeInterview) && (
+                  <button className="primary-button secondary-primary" type="button" onClick={() => window.open(routeInterview.meeting_link, "_blank", "noopener,noreferrer")}>
+                    Open AI candidate link
+                  </button>
+                )}
+                <button className="secondary-button" type="button" onClick={() => onNavigate?.(`/app/candidates/${routeInterview.candidate_id}`)}>Open candidate profile</button>
+                <button className="secondary-button" type="button" onClick={() => onNavigate?.(`/app/requisitions/${routeInterview.requisition_id}`)}>Open requisition</button>
+              </div>
+            </section>
+            <OperationalRecordPanel
+              title="Interview decision workspace"
+              subtitle={`${routeInterview.candidate_name} - ${routeInterview.req_code}`}
+              status={routeInterview.outcome}
+              metrics={[
+                { label: "Application stage", value: routeInterview.stage || "Not set" },
+                { label: "Candidate match score", value: routeInterview.score ?? "Not scored" },
+                { label: "Panelists assigned", value: Number(routeInterview.panelist_count || 0) },
+                { label: "Feedback progress", value: feedbackProgress(routeInterview) }
+              ]}
+              sections={[
+                { title: "Workflow context", copy: routeInterview.outcome === "AI Interview Queued" ? "This interview is queued for the AI-first gate. The candidate should complete the AI link or call before panel movement and human feedback closure." : routeInterview.outcome === "Scheduled" ? "The slot is scheduled. Track attendance, collect structured feedback, and move the outcome once the panel decision is known." : "Review the recorded outcome and keep the candidate pipeline synchronized with the interview decision." },
+                { title: "Ownership and contact", rows: [
+                  { label: "Candidate email", value: routeInterview.candidate_email },
+                  { label: "Hiring manager", value: routeInterview.hiring_manager },
+                  { label: "Recruiter owner", value: routeInterview.recruiter_name || "Not assigned" }
+                ]},
+                { title: "Decision readiness", rows: [
+                  { label: "Structured scorecard average", value: routeInterview.scorecard_average ?? "Not submitted" },
+                  { label: "Latest feedback", value: routeInterview.last_feedback_at ? formatDateTime(routeInterview.last_feedback_at, routeInterview.timezone) : "Not submitted" },
+                  { label: "Next required action", value: nextInterviewAction(routeInterview) }
+                ]},
+                { title: "AI recommendation", copy: isAiInterview(routeInterview) ? "AI-first interview records should produce a transcript-backed scorecard before the recruiter or sales team moves the profile forward." : "Panel interviews should use structured role criteria and preserve feedback evidence for downstream offer, client submission, or rejection decisions." }
+              ]}
+              actions={[
+                { label: "Mark feedback due", onClick: () => moveInterviewOutcome(routeInterview, "Feedback due") },
+                { label: "Mark passed", onClick: () => moveInterviewOutcome(routeInterview, "Passed") },
+                ...(role === "Recruiter" && routeInterview.outcome === "Passed" && !isAiInterview(routeInterview) ? [{
+                  label: salesHandoffApplicationIds.has(routeInterview.application_id) ? "Open Sales Handoff" : salesHandoffBusyId === routeInterview.id ? "Moving to Sales Handoff" : "Move to Sales Handoff",
+                  onClick: () => movePassedL1ToSalesHandoff(routeInterview),
+                  disabled: salesHandoffBusyId === routeInterview.id
+                }] : []),
+                { label: "Reject", ghost: true, onClick: () => moveInterviewOutcome(routeInterview, "Rejected") },
+                { label: "No show", ghost: true, onClick: () => moveInterviewOutcome(routeInterview, "No Show") }
+              ]}
+            >
+              {salesHandoffMessage && <div className="form-success-summary" role="status">{salesHandoffMessage}</div>}
+              <div className="interview-detail-move-row">
+                <InterviewMoveControl interview={routeInterview} onOutcome={moveInterviewOutcome} onQueueAi={queueForAi} />
+              </div>
+            </OperationalRecordPanel>
+          </div>
+        )}
+      </>
+    );
   }
 
   return (
@@ -271,12 +518,18 @@ export default function InterviewsModule({ data, loading, search, onOutcome, onN
           </button>
         ))}
       </div>
+      {role === "Recruiter" && (
+        <div className="recruiter-scope-filter">
+          <span>Recruiter filter</span>
+          <strong>My assigned interview queue only</strong>
+        </div>
+      )}
       {activeTab === "Priority Queue" && (
         <div className="candidate-workspace priority-workspace">
           <section className="panel" id="interview-priority-queue" data-action-target="interview-priority-queue" tabIndex={-1}>
             <div className="panel-heading">
               <div>
-                <span>AI-assisted prioritization - recruiter decision required</span>
+                <span>AI-assisted prioritization - authorized workflow decision required</span>
                 <h2>AI Interview Priority Planner</h2>
               </div>
               <div className="row-actions">
@@ -297,7 +550,19 @@ export default function InterviewsModule({ data, loading, search, onOutcome, onN
                   </thead>
                   <tbody>
                     {visiblePriorities.map((priority, index) => (
-                      <tr key={priority.application_id} className={selectedPriority?.application_id === priority.application_id ? "selected" : ""} onClick={() => setSelectedPriorityId(priority.application_id)}>
+                      <tr
+                        key={priority.application_id}
+                        className={selectedPriority?.application_id === priority.application_id ? "selected" : ""}
+                        tabIndex={0}
+                        aria-label={`Open candidate details for ${priority.candidate_name}`}
+                        onClick={() => onNavigate(`/app/candidates/${priority.candidate_id}`)}
+                        onKeyDown={(event) => {
+                          if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                            event.preventDefault();
+                            onNavigate(`/app/candidates/${priority.candidate_id}`);
+                          }
+                        }}
+                      >
                         <td>#{index + 1}</td>
                         <td>
                           <button className="record-link" type="button" onClick={(event) => { event.stopPropagation(); onNavigate(`/app/candidates/${priority.candidate_id}`); }}>{priority.candidate_name}</button>
@@ -351,16 +616,46 @@ export default function InterviewsModule({ data, loading, search, onOutcome, onN
             <span>Scheduling queue</span>
             <h2>Needs scheduling</h2>
           </div>
-          <StatusPill value={priorityLoading ? "Pending" : `${needsSchedulingPriorities.length} candidates`} />
+          <StatusPill value={priorityLoading ? "Pending" : `${needsSchedulingCount} candidates`} />
         </div>
         {priorityError && <div className="form-error-summary">{priorityError}</div>}
-        {needsSchedulingPriorities.length === 0 ? (
+        {needsSchedulingCount === 0 ? (
           <EmptyModule
             icon={CalendarClock}
             title="No candidates need scheduling"
-            copy="Candidates that the local interview planner marks as ready for scheduling will appear here with their recruiter-facing priority explanation."
+            copy="Candidates that the local interview planner marks as ready for scheduling or no-show follow-up will appear here with recruiter-facing recovery actions."
           />
         ) : (
+          <>
+          {noShowInterviews.length > 0 && (
+            <div className="table-wrap priority-table-wrap">
+              <table className="priority-grid-table">
+                <thead>
+                  <tr><th>Candidate</th><th>Requisition</th><th>Previous schedule</th><th>Status</th><th>Recovery action</th></tr>
+                </thead>
+                <tbody>
+                  {noShowInterviews.map((interview) => (
+                    <tr key={interview.id} className={selectedInterviewId === interview.id ? "selected" : ""} onClick={() => onNavigate(`/app/interviews/${interview.id}`)}>
+                      <td>
+                        <button className="record-link" type="button" onClick={(event) => { event.stopPropagation(); onNavigate(`/app/interviews/${interview.id}`); }}>{interview.candidate_name}</button>
+                        <span>{interview.candidate_email}</span>
+                      </td>
+                      <td>
+                        <button className="record-link" type="button" onClick={(event) => { event.stopPropagation(); onNavigate(`/app/requisitions/${interview.requisition_id}`); }}>{interview.req_code}</button>
+                        <span>{interview.requisition_title}</span>
+                      </td>
+                      <td>{formatDate(interview.scheduled_start)}<span>{interview.timezone}</span></td>
+                      <td><StatusPill value="No Show" /></td>
+                      <td onClick={(event) => event.stopPropagation()}>
+                        <InterviewMoveControl interview={interview} onOutcome={onOutcome} options={noShowRecoveryOptions} compact />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {needsSchedulingPriorities.length > 0 && (
           <div className="table-wrap priority-table-wrap">
             <table className="priority-grid-table">
               <thead>
@@ -394,6 +689,8 @@ export default function InterviewsModule({ data, loading, search, onOutcome, onN
               </tbody>
             </table>
           </div>
+          )}
+          </>
         )}
       </section>
       {selectedSchedulingPriority && (
@@ -414,7 +711,7 @@ export default function InterviewsModule({ data, loading, search, onOutcome, onN
       <section className="panel" id="interview-queue" data-action-target="interview-queue" tabIndex={-1}>
         <div className="panel-heading">
           <div>
-            <span>Calendar queue</span>
+            <span>{activeTab === "AI Interview Queue" ? "AI-first gate" : "Calendar queue"}</span>
             <h2>{tabMeta[activeTab]?.label || "Interview schedule"}</h2>
           </div>
           <StatusPill value={loading ? "Pending" : `${tabMeta[activeTab]?.count ?? tabbedInterviews.length} interviews`} />
@@ -429,23 +726,52 @@ export default function InterviewsModule({ data, loading, search, onOutcome, onN
           <div className="table-wrap">
             <table>
               <thead>
-                <tr><th>Candidate</th><th>Requisition</th><th>Type</th><th>Schedule</th><th>Mode</th><th>Outcome</th><th>Action</th></tr>
+                <tr>
+                  <th>Candidate</th><th>Requisition</th><th>Type</th><th>Schedule</th>
+                  <th>{activeTab === "AI Interview Queue" ? "Score" : "Mode"}</th><th>Outcome</th>
+                  {activeTab === "AI Interview Queue" && <th>AI tools</th>}
+                  <th>Workflow</th>
+                </tr>
               </thead>
               <tbody>
                 {tabbedInterviews.map((interview) => (
-                  <tr key={interview.id} className={selectedInterview?.id === interview.id ? "selected" : ""} onClick={() => setSelectedInterviewId(interview.id)}>
+                  <tr key={interview.id} className={selectedInterview?.id === interview.id ? "selected" : ""} onClick={() => onNavigate(`/app/interviews/${interview.id}`)}>
                     <td><button className="record-link" type="button" onClick={(event) => { event.stopPropagation(); onNavigate(`/app/interviews/${interview.id}`); }}>{interview.candidate_name}</button><span>{interview.candidate_email}</span></td>
                     <td>{interview.req_code}<span>{interview.requisition_title}</span></td>
                     <td>{interview.type}<span>Score {interview.score}</span></td>
                     <td>{formatDate(interview.scheduled_start)}<span>{interview.timezone}</span></td>
-                    <td>{interview.mode}<span>{interview.location}</span></td>
+                    <td>{activeTab === "AI Interview Queue"
+                      ? <>{aiInterviewScore(interview) === null ? "Awaiting completion" : `${aiInterviewScore(interview)} / 100`}<span>{aiInterviewScore(interview) === null ? "Score appears after the AI interview is finished" : "Completed AI interview score"}</span></>
+                      : <>{interview.mode}<span>{interview.location}</span></>}</td>
                     <td><StatusPill value={interview.outcome} /></td>
-                    <td>
-                      <div className="row-actions">
-                        <button className="small-action ghost-action" type="button" onClick={(event) => { event.stopPropagation(); onNavigate(`/app/interviews/${interview.id}`); }}>Open</button>
-                        <div onClick={(event) => event.stopPropagation()}>
-                          <InterviewMoveControl interview={interview} onOutcome={onOutcome} compact />
+                    {activeTab === "AI Interview Queue" && (
+                      <td>
+                        <div className="row-actions">
+                          {canOpenCandidateAiLink(interview) && interview.meeting_link && (
+                            <button className="small-action" type="button" onClick={(event) => { event.stopPropagation(); window.open(interview.meeting_link, "_blank", "noopener,noreferrer"); }}>Open AI link</button>
+                          )}
+                          {hasAiScorecard(interview) && (
+                            <button className="small-action" type="button" onClick={(event) => { event.stopPropagation(); onNavigate(`/app/interviews/${interview.id}`); }}>View scorecard</button>
+                          )}
                         </div>
+                      </td>
+                    )}
+                    <td>
+                      <div onClick={(event) => event.stopPropagation()}>
+                        {role === "Recruiter" && activeTab === "Completed" && interview.outcome === "Passed" && !isAiInterview(interview) && (
+                          <button
+                            className="small-action"
+                            type="button"
+                            disabled={salesHandoffBusyId === interview.id}
+                            onClick={() => movePassedL1ToSalesHandoff(interview)}
+                          >
+                            <BriefcaseBusiness size={14} />
+                            {salesHandoffApplicationIds.has(interview.application_id)
+                              ? "Open Sales Handoff"
+                              : salesHandoffBusyId === interview.id ? "Moving" : "Move to Sales Handoff"}
+                          </button>
+                        )}
+                        <InterviewMoveControl interview={interview} onOutcome={onOutcome} onQueueAi={queueForAi} compact />
                       </div>
                     </td>
                   </tr>
@@ -455,44 +781,11 @@ export default function InterviewsModule({ data, loading, search, onOutcome, onN
           </div>
         )}
       </section>
-      {selectedInterview && (
-        <div className="interview-detail-stack">
-          <section className="panel interview-workflow-panel">
-            <InterviewMoveControl interview={selectedInterview} onOutcome={onOutcome} />
-          </section>
-          <OperationalRecordPanel
-            title={selectedInterview.candidate_name}
-            subtitle={`${selectedInterview.req_code} - ${selectedInterview.requisition_title}`}
-            status={selectedInterview.outcome}
-            metrics={[
-              { label: "Type", value: selectedInterview.type },
-              { label: "Score", value: selectedInterview.score },
-              { label: "Mode", value: selectedInterview.mode },
-              { label: "Schedule", value: formatDate(selectedInterview.scheduled_start) }
-            ]}
-            sections={[
-              { title: "Candidate and panel", rows: [
-                { label: "Candidate email", value: selectedInterview.candidate_email },
-                { label: "Hiring manager", value: selectedInterview.hiring_manager },
-                { label: "Timezone", value: selectedInterview.timezone },
-                { label: "Location", value: selectedInterview.location }
-              ]},
-              { title: "AI interview guidance", copy: selectedInterview.outcome === "Scheduled" ? "Collect structured feedback within the configured SLA and keep scorecard criteria tied to job skills." : "Review scorecard comments and align the next stage decision with the panel outcome." }
-            ]}
-            actions={[
-              { label: "Mark feedback due", onClick: () => onOutcome(selectedInterview, "Feedback due") },
-              { label: "Mark passed", onClick: () => onOutcome(selectedInterview, "Passed") },
-              { label: "Reject", ghost: true, onClick: () => onOutcome(selectedInterview, "Rejected") },
-              { label: "No show", ghost: true, onClick: () => onOutcome(selectedInterview, "No Show") }
-            ]}
-          />
-        </div>
-      )}
       </div>
       )}
       <section className="panel module-note">
-        <h2>Scheduling policy</h2>
-        <p>{data?.scheduling_policy?.provider || "Microsoft Graph"} is the planned calendar provider. Feedback is expected within {data?.scheduling_policy?.feedback_due_hours || 24} hours after the interview.</p>
+        <h2>Interview movement</h2>
+        <p>Scheduled profiles land here from requisitions, recruiter assignments, and client shortlist decisions. Use this module to confirm the slot, chase panel feedback within {data?.scheduling_policy?.feedback_due_hours || 24} hours, and move the candidate back into the pipeline as passed, rejected, no-show, or feedback due. Calendar handoff is prepared for {data?.scheduling_policy?.provider || "Internal planner / EventBridge-ready scheduler"}.</p>
       </section>
       <ScheduleInterviewDialog
         priority={scheduleRequest}
@@ -541,7 +834,7 @@ function PriorityExplanationPanel({ priority, onNavigate, onSchedule, onOverride
           label: item.label || key,
           value: `${Math.round((item.normalized || 0) * 100)}% at ${Math.round((item.weight || 0) * 100)}% weight`
         })) },
-        { title: "Governance", copy: `Formula ${priority.formula_version}. AI-assisted prioritization - recruiter decision required. Protected attributes are excluded.` }
+        { title: "Governance", copy: `Formula ${priority.formula_version}. AI-assisted prioritization requires an authorized Sales or Recruiter decision. Protected attributes are excluded.` }
       ]}
       actions={[
         { label: "Schedule interview", onClick: onSchedule },
@@ -619,7 +912,7 @@ function ScheduleInterviewDialog({ priority, onClose, onSubmit }) {
         </div>
         <div className="modal-actions requisition-dialog__footer">
           <button type="button" onClick={onClose}>Cancel</button>
-          <button className="primary-button" type="submit" disabled={busy}>{busy ? <Loader2 className="spin" size={16} /> : <CalendarClock size={16} />} Create interview</button>
+          <button className="primary-button" type="submit" disabled={busy}>{busy ? <Loader2 className="spin" size={16} /> : <CalendarClock size={16} />} Add to L1 Scheduled Interviews</button>
         </div>
       </form>
     </div>

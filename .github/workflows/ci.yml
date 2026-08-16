@@ -1,18 +1,52 @@
 name: RMM CI
 
 on:
+  workflow_call:
   push:
   pull_request:
 
 jobs:
   build-test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: rmm_ci
+          POSTGRES_USER: rmm_ci
+          POSTGRES_PASSWORD: rmm_ci_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U rmm_ci -d rmm_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      NODE_ENV: test
+      RMM_DB_DRIVER: postgres
+      DATABASE_URL: postgresql://rmm_ci:rmm_ci_password@127.0.0.1:5432/rmm_ci
+      PGSSL: "false"
+      RMM_SEED_DEMO: "true"
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with:
-          node-version: 24
+          node-version: 22
           cache: npm
       - run: npm ci
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=high
+      - name: Generate CycloneDX software bill of materials
+        run: npm sbom --sbom-format=cyclonedx > acme-rmm-sbom.cdx.json
       - run: npm test
       - run: npm run build
+
+      - name: Upload software bill of materials
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acme-rmm-sbom
+          path: acme-rmm-sbom.cdx.json
+          if-no-files-found: error
+          retention-days: 30

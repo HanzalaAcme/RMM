@@ -3,7 +3,7 @@ import express from "express";
 export function createPipelineRouter({ requireStaff, requireRole, pipelineRows, roleFromReq, STAGES }) {
   const router = express.Router();
 
-  router.get("/pipeline", requireStaff, requireRole("Admin", "TA Lead", "Recruiter", "Hiring Manager", "Interviewer"), (req, res) => {
+  router.get("/pipeline", requireStaff, requireRole("Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager", "Recruiter", "Hiring Manager", "Interviewer"), (req, res) => {
     const filters = {
       stage: typeof req.query.stage === "string" ? req.query.stage : "All",
       source: typeof req.query.source === "string" ? req.query.source : "All",

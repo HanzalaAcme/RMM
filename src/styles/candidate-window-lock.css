@@ -1,0 +1,664 @@
+/*
+  Candidate directory final sizing.
+  This file is imported last so it owns the candidate module height rules.
+  The grid row determines the shared height, both cards stretch to that row,
+  and only the left-side list scrolls inside the card.
+*/
+@media (min-width: 900px) {
+  .module-candidates .candidate-workspace,
+  .focused-layout.module-candidates .candidate-workspace,
+  .focused-layout[class*="module-candidates"] .candidate-workspace {
+    align-items: stretch !important;
+    grid-auto-rows: minmax(920px, auto) !important;
+  }
+
+  .module-candidates .candidate-workspace > .candidate-directory-panel,
+  .focused-layout.module-candidates .candidate-workspace > .candidate-directory-panel,
+  .focused-layout[class*="module-candidates"] .candidate-workspace > .candidate-directory-panel,
+  .module-candidates .candidate-workspace > .candidate-profile-panel,
+  .focused-layout.module-candidates .candidate-workspace > .candidate-profile-panel,
+  .focused-layout[class*="module-candidates"] .candidate-workspace > .candidate-profile-panel {
+    align-self: stretch !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 920px !important;
+    min-height: 920px !important;
+    max-block-size: none !important;
+    max-height: none !important;
+  }
+
+  .module-candidates .candidate-workspace > #candidate-directory.candidate-directory-panel,
+  .focused-layout.module-candidates .candidate-workspace > #candidate-directory.candidate-directory-panel,
+  .focused-layout[class*="module-candidates"] .candidate-workspace > #candidate-directory.candidate-directory-panel {
+    align-self: stretch !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 920px !important;
+    min-height: 920px !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+
+  .module-candidates .candidate-workspace > .candidate-directory-panel,
+  .focused-layout.module-candidates .candidate-workspace > .candidate-directory-panel,
+  .focused-layout[class*="module-candidates"] .candidate-workspace > .candidate-directory-panel {
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+  }
+
+  .module-candidates .candidate-workspace > .candidate-profile-panel,
+  .focused-layout.module-candidates .candidate-workspace > .candidate-profile-panel,
+  .focused-layout[class*="module-candidates"] .candidate-workspace > .candidate-profile-panel {
+    position: static !important;
+  }
+
+  .module-candidates .candidate-workspace > .candidate-directory-panel > .candidate-directory-list,
+  .focused-layout.module-candidates .candidate-workspace > .candidate-directory-panel > .candidate-directory-list,
+  .focused-layout[class*="module-candidates"] .candidate-workspace > .candidate-directory-panel > .candidate-directory-list {
+    flex: 1 1 auto !important;
+    contain: size !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  .module-candidates .candidate-workspace > #candidate-directory.candidate-directory-panel > .candidate-directory-list,
+  .focused-layout.module-candidates .candidate-workspace > #candidate-directory.candidate-directory-panel > .candidate-directory-list,
+  .focused-layout[class*="module-candidates"] .candidate-workspace > #candidate-directory.candidate-directory-panel > .candidate-directory-list {
+    flex: 1 1 auto !important;
+    contain: size !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  /* Filtered result sets must stay content-sized. Without an explicit grid
+     packing rule a single matching card stretches across the directory's
+     tall six-card viewport, which also enlarges its button reflection. */
+  .module-candidates .candidate-directory-list,
+  .focused-layout.module-candidates .candidate-directory-list,
+  .focused-layout[class*="module-candidates"] .candidate-directory-list {
+    align-content: start !important;
+    align-items: start !important;
+    grid-auto-rows: max-content !important;
+  }
+
+  .module-candidates .candidate-directory-list > .candidate-directory-card,
+  .focused-layout.module-candidates .candidate-directory-list > .candidate-directory-card,
+  .focused-layout[class*="module-candidates"] .candidate-directory-list > .candidate-directory-card {
+    align-self: start !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+  }
+
+  .module-candidates .candidate-directory-card > .candidate-directory-main,
+  .focused-layout.module-candidates .candidate-directory-card > .candidate-directory-main,
+  .focused-layout[class*="module-candidates"] .candidate-directory-card > .candidate-directory-main {
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+  }
+}
+
+@media (min-width: 900px) {
+  .focused-layout.module-pipeline .focused-main > .candidate-workspace,
+  .focused-layout[class*="module-pipeline"] .focused-main > .candidate-workspace,
+  .focused-layout.module-offers .focused-main > .candidate-workspace,
+  .focused-layout[class*="module-offers"] .focused-main > .candidate-workspace,
+  .focused-layout.module-preboarding .focused-main > .candidate-workspace,
+  .focused-layout[class*="module-preboarding"] .focused-main > .candidate-workspace,
+  .focused-layout.module-agencies .focused-main > .candidate-workspace,
+  .focused-layout[class*="module-agencies"] .focused-main > .candidate-workspace,
+  .focused-layout.module-talent-pools .focused-main > .candidate-workspace,
+  .focused-layout[class*="module-talent-pools"] .focused-main > .candidate-workspace {
+    align-items: stretch !important;
+    align-content: stretch !important;
+    grid-auto-rows: minmax(860px, auto) !important;
+    min-block-size: 860px !important;
+  }
+
+  .focused-layout.module-pipeline .focused-main > .candidate-workspace > #pipeline-board.panel,
+  .focused-layout[class*="module-pipeline"] .focused-main > .candidate-workspace > #pipeline-board.panel,
+  .focused-layout.module-offers .focused-main > .candidate-workspace > #offer-ledger.panel,
+  .focused-layout[class*="module-offers"] .focused-main > .candidate-workspace > #offer-ledger.panel,
+  .focused-layout.module-preboarding .focused-main > .candidate-workspace > #preboarding-queue.panel,
+  .focused-layout[class*="module-preboarding"] .focused-main > .candidate-workspace > #preboarding-queue.panel,
+  .focused-layout.module-agencies .focused-main > .candidate-workspace > #agency-records.panel,
+  .focused-layout[class*="module-agencies"] .focused-main > .candidate-workspace > #agency-records.panel,
+  .focused-layout.module-talent-pools .focused-main > .candidate-workspace > .panel:not(.candidate-profile-panel),
+  .focused-layout[class*="module-talent-pools"] .focused-main > .candidate-workspace > .panel:not(.candidate-profile-panel) {
+    align-self: stretch !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-block-size: 860px !important;
+    min-height: 860px !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+
+  .focused-layout.module-pipeline .focused-main > .candidate-workspace > .candidate-profile-panel,
+  .focused-layout[class*="module-pipeline"] .focused-main > .candidate-workspace > .candidate-profile-panel,
+  .focused-layout.module-offers .focused-main > .candidate-workspace > .candidate-profile-panel,
+  .focused-layout[class*="module-offers"] .focused-main > .candidate-workspace > .candidate-profile-panel,
+  .focused-layout.module-preboarding .focused-main > .candidate-workspace > .candidate-profile-panel,
+  .focused-layout[class*="module-preboarding"] .focused-main > .candidate-workspace > .candidate-profile-panel,
+  .focused-layout.module-agencies .focused-main > .candidate-workspace > .candidate-profile-panel,
+  .focused-layout[class*="module-agencies"] .focused-main > .candidate-workspace > .candidate-profile-panel,
+  .focused-layout.module-talent-pools .focused-main > .candidate-workspace > .candidate-profile-panel,
+  .focused-layout[class*="module-talent-pools"] .focused-main > .candidate-workspace > .candidate-profile-panel {
+    align-self: stretch !important;
+    position: static !important;
+    min-block-size: 860px !important;
+    min-height: 860px !important;
+    max-block-size: none !important;
+    max-height: none !important;
+  }
+}
+
+@media (max-width: 899px) {
+  .module-candidates .candidate-workspace > .candidate-directory-panel,
+  .focused-layout.module-candidates .candidate-workspace > .candidate-directory-panel,
+  .focused-layout[class*="module-candidates"] .candidate-workspace > .candidate-directory-panel {
+    min-height: auto !important;
+    overflow: visible !important;
+  }
+
+  .module-candidates .candidate-workspace > .candidate-directory-panel > .candidate-directory-list,
+  .focused-layout.module-candidates .candidate-workspace > .candidate-directory-panel > .candidate-directory-list,
+  .focused-layout[class*="module-candidates"] .candidate-workspace > .candidate-directory-panel > .candidate-directory-list {
+    min-height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+}
+
+/*
+  Recruitment workflow final sizing.
+  Offers, Pre-boarding, and Interviews share the same split-card pattern as
+  Candidates, but older styles capped their left queue panels. Keep both cards
+  in the grid row at the same height and let only the inner queue/table scroll.
+*/
+@media (min-width: 900px) {
+  .module-pipeline .candidate-workspace,
+  .focused-layout.module-pipeline .candidate-workspace,
+  .focused-layout[class*="module-pipeline"] .candidate-workspace,
+  .module-offers .candidate-workspace,
+  .focused-layout.module-offers .candidate-workspace,
+  .focused-layout[class*="module-offers"] .candidate-workspace,
+  .module-preboarding .candidate-workspace,
+  .focused-layout.module-preboarding .candidate-workspace,
+  .focused-layout[class*="module-preboarding"] .candidate-workspace,
+  .module-agencies .candidate-workspace,
+  .focused-layout.module-agencies .candidate-workspace,
+  .focused-layout[class*="module-agencies"] .candidate-workspace,
+  .module-talent-pools .candidate-workspace,
+  .focused-layout.module-talent-pools .candidate-workspace,
+  .focused-layout[class*="module-talent-pools"] .candidate-workspace {
+    align-items: stretch !important;
+    grid-auto-rows: minmax(860px, auto) !important;
+  }
+
+  .module-pipeline .candidate-workspace > #pipeline-board.panel,
+  .focused-layout.module-pipeline .candidate-workspace > #pipeline-board.panel,
+  .focused-layout[class*="module-pipeline"] .candidate-workspace > #pipeline-board.panel,
+  .module-offers .candidate-workspace > #offer-ledger.panel,
+  .focused-layout.module-offers .candidate-workspace > #offer-ledger.panel,
+  .focused-layout[class*="module-offers"] .candidate-workspace > #offer-ledger.panel,
+  .module-preboarding .candidate-workspace > #preboarding-queue.panel,
+  .focused-layout.module-preboarding .candidate-workspace > #preboarding-queue.panel,
+  .focused-layout[class*="module-preboarding"] .candidate-workspace > #preboarding-queue.panel,
+  .module-agencies .candidate-workspace > #agency-records.panel,
+  .focused-layout.module-agencies .candidate-workspace > #agency-records.panel,
+  .focused-layout[class*="module-agencies"] .candidate-workspace > #agency-records.panel,
+  .module-talent-pools .candidate-workspace > .panel:not(.candidate-profile-panel),
+  .focused-layout.module-talent-pools .candidate-workspace > .panel:not(.candidate-profile-panel),
+  .focused-layout[class*="module-talent-pools"] .candidate-workspace > .panel:not(.candidate-profile-panel) {
+    align-self: stretch !important;
+    display: flex !important;
+    flex-direction: column !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 860px !important;
+    min-height: 860px !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+
+  .module-pipeline .candidate-workspace > .candidate-profile-panel,
+  .focused-layout.module-pipeline .candidate-workspace > .candidate-profile-panel,
+  .focused-layout[class*="module-pipeline"] .candidate-workspace > .candidate-profile-panel,
+  .module-offers .candidate-workspace > .candidate-profile-panel,
+  .focused-layout.module-offers .candidate-workspace > .candidate-profile-panel,
+  .focused-layout[class*="module-offers"] .candidate-workspace > .candidate-profile-panel,
+  .module-preboarding .candidate-workspace > .candidate-profile-panel,
+  .focused-layout.module-preboarding .candidate-workspace > .candidate-profile-panel,
+  .focused-layout[class*="module-preboarding"] .candidate-workspace > .candidate-profile-panel,
+  .module-agencies .candidate-workspace > .candidate-profile-panel,
+  .focused-layout.module-agencies .candidate-workspace > .candidate-profile-panel,
+  .focused-layout[class*="module-agencies"] .candidate-workspace > .candidate-profile-panel,
+  .module-talent-pools .candidate-workspace > .candidate-profile-panel,
+  .focused-layout.module-talent-pools .candidate-workspace > .candidate-profile-panel,
+  .focused-layout[class*="module-talent-pools"] .candidate-workspace > .candidate-profile-panel {
+    align-self: stretch !important;
+    position: static !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 860px !important;
+    min-height: 860px !important;
+    max-block-size: none !important;
+    max-height: none !important;
+  }
+
+  .module-preboarding #preboarding-queue > .requirements-panel,
+  .focused-layout.module-preboarding #preboarding-queue > .requirements-panel,
+  .focused-layout[class*="module-preboarding"] #preboarding-queue > .requirements-panel {
+    flex: 1 1 auto !important;
+    display: flex !important;
+    flex-direction: column !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow: hidden !important;
+  }
+
+  .module-offers #offer-ledger > .offer-ledger-list,
+  .focused-layout.module-offers #offer-ledger > .offer-ledger-list,
+  .focused-layout[class*="module-offers"] #offer-ledger > .offer-ledger-list,
+  .module-preboarding #preboarding-queue .requirements-list,
+  .focused-layout.module-preboarding #preboarding-queue .requirements-list,
+  .focused-layout[class*="module-preboarding"] #preboarding-queue .requirements-list,
+  .module-agencies #agency-records > .agency-ledger-list,
+  .focused-layout.module-agencies #agency-records > .agency-ledger-list,
+  .focused-layout[class*="module-agencies"] #agency-records > .agency-ledger-list,
+  .module-talent-pools .candidate-workspace > .panel:not(.candidate-profile-panel) > .pool-grid,
+  .focused-layout.module-talent-pools .candidate-workspace > .panel:not(.candidate-profile-panel) > .pool-grid,
+  .focused-layout[class*="module-talent-pools"] .candidate-workspace > .panel:not(.candidate-profile-panel) > .pool-grid {
+    flex: 1 1 auto !important;
+    contain: size !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    overflow-x: auto !important;
+  }
+}
+
+/*
+  Offer Management width lock.
+  The shared recruitment split fixed height, but Offer Management also needs a
+  wider ledger and a detail card pinned to the right edge of the content area.
+*/
+@media (min-width: 1180px) {
+  .focused-layout.module-offers .focused-main > .candidate-workspace,
+  .focused-layout[class*="module-offers"] .focused-main > .candidate-workspace {
+    inline-size: 100% !important;
+    width: 100% !important;
+    max-inline-size: none !important;
+    max-width: none !important;
+    justify-self: stretch !important;
+    justify-content: stretch !important;
+    align-items: stretch !important;
+    column-gap: 24px !important;
+    grid-template-columns: minmax(0, 1fr) minmax(420px, 460px) !important;
+  }
+
+  .focused-layout.module-offers .focused-main > .candidate-workspace > #offer-ledger.panel,
+  .focused-layout[class*="module-offers"] .focused-main > .candidate-workspace > #offer-ledger.panel {
+    inline-size: auto !important;
+    width: auto !important;
+    min-inline-size: 0 !important;
+    min-width: 0 !important;
+    max-inline-size: none !important;
+    max-width: none !important;
+  }
+
+  .focused-layout.module-offers .focused-main > .candidate-workspace > .candidate-profile-panel,
+  .focused-layout[class*="module-offers"] .focused-main > .candidate-workspace > .candidate-profile-panel {
+    justify-self: stretch !important;
+    inline-size: auto !important;
+    width: auto !important;
+    min-inline-size: 430px !important;
+    min-width: 430px !important;
+    max-inline-size: none !important;
+    max-width: none !important;
+  }
+
+  .focused-layout.module-offers .offer-ledger-main,
+  .focused-layout[class*="module-offers"] .offer-ledger-main {
+    grid-template-columns:
+      minmax(150px, 1.15fr)
+      minmax(150px, 1.1fr)
+      minmax(132px, 0.9fr)
+      minmax(118px, 0.75fr)
+      max-content !important;
+    column-gap: 20px !important;
+  }
+}
+
+@media (min-width: 1500px) {
+  .focused-layout.module-offers .focused-main > .candidate-workspace,
+  .focused-layout[class*="module-offers"] .focused-main > .candidate-workspace {
+    grid-template-columns: minmax(0, 1fr) minmax(430px, 460px) !important;
+    column-gap: 28px !important;
+  }
+}
+
+/*
+  Requisition Management final layout lock.
+  This is intentionally last in the cascade: the approval queue stays compact
+  with its own scroll, while the workbench gets a tall usable viewport.
+*/
+@media (min-width: 900px) {
+  .focused-layout.module-requisitions .focused-main > .workspace-grid,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid {
+    align-items: stretch !important;
+    align-content: stretch !important;
+    grid-auto-rows: auto !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    inline-size: 100% !important;
+    width: 100% !important;
+    overflow: visible !important;
+  }
+
+  .focused-layout.module-requisitions .focused-main > .workspace-grid > .workspace-main,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid > .workspace-main {
+    align-self: stretch !important;
+    align-content: start !important;
+    display: grid !important;
+    grid-template-rows: minmax(460px, 520px) minmax(0, 1fr) !important;
+    gap: 16px !important;
+    block-size: 100% !important;
+    height: 100% !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-queue-panel,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-queue-panel,
+  .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-workbench-panel,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-workbench-panel {
+    align-self: start !important;
+    display: flex !important;
+    flex-direction: column !important;
+    overflow: hidden !important;
+  }
+
+  .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-queue-panel,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-queue-panel {
+    block-size: clamp(460px, 42dvh, 520px) !important;
+    height: clamp(460px, 42dvh, 520px) !important;
+    min-block-size: 460px !important;
+    min-height: 460px !important;
+    max-block-size: 520px !important;
+    max-height: 520px !important;
+  }
+
+  .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-queue-list,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-queue-list {
+    flex: 1 1 auto !important;
+    contain: none !important;
+    display: grid !important;
+    align-content: start !important;
+    grid-auto-rows: max-content !important;
+    gap: 10px !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+  }
+
+  .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-workbench-panel,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-workbench-panel {
+    align-self: stretch !important;
+    block-size: 100% !important;
+    height: 100% !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+    max-block-size: none !important;
+    max-height: none !important;
+  }
+
+  .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-workbench-panel > .table-wrap,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-workbench-panel > .table-wrap {
+    flex: 1 1 auto !important;
+    contain: size !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow: auto !important;
+  }
+
+  .focused-layout.module-requisitions .focused-main > .workspace-grid > .detail-panel,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid > .detail-panel {
+    align-self: start !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .focused-layout.module-requisitions .focused-main > .workspace-grid .requisition-queue-row,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .requisition-queue-row {
+    align-self: start !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+    padding: 14px !important;
+    gap: 10px 14px !important;
+  }
+
+  .focused-layout.module-requisitions .focused-main > .workspace-grid .queue-row-open,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .queue-row-open {
+    grid-template-columns: 38px minmax(0, 1fr) minmax(170px, 0.36fr) !important;
+    align-items: start !important;
+  }
+
+  .focused-layout.module-requisitions .focused-main > .workspace-grid .queue-icon,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .queue-icon {
+    width: 34px !important;
+    height: 34px !important;
+  }
+
+  .focused-layout.module-requisitions .focused-main > .workspace-grid .queue-meta,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .queue-meta,
+  .focused-layout.module-requisitions .focused-main > .workspace-grid .queue-actions,
+  .focused-layout[class*="module-requisitions"] .focused-main > .workspace-grid .queue-actions {
+    padding-top: 8px !important;
+  }
+}
+
+/*
+  Dashboard KPI final card alignment.
+  Several older dashboard passes leave the KPI tiles and selected-detail panel
+  at mixed widths. Keep the strip uniform and make every record row actionable.
+*/
+.focused-layout .focused-main > .metrics-strip,
+.app-shell .focused-main > .metrics-strip {
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-inline-size: none !important;
+  display: grid !important;
+  grid-template-columns: repeat(6, minmax(168px, 1fr)) !important;
+  gap: 12px !important;
+  align-items: stretch !important;
+  overflow-x: auto !important;
+  padding-block-end: 2px !important;
+}
+
+.focused-layout .focused-main > .metrics-strip > .metric,
+.app-shell .focused-main > .metrics-strip > .metric {
+  inline-size: 100% !important;
+  width: 100% !important;
+  min-inline-size: 0 !important;
+  min-width: 0 !important;
+  min-block-size: 118px !important;
+  min-height: 118px !important;
+  display: grid !important;
+  grid-template-columns: 38px minmax(0, 1fr) !important;
+  align-content: start !important;
+}
+
+.focused-layout .focused-main > .metric-insight-panel,
+.app-shell .focused-main > .metric-insight-panel {
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-inline-size: none !important;
+  justify-self: stretch !important;
+  display: grid !important;
+  grid-template-columns: minmax(360px, 0.92fr) minmax(0, 1.08fr) !important;
+  gap: 18px !important;
+}
+
+.focused-layout .metric-insight-stats,
+.app-shell .metric-insight-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+}
+
+.focused-layout .metric-insight-stats > div,
+.app-shell .metric-insight-stats > div,
+.focused-layout .metric-recommendations > li,
+.app-shell .metric-recommendations > li,
+.focused-layout .metric-insight-row,
+.app-shell .metric-insight-row {
+  inline-size: 100% !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.focused-layout button.metric-insight-row,
+.app-shell button.metric-insight-row {
+  appearance: none !important;
+  border: 1px solid var(--line) !important;
+  text-align: left !important;
+  font: inherit !important;
+  color: inherit !important;
+  cursor: pointer !important;
+}
+
+.focused-layout button.metric-insight-row:hover,
+.app-shell button.metric-insight-row:hover {
+  border-color: #9cc4ff !important;
+  background: #f8fbff !important;
+  box-shadow: 0 10px 22px rgba(37, 99, 235, 0.08) !important;
+}
+
+.focused-layout button.metric-insight-row:focus-visible,
+.app-shell button.metric-insight-row:focus-visible {
+  outline: 3px solid rgba(37, 99, 235, 0.22) !important;
+  outline-offset: 2px !important;
+}
+
+@media (max-width: 1180px) {
+  .focused-layout .focused-main > .metrics-strip,
+  .app-shell .focused-main > .metrics-strip {
+    grid-template-columns: repeat(3, minmax(180px, 1fr)) !important;
+  }
+
+  .focused-layout .focused-main > .metric-insight-panel,
+  .app-shell .focused-main > .metric-insight-panel {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+/*
+  Requisition detail: keep the candidate tools visible in every requisition
+  state. Pending approvals show a locked explanation instead of making the
+  whole candidate workflow disappear.
+*/
+.focused-layout.module-requisitions .candidate-attach-panel.locked,
+.focused-layout[class*="module-requisitions"] .candidate-attach-panel.locked,
+.app-shell .candidate-attach-panel.locked {
+  opacity: 1 !important;
+  background: #f8fbff !important;
+  border-style: dashed !important;
+}
+
+.focused-layout.module-requisitions .candidate-attach-locked-note,
+.focused-layout[class*="module-requisitions"] .candidate-attach-locked-note,
+.app-shell .candidate-attach-locked-note {
+  display: flex !important;
+  align-items: flex-start !important;
+  gap: 10px !important;
+  margin-block: 12px !important;
+  padding: 11px 13px !important;
+  border: 1px solid #dbe7fb !important;
+  border-radius: 10px !important;
+  background: #ffffff !important;
+  color: #475569 !important;
+  font-size: 13px !important;
+  line-height: 1.4 !important;
+}
+
+.focused-layout.module-requisitions .candidate-attach-panel.locked .candidate-attach-controls,
+.focused-layout[class*="module-requisitions"] .candidate-attach-panel.locked .candidate-attach-controls,
+.app-shell .candidate-attach-panel.locked .candidate-attach-controls {
+  opacity: 0.72 !important;
+}
+
+.focused-layout.module-requisitions .candidate-attach-panel.locked button:disabled,
+.focused-layout[class*="module-requisitions"] .candidate-attach-panel.locked button:disabled,
+.app-shell .candidate-attach-panel.locked button:disabled {
+  cursor: not-allowed !important;
+}
+.focused-layout.module-candidates .candidate-workflow-lock {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 16px 10px;
+  padding: 9px 12px;
+  border: 1px solid rgba(203, 213, 225, 0.72);
+  border-radius: 12px;
+  background: rgba(248, 250, 252, 0.86);
+  color: #64748b;
+  font-size: 12px;
+}
+
+.focused-layout.module-candidates .candidate-workflow-lock strong {
+  color: #334155;
+  white-space: nowrap;
+}
+
+.focused-layout.module-candidates .candidate-card-actions button:disabled {
+  cursor: not-allowed !important;
+  opacity: 0.48 !important;
+  filter: saturate(0.25) !important;
+  box-shadow: none !important;
+}

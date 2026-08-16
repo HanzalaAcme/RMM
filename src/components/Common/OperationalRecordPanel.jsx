@@ -84,12 +84,27 @@ export default function OperationalRecordPanel({ title, subtitle, status, metric
                   </tbody>
                 </table>
               </div>
+            ) : section.variant === "stackedFacts" ? (
+              <div className="operational-stacked-facts">
+                {section.rows.map((row, index) => {
+                  const Icon = iconForRow(row);
+                  return (
+                    <div className="operational-stacked-fact" key={`${row.label}-${index}`}>
+                      <div className="operational-stacked-fact-header">
+                        <Icon size={16} />
+                        <span>{row.label}</span>
+                      </div>
+                      <strong>{row.value ?? "Not set"}</strong>
+                    </div>
+                  );
+                })}
+              </div>
             ) : (
               <div className="health-list candidate-profile-facts">
                 {section.rows.map((row, index) => {
                   const Icon = iconForRow(row);
                   return (
-                    <div key={`${row.label}-${index}`}>
+                    <div className="operational-fact-card workflow-item" key={`${row.label}-${index}`}>
                       <Icon size={15} />
                       <span>{row.label}</span>
                       <strong>{row.value ?? "Not set"}</strong>

@@ -51,6 +51,11 @@ function eventRoute(row) {
   if (row.related_entity_type === "interview") return `/app/interviews/${row.related_entity_id}`;
   if (row.related_entity_type === "offer") return `/app/offers/${row.related_entity_id}`;
   if (row.related_entity_type === "preboarding_task") return `/app/preboarding/${row.related_entity_id}`;
+  if (row.related_entity_type === "service_requirement") return `/app/client-requirements/${row.related_entity_id}`;
+  if (row.related_entity_type === "service_client") return `/app/client-accounts/${row.related_entity_id}`;
+  if (row.related_entity_type === "service_assignment") return `/app/service-assignments/${row.related_entity_id}`;
+  if (row.related_entity_type === "service_client_submission") return `/app/client-submissions/${row.related_entity_id}`;
+  if (row.related_entity_type === "service_placement") return `/app/placement-finance/${row.related_entity_id}`;
   if (row.related_entity_type === "planner_task") return "/app/planner";
   return "/app/planner";
 }
@@ -70,9 +75,19 @@ export function createCalendarService({
     return eventDto(one(`
       SELECT pe.*, u.full_name AS assigned_to
       FROM planner_events pe
-      LEFT JOIN users u ON u.id = pe.assigned_user_id
+      LEFT JOIN users u ON u.id = pe.assigned_user_id AND u.tenant_id = pe.tenant_id
       WHERE pe.id = ? AND pe.tenant_id = ?
     `, id, tenantId()));
+  }
+
+  function validateAssignedUser(req, userId) {
+    if (!userId) return;
+    const user = one("SELECT id FROM users WHERE id = ? AND tenant_id = ? AND active = 1", userId, tenantId(req));
+    if (!user) {
+      const error = new Error("Assigned user was not found in this tenant");
+      error.status = 400;
+      throw error;
+    }
   }
 
   function upsertDerivedEvent(req, payload) {
@@ -303,13 +318,14 @@ export function createCalendarService({
     return all(`
       SELECT pe.*, u.full_name AS assigned_to
       FROM planner_events pe
-      LEFT JOIN users u ON u.id = pe.assigned_user_id
+      LEFT JOIN users u ON u.id = pe.assigned_user_id AND u.tenant_id = pe.tenant_id
       WHERE ${clauses.join(" AND ")}
       ORDER BY datetime(pe.start_at) ASC, pe.id ASC
     `, ...params).map(eventDto);
   }
 
   function createEvent(req, body) {
+    validateAssignedUser(req, body.assigned_user_id);
     const now = nowIso();
     const eventId = insert("planner_events", {
       tenant_id: tenantId(req),
@@ -340,6 +356,7 @@ export function createCalendarService({
   function patchEvent(req, id, body) {
     const current = getEvent(id);
     if (!current) return null;
+    if (body.assigned_user_id !== undefined) validateAssignedUser(req, body.assigned_user_id);
     const patch = { updated_at: nowIso() };
     ["title", "description", "event_type", "start_at", "end_at", "timezone", "related_entity_type", "related_entity_id", "status", "location", "meeting_url"].forEach((field) => {
       if (body[field] !== undefined) patch[field] = body[field] || null;

@@ -1,0 +1,455 @@
+/* Loaded last. Only resize existing module windows. */
+@media (min-width: 900px) {
+  .focused-layout .focused-main > .panel:not(.module-note):not(.module-feedback):not(.ai-module-feedback):not(.workspace-ux-controls),
+  .focused-layout .focused-main > .dashboard-section {
+    display: flex !important;
+    flex-direction: column !important;
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: auto !important;
+    min-height: auto !important;
+    max-block-size: none !important;
+    max-height: none !important;
+  }
+
+  .focused-layout .focused-main > .panel:not(.module-note):not(.module-feedback):not(.ai-module-feedback) > :is(.table-wrap, .scroll-table, .table-scroll, .planner-scroll-list, .candidate-list, .agency-ledger-list, .provider-selector-list) {
+    flex: 1 1 auto !important;
+    min-block-size: 0 !important;
+    min-height: 0 !important;
+    max-block-size: none !important;
+    max-height: none !important;
+    overflow: auto !important;
+  }
+
+  .module-requisitions .requisition-queue-panel,
+  .module-requisitions .requisition-workbench-panel,
+  .focused-layout.module-requisitions .requisition-queue-panel,
+  .focused-layout[class*="module-requisitions"] .requisition-queue-panel,
+  .focused-layout.module-requisitions .requisition-workbench-panel,
+  .focused-layout[class*="module-requisitions"] .requisition-workbench-panel,
+  .module-job-postings .posting-queue-panel,
+  .module-job-postings .posting-detail-panel,
+  .focused-layout.module-job-postings .posting-queue-panel,
+  .focused-layout[class*="module-job-postings"] .posting-queue-panel,
+  .focused-layout.module-job-postings .posting-detail-panel,
+  .focused-layout[class*="module-job-postings"] .posting-detail-panel,
+  .module-candidates .candidate-directory-panel,
+  .module-candidates .candidate-profile-panel,
+  .focused-layout.module-candidates .candidate-directory-panel,
+  .focused-layout[class*="module-candidates"] .candidate-directory-panel,
+  .focused-layout.module-candidates .candidate-profile-panel,
+  .focused-layout[class*="module-candidates"] .candidate-profile-panel,
+  .module-pipeline #pipeline-board,
+  .module-pipeline .pipeline-detail-panel,
+  .focused-layout.module-pipeline #pipeline-board,
+  .focused-layout[class*="module-pipeline"] #pipeline-board,
+  .focused-layout.module-pipeline .pipeline-detail-panel,
+  .focused-layout[class*="module-pipeline"] .pipeline-detail-panel,
+  .module-interviews #interview-queue,
+  .module-interviews #interview-priority-queue,
+  .module-interviews #interview-needs-scheduling,
+  .module-interviews .candidate-profile-panel,
+  .module-interviews .interview-detail-stack,
+  .focused-layout.module-interviews #interview-queue,
+  .focused-layout[class*="module-interviews"] #interview-queue,
+  .focused-layout.module-interviews #interview-priority-queue,
+  .focused-layout[class*="module-interviews"] #interview-priority-queue,
+  .focused-layout.module-interviews #interview-needs-scheduling,
+  .focused-layout[class*="module-interviews"] #interview-needs-scheduling,
+  .focused-layout.module-interviews .candidate-profile-panel,
+  .focused-layout[class*="module-interviews"] .candidate-profile-panel,
+  .focused-layout.module-interviews .interview-detail-stack,
+  .focused-layout[class*="module-interviews"] .interview-detail-stack,
+  .module-offers #offer-ledger,
+  .module-offers .candidate-profile-panel,
+  .focused-layout.module-offers #offer-ledger,
+  .focused-layout[class*="module-offers"] #offer-ledger,
+  .focused-layout.module-offers .candidate-profile-panel,
+  .focused-layout[class*="module-offers"] .candidate-profile-panel,
+  .module-preboarding #preboarding-queue,
+  .module-preboarding .candidate-profile-panel,
+  .focused-layout.module-preboarding #preboarding-queue,
+  .focused-layout[class*="module-preboarding"] #preboarding-queue,
+  .focused-layout.module-preboarding .candidate-profile-panel,
+  .focused-layout[class*="module-preboarding"] .candidate-profile-panel,
+  .module-agencies #agency-records,
+  .module-agencies .detail-panel,
+  .focused-layout.module-agencies #agency-records,
+  .focused-layout[class*="module-agencies"] #agency-records,
+  .focused-layout.module-agencies .detail-panel,
+  .focused-layout[class*="module-agencies"] .detail-panel,
+  .module-talent-pools .candidate-workspace > .panel:first-child,
+  .module-talent-pools .detail-panel,
+  .focused-layout.module-talent-pools .candidate-workspace > .panel:first-child,
+  .focused-layout[class*="module-talent-pools"] .candidate-workspace > .panel:first-child,
+  .focused-layout.module-talent-pools .detail-panel,
+  .focused-layout[class*="module-talent-pools"] .detail-panel,
+  .module-offers .candidate-workspace > .panel:first-child,
+  .module-preboarding .candidate-workspace > .panel:first-child,
+  .module-agencies .candidate-workspace > .panel:first-child,
+  .module-interviews .candidate-workspace > .panel:first-child,
+  .module-interviews .priority-workspace > .panel:first-child,
+  .focused-layout.module-offers .candidate-workspace > .panel:first-child,
+  .focused-layout[class*="module-offers"] .candidate-workspace > .panel:first-child,
+  .focused-layout.module-preboarding .candidate-workspace > .panel:first-child,
+  .focused-layout[class*="module-preboarding"] .candidate-workspace > .panel:first-child,
+  .focused-layout.module-agencies .candidate-workspace > .panel:first-child,
+  .focused-layout[class*="module-agencies"] .candidate-workspace > .panel:first-child,
+  .focused-layout.module-interviews .candidate-workspace > .panel:first-child,
+  .focused-layout[class*="module-interviews"] .candidate-workspace > .panel:first-child,
+  .focused-layout.module-interviews .priority-workspace > .panel:first-child,
+  .focused-layout[class*="module-interviews"] .priority-workspace > .panel:first-child {
+    block-size: auto !important;
+    height: auto !important;
+    min-block-size: auto !important;
+    min-height: auto !important;
+    max-block-size: none !important;
+    max-height: none !important;
+  }
+
+  .focused-layout.module-requisitions .workspace-grid > .workspace-main,
+  .focused-layout[class*="module-requisitions"] .workspace-grid > .workspace-main {
+    grid-template-rows: auto auto !important;
+    gap: 24px !important;
+    height: auto !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
+  .focused-layout.module-requisitions .requisition-queue-panel,
+  .focused-layout[class*="module-requisitions"] .requisition-queue-panel,
+  .focused-layout.module-requisitions .requisition-workbench-panel,
+  .focused-layout[class*="module-requisitions"] .requisition-workbench-panel {
+    height: auto !important;
+    block-size: auto !important;
+    max-block-size: none !important;
+    max-height: none !important;
+  }
+
+  .focused-layout.module-requisitions .requisition-queue-list,
+  .focused-layout[class*="module-requisitions"] .requisition-queue-list,
+  .focused-layout.module-requisitions .requisition-workbench-panel .table-wrap,
+  .focused-layout[class*="module-requisitions"] .requisition-workbench-panel .table-wrap,
+  .focused-layout.module-job-postings .posting-queue-list,
+  .focused-layout[class*="module-job-postings"] .posting-queue-list,
+  .focused-layout.module-candidates .candidate-directory-list,
+  .focused-layout[class*="module-candidates"] .candidate-directory-list,
+  .focused-layout.module-pipeline .pipeline-board-scroll,
+  .focused-layout[class*="module-pipeline"] .pipeline-board-scroll,
+  .focused-layout.module-interviews .priority-table-wrap,
+  .focused-layout[class*="module-interviews"] .priority-table-wrap,
+  .focused-layout.module-interviews #interview-queue .table-wrap,
+  .focused-layout[class*="module-interviews"] #interview-queue .table-wrap,
+  .focused-layout.module-interviews #interview-needs-scheduling .table-wrap,
+  .focused-layout[class*="module-interviews"] #interview-needs-scheduling .table-wrap,
+  .focused-layout.module-offers .offer-ledger-list,
+  .focused-layout[class*="module-offers"] .offer-ledger-list,
+  .focused-layout.module-preboarding .requirements-list,
+  .focused-layout[class*="module-preboarding"] .requirements-list,
+  .focused-layout.module-agencies .agency-ledger-list,
+  .focused-layout[class*="module-agencies"] .agency-ledger-list,
+  .focused-layout.module-talent-pools .pool-list,
+  .focused-layout[class*="module-talent-pools"] .pool-list,
+  .focused-layout.module-talent-pools .pool-grid,
+  .focused-layout[class*="module-talent-pools"] .pool-grid {
+    block-size: auto !important;
+    height: auto !important;
+    max-block-size: 940px !important;
+    max-height: 940px !important;
+  }
+
+  .focused-layout.module-requisitions .requisition-queue-panel,
+  .focused-layout[class*="module-requisitions"] .requisition-queue-panel,
+  .focused-layout.module-requisitions .requisition-workbench-panel,
+  .focused-layout[class*="module-requisitions"] .requisition-workbench-panel,
+  .focused-layout.module-job-postings .posting-detail-panel,
+  .focused-layout[class*="module-job-postings"] .posting-detail-panel,
+  .focused-layout.module-candidates .candidate-profile-panel,
+  .focused-layout[class*="module-candidates"] .candidate-profile-panel,
+  .focused-layout.module-pipeline .pipeline-detail-panel,
+  .focused-layout[class*="module-pipeline"] .pipeline-detail-panel,
+  .focused-layout.module-interviews .candidate-profile-panel,
+  .focused-layout[class*="module-interviews"] .candidate-profile-panel,
+  .focused-layout.module-interviews .interview-detail-stack,
+  .focused-layout[class*="module-interviews"] .interview-detail-stack,
+  .focused-layout.module-offers .candidate-profile-panel,
+  .focused-layout[class*="module-offers"] .candidate-profile-panel,
+  .focused-layout.module-preboarding .candidate-profile-panel,
+  .focused-layout[class*="module-preboarding"] .candidate-profile-panel,
+  .focused-layout.module-agencies .detail-panel,
+  .focused-layout[class*="module-agencies"] .detail-panel,
+  .focused-layout.module-talent-pools .detail-panel,
+  .focused-layout[class*="module-talent-pools"] .detail-panel {
+    overflow: visible !important;
+  }
+
+  .module-job-postings .job-postings-workspace,
+  .focused-layout.module-job-postings .job-postings-workspace,
+  .focused-layout[class*="module-job-postings"] .job-postings-workspace,
+  .module-candidates .candidate-workspace,
+  .focused-layout.module-candidates .candidate-workspace,
+  .focused-layout[class*="module-candidates"] .candidate-workspace,
+  .module-offers .candidate-workspace,
+  .focused-layout.module-offers .candidate-workspace,
+  .focused-layout[class*="module-offers"] .candidate-workspace,
+  .module-preboarding .candidate-workspace,
+  .focused-layout.module-preboarding .candidate-workspace,
+  .focused-layout[class*="module-preboarding"] .candidate-workspace,
+  .module-agencies .candidate-workspace,
+  .focused-layout.module-agencies .candidate-workspace,
+  .focused-layout[class*="module-agencies"] .candidate-workspace,
+  .module-talent-pools .candidate-workspace,
+  .focused-layout.module-talent-pools .candidate-workspace,
+  .focused-layout[class*="module-talent-pools"] .candidate-workspace {
+    align-items: stretch !important;
+    grid-auto-rows: auto !important;
+  }
+
+  .focused-layout.module-candidates .module-grid,
+  .focused-layout[class*="module-candidates"] .module-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    max-width: 100% !important;
+    overflow: visible !important;
+  }
+
+  .focused-layout.module-candidates .duplicate-form,
+  .focused-layout[class*="module-candidates"] .duplicate-form {
+    grid-template-columns: repeat(3, minmax(0, 1fr)) max-content max-content !important;
+    max-width: 100% !important;
+  }
+
+  .focused-layout.module-candidates .duplicate-panel,
+  .focused-layout.module-candidates .policy-panel,
+  .focused-layout[class*="module-candidates"] .duplicate-panel,
+  .focused-layout[class*="module-candidates"] .policy-panel {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    overflow: hidden !important;
+  }
+}
+
+@media (max-width: 1280px) {
+  .focused-layout.module-candidates .duplicate-form,
+  .focused-layout[class*="module-candidates"] .duplicate-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) max-content max-content !important;
+  }
+}
+
+@media (max-width: 980px) {
+  .focused-layout.module-candidates .duplicate-form,
+  .focused-layout[class*="module-candidates"] .duplicate-form {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important;
+  }
+}
+
+/* Candidate intake top cards: keep forms/cards inside the visible page width. */
+.module-candidates .module-grid,
+.focused-layout.module-candidates .module-grid,
+.focused-layout[class*="module-candidates"] .module-grid {
+  grid-template-columns: minmax(0, 1fr) !important;
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-inline-size: 100% !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+}
+
+.module-candidates .duplicate-panel,
+.module-candidates .policy-panel,
+.focused-layout.module-candidates .duplicate-panel,
+.focused-layout.module-candidates .policy-panel,
+.focused-layout[class*="module-candidates"] .duplicate-panel,
+.focused-layout[class*="module-candidates"] .policy-panel {
+  inline-size: 100% !important;
+  width: 100% !important;
+  min-inline-size: 0 !important;
+  min-width: 0 !important;
+  max-inline-size: 100% !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+.module-candidates .duplicate-form,
+.focused-layout.module-candidates .duplicate-form,
+.focused-layout[class*="module-candidates"] .duplicate-form {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  inline-size: 100% !important;
+  width: 100% !important;
+  min-inline-size: 0 !important;
+  min-width: 0 !important;
+  max-inline-size: 100% !important;
+  max-width: 100% !important;
+}
+
+.module-candidates .duplicate-form button,
+.focused-layout.module-candidates .duplicate-form button,
+.focused-layout[class*="module-candidates"] .duplicate-form button {
+  justify-self: start !important;
+}
+
+.module-candidates .policy-panel .health-list,
+.focused-layout.module-candidates .policy-panel .health-list,
+.focused-layout[class*="module-candidates"] .policy-panel .health-list {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)) !important;
+  inline-size: 100% !important;
+  width: 100% !important;
+  min-inline-size: 0 !important;
+  min-width: 0 !important;
+}
+
+@media (max-width: 1280px) {
+  .module-candidates .duplicate-form,
+  .focused-layout.module-candidates .duplicate-form,
+  .focused-layout[class*="module-candidates"] .duplicate-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+@media (max-width: 760px) {
+  .module-candidates .duplicate-form,
+  .focused-layout.module-candidates .duplicate-form,
+  .focused-layout[class*="module-candidates"] .duplicate-form {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media (min-width: 1181px) {
+  .focused-layout.module-requisitions .workspace-grid,
+  .focused-layout[class*="module-requisitions"] .workspace-grid,
+  .focused-layout.module-job-postings .job-postings-workspace,
+  .focused-layout[class*="module-job-postings"] .job-postings-workspace,
+  .focused-layout.module-candidates .candidate-workspace,
+  .focused-layout[class*="module-candidates"] .candidate-workspace,
+  .focused-layout.module-pipeline .candidate-workspace,
+  .focused-layout[class*="module-pipeline"] .candidate-workspace,
+  .focused-layout.module-interviews .candidate-workspace,
+  .focused-layout[class*="module-interviews"] .candidate-workspace,
+  .focused-layout.module-interviews .priority-workspace,
+  .focused-layout[class*="module-interviews"] .priority-workspace,
+  .focused-layout.module-offers .candidate-workspace,
+  .focused-layout[class*="module-offers"] .candidate-workspace,
+  .focused-layout.module-preboarding .candidate-workspace,
+  .focused-layout[class*="module-preboarding"] .candidate-workspace,
+  .focused-layout.module-agencies .candidate-workspace,
+  .focused-layout[class*="module-agencies"] .candidate-workspace,
+  .focused-layout.module-talent-pools .candidate-workspace,
+  .focused-layout[class*="module-talent-pools"] .candidate-workspace {
+    align-items: stretch !important;
+  }
+}
+
+/* Requisition table containment: pipeline bars must not bleed into Budget/SLA. */
+.focused-layout.module-requisitions .requisition-workbench-table,
+.focused-layout[class*="module-requisitions"] .requisition-workbench-table {
+  min-width: 1520px !important;
+  table-layout: fixed !important;
+}
+
+.focused-layout.module-requisitions .requisition-workbench-table th:nth-child(5),
+.focused-layout.module-requisitions .requisition-workbench-table td:nth-child(5),
+.focused-layout[class*="module-requisitions"] .requisition-workbench-table th:nth-child(5),
+.focused-layout[class*="module-requisitions"] .requisition-workbench-table td:nth-child(5) {
+  width: 300px !important;
+  min-width: 300px !important;
+  max-width: 300px !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-requisitions .requisition-workbench-table th:nth-child(6),
+.focused-layout.module-requisitions .requisition-workbench-table td:nth-child(6),
+.focused-layout[class*="module-requisitions"] .requisition-workbench-table th:nth-child(6),
+.focused-layout[class*="module-requisitions"] .requisition-workbench-table td:nth-child(6) {
+  width: 180px !important;
+  min-width: 180px !important;
+}
+
+.focused-layout.module-requisitions .requisition-workbench-table td,
+.focused-layout[class*="module-requisitions"] .requisition-workbench-table td {
+  overflow: hidden !important;
+}
+
+.focused-layout.module-requisitions .stage-stack,
+.focused-layout[class*="module-requisitions"] .stage-stack {
+  inline-size: 100% !important;
+  width: 100% !important;
+  min-inline-size: 0 !important;
+  min-width: 0 !important;
+  max-inline-size: 100% !important;
+  max-width: 100% !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+.focused-layout.module-requisitions .stage-stack-bar,
+.focused-layout[class*="module-requisitions"] .stage-stack-bar {
+  min-width: 0 !important;
+  overflow: hidden !important;
+}
+
+/* Bottom policy/note cards should stay full-width after tall workspaces. */
+.module-offers .module-note,
+.module-preboarding .module-note,
+.module-interviews .module-note,
+.module-job-postings .module-note,
+.module-talent-pools .module-note,
+.focused-layout.module-offers .module-note,
+.focused-layout[class*="module-offers"] .module-note,
+.focused-layout.module-preboarding .module-note,
+.focused-layout[class*="module-preboarding"] .module-note,
+.focused-layout.module-interviews .module-note,
+.focused-layout[class*="module-interviews"] .module-note,
+.focused-layout.module-job-postings .module-note,
+.focused-layout[class*="module-job-postings"] .module-note,
+.focused-layout.module-talent-pools .module-note,
+.focused-layout[class*="module-talent-pools"] .module-note {
+  clear: both !important;
+  inline-size: 100% !important;
+  width: 100% !important;
+  max-inline-size: none !important;
+  max-width: none !important;
+  min-block-size: 140px !important;
+  margin-block-start: 28px !important;
+  box-sizing: border-box !important;
+}
+
+/* Pre-boarding: the checklist content should fill the tall queue window. */
+.module-preboarding #preboarding-queue,
+.focused-layout.module-preboarding #preboarding-queue,
+.focused-layout[class*="module-preboarding"] #preboarding-queue {
+  display: flex !important;
+  flex-direction: column !important;
+  block-size: auto !important;
+  height: auto !important;
+  min-block-size: auto !important;
+  min-height: auto !important;
+  max-block-size: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.module-preboarding #preboarding-queue .requirements-panel,
+.focused-layout.module-preboarding #preboarding-queue .requirements-panel,
+.focused-layout[class*="module-preboarding"] #preboarding-queue .requirements-panel {
+  flex: 1 1 auto !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-block-size: 0 !important;
+  min-height: 0 !important;
+  max-block-size: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+.module-preboarding #preboarding-queue .requirements-list,
+.focused-layout.module-preboarding #preboarding-queue .requirements-list,
+.focused-layout[class*="module-preboarding"] #preboarding-queue .requirements-list {
+  flex: 1 1 auto !important;
+  min-block-size: auto !important;
+  min-height: auto !important;
+  max-block-size: none !important;
+  max-height: none !important;
+  overflow: visible !important;
+}
+
+/* Candidate directory sizing is handled once in candidate-window-lock.css. */

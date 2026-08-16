@@ -39,11 +39,54 @@ export function createWorkspaceRouter({
     }
   }
 
+  function clientRegion(region, metadataJson) {
+    const metadata = parseJson(metadataJson, {});
+    const country = String(metadata.country || metadata.registration_country || "").trim().toLowerCase();
+    if (!country) return region;
+    const groups = [
+      ["GCC", ["united arab emirates", "uae", "saudi arabia", "ksa", "qatar", "kuwait", "bahrain", "oman"]],
+      ["Middle East", ["jordan", "lebanon", "iraq", "yemen", "palestine", "israel", "syria", "iran", "turkey", "türkiye"]],
+      ["South Asia", ["india", "pakistan", "bangladesh", "sri lanka", "nepal", "bhutan", "maldives", "afghanistan"]],
+      ["Southeast Asia", ["singapore", "malaysia", "indonesia", "philippines", "thailand", "vietnam", "cambodia", "laos", "myanmar", "brunei"]],
+      ["East Asia", ["china", "japan", "south korea", "korea", "hong kong", "taiwan", "mongolia"]],
+      ["Europe", ["united kingdom", "uk", "ireland", "france", "germany", "spain", "italy", "netherlands", "belgium", "switzerland", "austria", "poland", "portugal", "sweden", "norway", "denmark", "finland", "greece", "romania", "czech republic"]],
+      ["North America", ["united states", "united states of america", "usa", "us", "canada", "mexico"]],
+      ["Africa", ["south africa", "egypt", "morocco", "algeria", "tunisia", "kenya", "nigeria", "ghana", "ethiopia", "tanzania", "uganda", "rwanda"]],
+      ["Oceania", ["australia", "new zealand", "fiji", "papua new guinea"]],
+      ["South America", ["brazil", "argentina", "chile", "colombia", "peru", "ecuador", "uruguay", "paraguay", "bolivia", "venezuela"]]
+    ];
+    return groups.find(([, countries]) => countries.includes(country))?.[0]
+      || metadata.country
+      || region;
+  }
+
   function applicationContext(applicationId, role) {
     const card = pipelineRows(role).flatMap((column) => column.cards).find((item) => Number(item.id) === Number(applicationId));
     if (!card) return null;
+    const recruiterOnlyEvidence = role === "Recruiter" ? {
+      interview_reviews: all(`
+        SELECT s.*, i.type AS interview_type, i.outcome AS interview_outcome,
+               i.scheduled_start, u.full_name AS reviewer_name
+        FROM scorecards s
+        JOIN interviews i ON i.id = s.interview_id
+        JOIN applications a ON a.id = i.application_id
+        LEFT JOIN users u ON u.id = s.submitted_by_user_id
+        WHERE a.id = ? AND a.tenant_id = ?
+        ORDER BY s.submitted_at DESC, s.id DESC
+      `, applicationId, tenantId()).map((review) => ({
+        ...review,
+        criteria: parseJson(review.criteria_json, {})
+      })),
+      ai_interview_runs: all(`
+        SELECT id, agent_type, status, score, recommendation, completed_at, updated_at
+        FROM ai_agent_runs
+        WHERE application_id = ? AND tenant_id = ?
+        ORDER BY updated_at DESC, id DESC
+      `, applicationId, tenantId())
+    } : {};
     return {
       ...card,
+      ...recruiterOnlyEvidence,
       events: all(`
         SELECT ae.*, u.full_name AS actor_name
         FROM application_events ae
@@ -55,7 +98,8 @@ export function createWorkspaceRouter({
       offers: offerRows(role).filter((row) => Number(row.application_id) === Number(applicationId)),
       assessments: all("SELECT * FROM assessments WHERE application_id = ? ORDER BY completed_at DESC, id DESC", applicationId),
       preboarding: preboardingRows(role).filter((row) => Number(row.application_id) === Number(applicationId)),
-      subsections: ["candidate", "requisition", "events", "interviews", "offers", "assessments", "preboarding", "allowed_transitions"]
+      recruiter_review_workspace: role === "Recruiter",
+      subsections: ["candidate", "requisition", "events", "interviews", "interview_reviews", "ai_interview_runs", "offers", "assessments", "preboarding", "allowed_transitions"]
     };
   }
 
@@ -179,8 +223,166 @@ export function createWorkspaceRouter({
   function ensureOperationalNotifications(req) {
     const tenant = tenantId();
     const userId = actorId(req);
-    const existingRecent = one("SELECT COUNT(*) AS count FROM notifications WHERE tenant_id = ? AND user_id IS ? AND created_at > ?", tenant, userId, new Date(Date.now() - 60 * 60 * 1000).toISOString())?.count || 0;
+    const role = roleFromReq(req);
+    const recentCutoff = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const today = new Date();
+    const offerRiskCutoff = new Date(today);
+    offerRiskCutoff.setDate(today.getDate() + 3);
+    const joiningDueCutoff = new Date(today);
+    joiningDueCutoff.setDate(today.getDate() + 7);
+    const offerRiskCutoffDate = offerRiskCutoff.toISOString().slice(0, 10);
+    const joiningDueCutoffDate = joiningDueCutoff.toISOString().slice(0, 10);
+    const existingRecent = userId == null
+      ? one(`
+        SELECT COUNT(*) AS count
+        FROM notifications
+        WHERE tenant_id = ?
+          AND user_id IS NULL
+          AND created_at > ?
+      `, tenant, recentCutoff)?.count || 0
+      : one(`
+        SELECT COUNT(*) AS count
+        FROM notifications
+        WHERE tenant_id = ?
+          AND user_id = ?
+          AND created_at > ?
+      `, tenant, userId, recentCutoff)?.count || 0;
     if (existingRecent) return;
+    if (role === "Recruiter") {
+      const newAssignments = all(`
+        SELECT sra.id, sr.requirement_code, sr.title, sc.name AS client_name
+        FROM service_recruiter_assignments sra
+        JOIN service_requirements sr ON sr.id = sra.service_requirement_id AND sr.tenant_id = sra.tenant_id
+        JOIN service_clients sc ON sc.id = sr.service_client_id AND sc.tenant_id = sr.tenant_id
+        WHERE sra.tenant_id = ?
+          AND sra.status IN ('Active', 'Assigned')
+          AND (sra.primary_recruiter_id = ? OR sra.sourcer_id = ? OR sra.secondary_recruiter_id = ?)
+        ORDER BY sra.created_at DESC, sra.id DESC
+        LIMIT 3
+      `, tenant, userId, userId, userId);
+      const clarificationResponses = all(`
+        SELECT sra.id, sr.requirement_code, sr.title
+        FROM service_recruiter_assignments sra
+        JOIN service_requirements sr ON sr.id = sra.service_requirement_id AND sr.tenant_id = sra.tenant_id
+        WHERE sra.tenant_id = ?
+          AND sr.status IN ('Clarification Response', 'Clarification Resolved', 'Sales Review')
+          AND (sra.primary_recruiter_id = ? OR sra.sourcer_id = ? OR sra.secondary_recruiter_id = ?)
+        ORDER BY sr.updated_at DESC, sr.id DESC
+        LIMIT 3
+      `, tenant, userId, userId, userId);
+      const clientFeedback = all(`
+        SELECT scs.id, scs.submission_code, sr.requirement_code, sr.title
+        FROM service_client_submissions scs
+        JOIN service_requirements sr ON sr.id = scs.service_requirement_id AND sr.tenant_id = scs.tenant_id
+        JOIN service_recruiter_assignments sra ON sra.service_requirement_id = sr.id AND sra.tenant_id = sr.tenant_id
+        WHERE scs.tenant_id = ?
+          AND scs.status IN ('Client Review', 'Clarification Requested', 'Shortlisted', 'Interview Requested')
+          AND (sra.primary_recruiter_id = ? OR sra.sourcer_id = ? OR sra.secondary_recruiter_id = ?)
+        ORDER BY scs.updated_at DESC, scs.id DESC
+        LIMIT 3
+      `, tenant, userId, userId, userId);
+      const feedbackDue = all(`
+        SELECT i.id, c.full_name, r.req_code
+        FROM interviews i
+        JOIN applications a ON a.id = i.application_id
+        JOIN candidates c ON c.id = a.candidate_id
+        JOIN requisitions r ON r.id = a.requisition_id
+        WHERE a.tenant_id = ?
+          AND i.outcome IN ('Scheduled', 'Feedback due')
+          AND r.recruiter_id = ?
+        ORDER BY i.scheduled_start
+        LIMIT 3
+      `, tenant, userId);
+      const offerRisk = all(`
+        SELECT o.id, c.full_name, r.req_code, o.variance_percent, o.expiry_date
+        FROM offers o
+        JOIN applications a ON a.id = o.application_id
+        JOIN candidates c ON c.id = a.candidate_id
+        JOIN requisitions r ON r.id = a.requisition_id
+        WHERE a.tenant_id = ?
+          AND r.recruiter_id = ?
+          AND (o.status IN ('Pending Approval', 'Issued') OR o.expiry_date <= ? OR ABS(COALESCE(o.variance_percent, 0)) > 5)
+        ORDER BY o.expiry_date, o.id DESC
+        LIMIT 3
+      `, tenant, userId, offerRiskCutoffDate);
+      const joiningDue = all(`
+        SELECT pt.id, pt.title, c.full_name, r.req_code
+        FROM preboarding_tasks pt
+        JOIN candidates c ON c.id = pt.candidate_id
+        JOIN applications a ON a.id = pt.application_id
+        JOIN requisitions r ON r.id = a.requisition_id
+        WHERE c.tenant_id = ?
+          AND r.recruiter_id = ?
+          AND pt.status <> 'Completed'
+          AND (pt.due_date IS NULL OR pt.due_date <= ?)
+        ORDER BY pt.due_date, pt.id DESC
+        LIMIT 3
+      `, tenant, userId, joiningDueCutoffDate);
+      [
+        ...newAssignments.map((row) => ({
+          title: "New recruiter assignment",
+          body: `${row.requirement_code}: ${row.title} - ${row.client_name}`,
+          severity: "Info",
+          entity_type: "service_recruiter_assignment",
+          entity_id: row.id,
+          route: `/app/service-assignments/${row.id}`
+        })),
+        ...clarificationResponses.map((row) => ({
+          title: "Clarification response ready",
+          body: `${row.requirement_code}: ${row.title}`,
+          severity: "Info",
+          entity_type: "service_requirement",
+          entity_id: row.id,
+          route: `/app/service-assignments/${row.id}`
+        })),
+        ...clientFeedback.map((row) => ({
+          title: "Client feedback via Sales",
+          body: `${row.submission_code}: ${row.requirement_code} - ${row.title}`,
+          severity: "Info",
+          entity_type: "service_client_submission",
+          entity_id: row.id,
+          route: `/app/client-submissions/${row.id}`
+        })),
+        ...feedbackDue.map((row) => ({
+          title: "Interview feedback pending",
+          body: `${row.full_name} - ${row.req_code}`,
+          severity: "Warning",
+          entity_type: "interview",
+          entity_id: row.id,
+          route: `/app/interviews/${row.id}`
+        })),
+        ...offerRisk.map((row) => ({
+          title: "Offer risk",
+          body: `${row.full_name} - ${row.req_code} - variance ${row.variance_percent || 0}%`,
+          severity: "Warning",
+          entity_type: "offer",
+          entity_id: row.id,
+          route: `/app/offers/${row.id}`
+        })),
+        ...joiningDue.map((row) => ({
+          title: "Joining confirmation due",
+          body: `${row.full_name}: ${row.title} - ${row.req_code}`,
+          severity: "Warning",
+          entity_type: "preboarding_task",
+          entity_id: row.id,
+          route: `/app/preboarding?taskId=${row.id}`
+        }))
+      ].forEach((notification) => {
+        insert("notifications", {
+          tenant_id: tenant,
+          user_id: userId,
+          title: notification.title,
+          body: notification.body,
+          severity: notification.severity,
+          entity_type: notification.entity_type,
+          entity_id: notification.entity_id,
+          route: notification.route,
+          read_at: null,
+          created_at: nowIso()
+        });
+      });
+      return;
+    }
     const pendingApproval = all(`
       SELECT r.id, r.req_code, p.title
       FROM requisitions r
@@ -593,7 +795,7 @@ export function createWorkspaceRouter({
     const rows = all(`
       SELECT *
       FROM notifications
-      WHERE tenant_id = ? AND (user_id IS NULL OR user_id IS ?)
+      WHERE tenant_id = ? AND (user_id IS NULL OR user_id = ?)
       ORDER BY read_at IS NOT NULL, created_at DESC
       LIMIT 30
     `, tenantId(), actorId(req));
@@ -601,7 +803,7 @@ export function createWorkspaceRouter({
   });
 
   router.patch("/notifications/:id/read", requireStaff, (req, res) => {
-    const notification = one("SELECT * FROM notifications WHERE id = ? AND tenant_id = ? AND (user_id IS NULL OR user_id IS ?)", req.params.id, tenantId(), actorId(req));
+    const notification = one("SELECT * FROM notifications WHERE id = ? AND tenant_id = ? AND (user_id IS NULL OR user_id = ?)", req.params.id, tenantId(), actorId(req));
     if (!notification) return res.status(404).json({ error: "Notification not found" });
     update("notifications", { read_at: nowIso() }, "id = ?", [notification.id]);
     res.json({ ...notification, read_at: nowIso() });
@@ -609,7 +811,7 @@ export function createWorkspaceRouter({
 
   router.post("/notifications/read-all", requireStaff, (req, res) => {
     const readAt = nowIso();
-    all("SELECT id FROM notifications WHERE tenant_id = ? AND (user_id IS NULL OR user_id IS ?) AND read_at IS NULL", tenantId(), actorId(req))
+    all("SELECT id FROM notifications WHERE tenant_id = ? AND (user_id IS NULL OR user_id = ?) AND read_at IS NULL", tenantId(), actorId(req))
       .forEach((row) => update("notifications", { read_at: readAt }, "id = ?", [row.id]));
     res.json({ read_at: readAt });
   });
@@ -617,6 +819,18 @@ export function createWorkspaceRouter({
   router.get("/records/:type/:id", requireStaff, (req, res) => {
     const { type, id } = z.object({ type: z.string(), id: z.coerce.number() }).parse(req.params);
     const role = roleFromReq(req);
+    const auditTypes = new Set(["audit"]);
+    const serviceTypes = new Set(["service_client", "service_contract", "service_requirement", "service_assignment", "service_submission", "service_placement"]);
+    const financeTypes = new Set(["service_invoice"]);
+    if (auditTypes.has(type) && !["Admin", "Divisional Manager"].includes(role)) {
+      return res.status(403).json({ error: "Audit record access requires an authorized leadership role" });
+    }
+    if (serviceTypes.has(type) && !["Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager", "Finance"].includes(role)) {
+      return res.status(403).json({ error: "Service record access is not permitted for this role" });
+    }
+    if (financeTypes.has(type) && !["Admin", "Divisional Manager", "Finance"].includes(role)) {
+      return res.status(403).json({ error: "Finance record access is not permitted for this role" });
+    }
     if (type === "requisition") {
       const record = requisitionDetail(id, role);
       if (!record) return res.status(404).json({ error: "Record not found" });
@@ -676,6 +890,150 @@ export function createWorkspaceRouter({
       const record = all("SELECT * FROM audit_logs WHERE tenant_id = ? AND id = ?", tenantId(), id)[0];
       if (!record) return res.status(404).json({ error: "Record not found" });
       return res.json({ type, record });
+    }
+    if (type === "service_client") {
+      const record = one("SELECT * FROM service_clients WHERE tenant_id = ? AND id = ?", tenantId(), id);
+      if (!record) return res.status(404).json({ error: "Record not found" });
+      return res.json({
+        type,
+        record: {
+          ...record,
+          region: clientRegion(record.region, record.metadata_json),
+          contracts: all(`
+            SELECT *
+            FROM service_contracts
+            WHERE tenant_id = ? AND service_client_id = ?
+              AND EXISTS (
+                SELECT 1
+                FROM service_requirements
+                WHERE service_requirements.tenant_id = service_contracts.tenant_id
+                  AND service_requirements.service_contract_id = service_contracts.id
+              )
+            ORDER BY updated_at DESC, id DESC
+          `, tenantId(), id),
+          requirements: all("SELECT * FROM service_requirements WHERE tenant_id = ? AND service_client_id = ? ORDER BY updated_at DESC, id DESC", tenantId(), id),
+          submissions: all("SELECT * FROM service_client_submissions WHERE tenant_id = ? AND service_client_id = ? ORDER BY updated_at DESC, id DESC", tenantId(), id),
+          placements: all("SELECT * FROM service_placements WHERE tenant_id = ? AND service_client_id = ? ORDER BY updated_at DESC, id DESC", tenantId(), id),
+          subsections: ["contracts", "requirements", "submissions", "placements"]
+        }
+      });
+    }
+    if (type === "service_contract") {
+      const record = one(`
+        SELECT scon.*, sc.name AS client_name, sc.client_code, sc.client_type, sc.industry AS client_industry, sc.region AS client_region
+        FROM service_contracts scon
+        JOIN service_clients sc ON sc.id = scon.service_client_id
+        WHERE scon.tenant_id = ? AND scon.id = ?
+      `, tenantId(), id);
+      if (!record) return res.status(404).json({ error: "Record not found" });
+      return res.json({
+        type,
+        record: {
+          ...record,
+          rate_card: parseJson(record.rate_card_json, {}),
+          terms: parseJson(record.terms_json, {}),
+          client: one("SELECT * FROM service_clients WHERE tenant_id = ? AND id = ?", tenantId(), record.service_client_id),
+          requirements: all("SELECT * FROM service_requirements WHERE tenant_id = ? AND service_contract_id = ? ORDER BY updated_at DESC, id DESC", tenantId(), id),
+          placements: all("SELECT * FROM service_placements WHERE tenant_id = ? AND service_contract_id = ? ORDER BY updated_at DESC, id DESC", tenantId(), id),
+          invoices: all(`
+            SELECT si.*
+            FROM service_invoices si
+            JOIN service_placements sp ON sp.id = si.service_placement_id
+            WHERE si.tenant_id = ? AND sp.service_contract_id = ?
+            ORDER BY si.updated_at DESC, si.id DESC
+          `, tenantId(), id),
+          subsections: ["terms", "rate_card", "requirements", "placements", "invoices"]
+        }
+      });
+    }
+    if (type === "service_requirement") {
+      const record = one(`
+        SELECT sr.*, sc.name AS service_client_name, sc.client_code
+        FROM service_requirements sr
+        JOIN service_clients sc ON sc.id = sr.service_client_id
+        WHERE sr.tenant_id = ? AND sr.id = ?
+      `, tenantId(), id);
+      if (!record) return res.status(404).json({ error: "Record not found" });
+      return res.json({
+        type,
+        record: {
+          ...record,
+          assignments: all("SELECT * FROM service_recruiter_assignments WHERE tenant_id = ? AND service_requirement_id = ? ORDER BY updated_at DESC, id DESC", tenantId(), id),
+          events: all("SELECT * FROM service_requirement_events WHERE tenant_id = ? AND service_requirement_id = ? ORDER BY created_at DESC, id DESC", tenantId(), id),
+          submissions: all("SELECT * FROM service_client_submissions WHERE tenant_id = ? AND service_requirement_id = ? ORDER BY updated_at DESC, id DESC", tenantId(), id),
+          placements: all("SELECT * FROM service_placements WHERE tenant_id = ? AND service_requirement_id = ? ORDER BY updated_at DESC, id DESC", tenantId(), id),
+          subsections: ["assignments", "events", "submissions", "placements"]
+        }
+      });
+    }
+    if (type === "service_assignment") {
+      const record = one(`
+        SELECT sra.*, sr.requirement_code, sr.title AS requirement_title, sc.name AS service_client_name
+        FROM service_recruiter_assignments sra
+        JOIN service_requirements sr ON sr.id = sra.service_requirement_id
+        JOIN service_clients sc ON sc.id = sr.service_client_id
+        WHERE sra.tenant_id = ? AND sra.id = ?
+      `, tenantId(), id);
+      if (!record) return res.status(404).json({ error: "Record not found" });
+      return res.json({ type, record });
+    }
+    if (type === "service_submission") {
+      const record = one(`
+        SELECT scs.*, sc.name AS service_client_name, sr.requirement_code, sr.title AS requirement_title
+        FROM service_client_submissions scs
+        JOIN service_clients sc ON sc.id = scs.service_client_id
+        JOIN service_requirements sr ON sr.id = scs.service_requirement_id
+        WHERE scs.tenant_id = ? AND scs.id = ?
+      `, tenantId(), id);
+      if (!record) return res.status(404).json({ error: "Record not found" });
+      return res.json({
+        type,
+        record: {
+          ...record,
+          candidates: all("SELECT * FROM service_submission_candidates WHERE tenant_id = ? AND service_client_submission_id = ? ORDER BY updated_at DESC, id DESC", tenantId(), id),
+          decisions: all("SELECT * FROM service_client_decisions WHERE tenant_id = ? AND service_client_submission_id = ? ORDER BY decided_at DESC, id DESC", tenantId(), id),
+          subsections: ["candidates", "decisions"]
+        }
+      });
+    }
+    if (type === "service_placement") {
+      const record = one(`
+        SELECT sp.*, sc.name AS service_client_name, sr.requirement_code, sr.title AS requirement_title
+        FROM service_placements sp
+        JOIN service_clients sc ON sc.id = sp.service_client_id
+        JOIN service_requirements sr ON sr.id = sp.service_requirement_id
+        WHERE sp.tenant_id = ? AND sp.id = ?
+      `, tenantId(), id);
+      if (!record) return res.status(404).json({ error: "Record not found" });
+      return res.json({
+        type,
+        record: {
+          ...record,
+          billing_instruction: one("SELECT * FROM service_billing_instructions WHERE tenant_id = ? AND service_placement_id = ?", tenantId(), id),
+          invoice: one("SELECT * FROM service_invoices WHERE tenant_id = ? AND service_placement_id = ?", tenantId(), id),
+          subsections: ["billing_instruction", "invoice"]
+        }
+      });
+    }
+    if (type === "service_invoice") {
+      const record = one(`
+        SELECT si.*, sc.name AS service_client_name, sp.placement_code
+        FROM service_invoices si
+        LEFT JOIN service_placements sp ON sp.id = si.service_placement_id
+        LEFT JOIN service_clients sc ON sc.id = sp.service_client_id
+        WHERE si.tenant_id = ? AND si.id = ?
+      `, tenantId(), id);
+      if (!record) return res.status(404).json({ error: "Record not found" });
+      return res.json({
+        type,
+        record: {
+          ...record,
+          lines: all("SELECT * FROM service_invoice_lines WHERE tenant_id = ? AND service_invoice_id = ? ORDER BY id", tenantId(), id),
+          payments: all("SELECT * FROM service_payment_allocations WHERE tenant_id = ? AND service_invoice_id = ? ORDER BY allocated_at DESC, id DESC", tenantId(), id),
+          collection_actions: all("SELECT * FROM service_collection_actions WHERE tenant_id = ? AND service_invoice_id = ? ORDER BY created_at DESC, id DESC", tenantId(), id),
+          subsections: ["lines", "payments", "collection_actions"]
+        }
+      });
     }
     res.status(404).json({ error: "Unsupported record type" });
   });

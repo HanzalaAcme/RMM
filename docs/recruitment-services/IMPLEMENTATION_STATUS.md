@@ -2,6 +2,14 @@
 
 Date: 2026-06-18
 
+## Current Database Runtime (updated 2026-07-26)
+
+- The application runtime is PostgreSQL-only for local development, Neon/Vercel, and future Amazon RDS or Aurora deployments.
+- `DATABASE_URL` is mandatory and `RMM_DB_DRIVER` must resolve to `postgres`, `postgresql`, or `neon`; the server no longer falls back to SQLite.
+- Automated API and browser tests use isolated PostgreSQL schemas so test resets cannot mutate the shared application schema.
+- The one-time SQLite import has been completed and its executable importer retired. Historical Gate evidence below that mentions SQLite records how those gates were originally validated; it does not describe or feed the current PostgreSQL runtime.
+- PostgreSQL migrations are additive and the same generated PostgreSQL schema is used for Neon, standard PostgreSQL, Amazon RDS for PostgreSQL, and Aurora PostgreSQL.
+
 ## Current Gate
 
 Gate 5 - Placement finance.

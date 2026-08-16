@@ -4,8 +4,9 @@ export function getRecruitmentServicesStatus() {
   return api("/api/recruitment-services/status");
 }
 
-export function getRecruitmentServicesDashboard() {
-  return api("/api/recruitment-services/dashboard");
+export function getRecruitmentServicesDashboard(section = "recruitment-services") {
+  const query = section ? `?section=${encodeURIComponent(section)}` : "";
+  return api(`/api/recruitment-services/dashboard${query}`);
 }
 
 export function getRecruitmentServicesClients() {
@@ -39,6 +40,20 @@ export function getRecruitmentServicesContracts() {
 
 export function createRecruitmentServicesContract(payload) {
   return api("/api/recruitment-services/contracts", {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function updateRecruitmentServicesContract(id, payload) {
+  return api(`/api/recruitment-services/contracts/${id}`, {
+    method: "PATCH",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function sendRecruitmentServicesContractToClient(id, payload = {}) {
+  return api(`/api/recruitment-services/contracts/${id}/send-to-client`, {
     method: "POST",
     body: JSON.stringify(payload)
   });
@@ -84,8 +99,29 @@ export function updateRecruitmentServicesAssignment(id, payload) {
   });
 }
 
+export function returnRecruitmentServicesAssignmentToQueue(id, payload = {}) {
+  return api(`/api/recruitment-services/assignments/${id}/return-to-queue`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
 export function reassignRecruitmentServicesAssignment(id, payload) {
   return api(`/api/recruitment-services/assignments/${id}/reassign`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function runRecruitmentServicesAssignmentAction(id, action, payload = {}) {
+  return api(`/api/recruitment-services/assignments/${id}/workflow/${action}`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function moveRecruitmentServicesAssignmentToClientSubmissions(id, payload = {}) {
+  return api(`/api/recruitment-services/assignments/${id}/client-submissions`, {
     method: "POST",
     body: JSON.stringify(payload)
   });
@@ -117,6 +153,13 @@ export function getRecruitmentServicesSubmission(id) {
   return api(`/api/recruitment-services/submissions/${id}`);
 }
 
+export function addRecruitmentServicesSubmissionCandidate(id, payload = {}) {
+  return api(`/api/recruitment-services/submissions/${id}/candidates`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
 export function decideRecruitmentServicesSubmission(id, payload) {
   return api(`/api/recruitment-services/submissions/${id}/decisions`, {
     method: "POST",
@@ -126,6 +169,34 @@ export function decideRecruitmentServicesSubmission(id, payload) {
 
 export function runRecruitmentServicesSubmissionAction(id, action, payload = {}) {
   return api(`/api/recruitment-services/submissions/${id}/${action}`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function submitRecruitmentServicesSubmissionToSales(id, payload = {}) {
+  return api(`/api/recruitment-services/submissions/${id}/submit-to-sales`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function salesApproveRecruitmentServicesSubmission(id, payload = {}) {
+  return api(`/api/recruitment-services/submissions/${id}/sales-approve`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function returnRecruitmentServicesSubmissionToRecruiter(id, payload = {}) {
+  return api(`/api/recruitment-services/submissions/${id}/return-to-recruiter`, {
+    method: "POST",
+    body: JSON.stringify(payload)
+  });
+}
+
+export function submitRecruitmentServicesSubmissionToClient(id, payload = {}) {
+  return api(`/api/recruitment-services/submissions/${id}/submit-to-client`, {
     method: "POST",
     body: JSON.stringify(payload)
   });
@@ -185,5 +256,12 @@ export function runRecruitmentServicesInvoiceAction(id, action, payload = {}) {
   return api(`/api/recruitment-services/invoices/${id}/${action}`, {
     method: "POST",
     body: JSON.stringify(payload)
+  });
+}
+
+export function dispatchRecruitmentServicesOutbox(limit = 10) {
+  return api("/api/outbox/dispatch", {
+    method: "POST",
+    body: JSON.stringify({ limit })
   });
 }

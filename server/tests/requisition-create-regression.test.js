@@ -3,7 +3,8 @@ import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-process.env.RMM_DB_PATH = path.join(mkdtempSync(path.join(os.tmpdir(), "rmm-req-create-")), "rmm.sqlite");
+process.env.NODE_ENV = "test";
+process.env.RMM_TEST_SCHEMA = path.join(mkdtempSync(path.join(os.tmpdir(), "rmm-req-create-")), "postgres");
 delete process.env.RMM_SEED_DEMO;
 
 const { getDb, insert, json } = await import("../db.js");

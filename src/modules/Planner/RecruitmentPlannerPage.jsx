@@ -69,9 +69,15 @@ function PlannerOverviewCard({ summary = {}, onNavigate }) {
         </div>
       </div>
       <div className="planner-hero-stats">
-        <div><strong>{summary.tasks_due_today || 0}</strong><span>Due today</span></div>
-        <div><strong>{summary.meetings_today || 0}</strong><span>Meetings today</span></div>
-        <div><strong>{summary.interviews_awaiting_scheduling || 0}</strong><span>Awaiting scheduling</span></div>
+        <button type="button" onClick={() => onNavigate("planner?filter=today")} aria-label={`Open due today planner tasks: ${summary.tasks_due_today || 0}`}>
+          <strong>{summary.tasks_due_today || 0}</strong><span>Due today</span>
+        </button>
+        <button type="button" onClick={() => onNavigate("planner?date=today")} aria-label={`Open today's planner meetings: ${summary.meetings_today || 0}`}>
+          <strong>{summary.meetings_today || 0}</strong><span>Meetings today</span>
+        </button>
+        <button type="button" onClick={() => onNavigate("interviews?filter=needs-scheduling")} aria-label={`Open interviews awaiting scheduling: ${summary.interviews_awaiting_scheduling || 0}`}>
+          <strong>{summary.interviews_awaiting_scheduling || 0}</strong><span>Awaiting scheduling</span>
+        </button>
       </div>
     </section>
   );
@@ -345,12 +351,12 @@ export default function RecruitmentPlannerPage({ data: initialData, bootstrap, r
       <section className="panel module-note">
         <div className="panel-heading">
           <div>
-            <span>Planner governance</span>
-            <h2>Role-scoped planning permissions</h2>
+            <span>Planning control</span>
+            <h2>Calendar and task movement</h2>
           </div>
           <StatusPill value={role || "Staff"} />
         </div>
-        <p>Tasks, calendar entries, meetings, and recommended interview slots are generated from live SQL recruitment records. Workflow bookmarks from requisitions, interviews, offers, pre-boarding, and agency SLAs are synced into the calendar automatically when those records are added elsewhere in the software.</p>
+        <p>This planner is fed by live requisitions, recruiter assignments, interviews, offers, pre-boarding tasks, and client follow-ups. Use it to set reminders, schedule meetings, and see which workflow records need attention on a specific date. Role scope controls what you can edit, but the calendar still shows the operational trail for work you own.</p>
       </section>
       <TaskFormDialog
         open={taskDialogOpen}

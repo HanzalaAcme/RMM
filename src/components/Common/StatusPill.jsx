@@ -3,12 +3,35 @@ function cx(...values) {
 }
 
 export default function StatusPill({ value }) {
+  const displayValue = {
+    "HM Review": "Divisional Review",
+    HM: "Divisional Manager",
+    Finance: "Sales - Business Development Manager",
+    HR: "Recruiter",
+    "Hiring Manager": "Divisional Manager",
+    "TA Lead": "Divisional Manager",
+    Admin: "Super Admin",
+    Interviewer: "Recruiter"
+  }[value] || value;
   const tone = {
     Open: "green",
     "Pending Approval": "amber",
     Pending: "amber",
     Waiting: "muted",
     Approved: "green",
+    "Approved for Recruitment": "green",
+    "Recruiter Assigned": "blue",
+    Delivery: "blue",
+    Filled: "green",
+    Fulfilled: "green",
+    "Clarification Required": "amber",
+    "Client Change Requested": "red",
+    "Change request sent to ACME Global Hub": "red",
+    "Changes sent to ACME Global Hub": "red",
+    "Sales Review": "amber",
+    "On Hold": "amber",
+    Cancelled: "red",
+    Canceled: "red",
     "At Risk": "red",
     "Approval Hold": "amber",
     Healthy: "green",
@@ -35,5 +58,5 @@ export default function StatusPill({ value }) {
     Configured: "amber",
     "Configuration required": "amber"
   }[value] || "slate";
-  return <span className={cx("status-pill", tone)}>{value}</span>;
+  return <span className={cx("status-pill", tone)}>{displayValue}</span>;
 }

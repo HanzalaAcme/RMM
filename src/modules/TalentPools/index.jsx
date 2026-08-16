@@ -29,7 +29,7 @@ function TalentPoolsOverview({ pools = [], suggestions = [], onGenerate }) {
       </div>
       <div className="talent-pool-brief">
         <p>
-          Talent Pools are the recruitment CRM layer for ACME GlobalRaas360. They group real candidates by skills, role families, location interest, consent state, and campaign readiness so recruiters can rediscover strong profiles without reopening the entire hiring funnel from the beginning.
+          Talent Pools are the recruitment CRM layer for ACME Global Hub. They group real candidates by skills, role families, location interest, consent state, and campaign readiness so recruiters can rediscover strong profiles without reopening the entire hiring funnel from the beginning.
         </p>
         <p>
           HR teams use this module to build warm candidate communities, plan outreach campaigns, compare source quality, and maintain consent-safe communication lists. The module is intentionally separate from active applications: a person can stay in a pool for future demand even after a specific application is closed, hired, rejected, or placed on hold.
@@ -144,7 +144,7 @@ export default function TalentPoolsModule({ data, loading, search, onGenerate, o
           </div>
           {data?.last_action && <StatusPill value={`${data.last_action.members} members`} />}
         </div>
-        <p>{data?.suggested_segments?.length ? data.suggested_segments.map((segment) => `${segment.skill} (${segment.count})`).join(", ") : "Skill-based suggestions will appear after candidates are imported or applications are created."}</p>
+        <p>{data?.suggested_segments?.length ? `The system is reading candidate skills and recent applications to suggest reusable sourcing pools: ${data.suggested_segments.map((segment) => `${segment.skill} (${segment.count})`).join(", ")}. Generate a pool when you want recruiters to rediscover warm profiles for a real demand.` : "Once candidates and applications exist, this panel will surface skill clusters that can become consent-safe sourcing pools for future requisitions."}</p>
         <div className="segment-actions">
           {(data?.suggested_segments || []).slice(0, 4).map((segment) => (
             <button className="small-action" type="button" key={segment.skill} onClick={() => onGenerate(segment.skill)}>

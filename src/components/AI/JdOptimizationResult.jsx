@@ -20,7 +20,7 @@ export default function JdOptimizationResult({
         <span className="status-pill green">{result.provider_mode}</span>
         <span>{result.prompt_version}</span>
         <span>{formatDate(result.generated_at)}</span>
-        <span>AI-assisted Job Description optimization - HR review required</span>
+        <span>AI-assisted Job Description optimization - recruiter review required</span>
       </div>
       <div className="jd-comparison-grid">
         <article>

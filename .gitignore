@@ -6,6 +6,11 @@ exports/
 .codex/
 test-results/
 playwright-report/
+output/
+outputs/
+tmp/
+tmp-*.png
+tmp_*.txt
 *.log
 *.err
 *.sqlite
@@ -14,3 +19,6 @@ playwright-report/
 .env
 .env.*
 !.env.example
+
+.vercel
+.env*

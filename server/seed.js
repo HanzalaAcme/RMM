@@ -1,11 +1,18 @@
 import { insert, json } from "./db.js";
 
 const t = (day, time = "09:00:00") => `2026-05-${String(day).padStart(2, "0")}T${time}.000Z`;
-const roleNames = ["Admin", "TA Lead", "Recruiter", "Hiring Manager", "Interviewer", "Finance", "Agency", "Candidate"];
+const roleNames = ["Admin", "Divisional Manager", "Sales - Business Development Manager", "Recruiter"];
+const approvalRouteRoles = ["Divisional Manager", "Sales - Business Development Manager", "Recruiter"];
+const roleCode = (role) => ({
+  Admin: "admin",
+  "Divisional Manager": "divisional_manager",
+  "Sales - Business Development Manager": "sales_business_development_manager",
+  Recruiter: "recruiter"
+}[role] || role.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, ""));
 
 export function ensureRoleCatalog(db) {
   for (const role of roleNames) {
-    const code = role.toLowerCase().replaceAll(" ", "_");
+    const code = roleCode(role);
     const existing = db.prepare("SELECT id FROM roles WHERE code = ?").get(code);
     if (!existing) {
       insert(db, "roles", { code, name: role });
@@ -81,7 +88,7 @@ export function seedDatabase(db) {
     ensureRoleCatalog(db);
     const roles = roleNames
       .reduce((acc, role) => {
-        acc[role] = db.prepare("SELECT id FROM roles WHERE code = ?").get(role.toLowerCase().replaceAll(" ", "_")).id;
+        acc[role] = db.prepare("SELECT id FROM roles WHERE code = ?").get(roleCode(role)).id;
         return acc;
       }, {});
 
@@ -90,7 +97,7 @@ export function seedDatabase(db) {
         tenant_id: tenantId,
         full_name: "Amina Hassan",
         email: "amina.hassan@acme.example",
-        external_subject: "entra|amina.hassan",
+        external_subject: "cognito|amina.hassan",
         status: "active",
         avatar_initials: "AH"
       }),
@@ -98,7 +105,7 @@ export function seedDatabase(db) {
         tenant_id: tenantId,
         full_name: "Omar Siddiqui",
         email: "omar.siddiqui@acme.example",
-        external_subject: "entra|omar.siddiqui",
+        external_subject: "cognito|omar.siddiqui",
         status: "active",
         avatar_initials: "OS"
       }),
@@ -106,7 +113,7 @@ export function seedDatabase(db) {
         tenant_id: tenantId,
         full_name: "Leila Mansour",
         email: "leila.mansour@acme.example",
-        external_subject: "entra|leila.mansour",
+        external_subject: "cognito|leila.mansour",
         status: "active",
         avatar_initials: "LM"
       }),
@@ -114,7 +121,7 @@ export function seedDatabase(db) {
         tenant_id: tenantId,
         full_name: "Faisal Al-Karim",
         email: "faisal.alkarim@acme.example",
-        external_subject: "entra|faisal.alkarim",
+        external_subject: "cognito|faisal.alkarim",
         status: "active",
         avatar_initials: "FA"
       }),
@@ -122,7 +129,7 @@ export function seedDatabase(db) {
         tenant_id: tenantId,
         full_name: "Priya Menon",
         email: "priya.menon@acme.example",
-        external_subject: "entra|priya.menon",
+        external_subject: "cognito|priya.menon",
         status: "active",
         avatar_initials: "PM"
       }),
@@ -130,7 +137,7 @@ export function seedDatabase(db) {
         tenant_id: tenantId,
         full_name: "Nora Haddad",
         email: "nora.haddad@acme.example",
-        external_subject: "entra|nora.haddad",
+        external_subject: "cognito|nora.haddad",
         status: "active",
         avatar_initials: "NH"
       })
@@ -138,12 +145,11 @@ export function seedDatabase(db) {
 
     [
       [users.amina, roles.Admin],
-      [users.amina, roles["TA Lead"]],
       [users.omar, roles.Recruiter],
-      [users.leila, roles["Hiring Manager"]],
-      [users.faisal, roles.Finance],
-      [users.priya, roles.Interviewer],
-      [users.nora, roles["Hiring Manager"]]
+      [users.leila, roles["Sales - Business Development Manager"]],
+      [users.faisal, roles["Sales - Business Development Manager"]],
+      [users.priya, roles.Recruiter],
+      [users.nora, roles["Sales - Business Development Manager"]]
     ].forEach(([user_id, role_id]) => insert(db, "user_roles", { user_id, role_id }));
 
     Object.values(users).forEach((userId) => {
@@ -240,7 +246,7 @@ export function seedDatabase(db) {
         work_mode: "Hybrid",
         sla_days: 35,
         status: "Open",
-        route: ["HM", "Dept Head", "Finance", "HR", "Leadership"],
+        route: approvalRouteRoles,
         skills: ["D365 Finance", "IFRS", "GCC tax", "Arabic stakeholder management"],
         nice: ["Power BI", "Shared services rollout"],
         jd: "Lead ERP finance process design, controls, and GCC rollout governance."
@@ -260,7 +266,7 @@ export function seedDatabase(db) {
         work_mode: "Onsite",
         sla_days: 30,
         status: "Open",
-        route: ["HM", "Finance", "HR"],
+        route: approvalRouteRoles,
         skills: ["Azure Data Factory", "Databricks", "SQL", "Data modeling"],
         nice: ["Arabic", "Power BI semantic models"],
         jd: "Build governed data pipelines for HR, finance, and customer analytics."
@@ -280,7 +286,7 @@ export function seedDatabase(db) {
         work_mode: "Hybrid",
         sla_days: 28,
         status: "Pending Approval",
-        route: ["HM", "Finance", "Leadership"],
+        route: approvalRouteRoles,
         skills: ["Enterprise SaaS sales", "KSA public sector", "Forecasting", "Arabic"],
         nice: ["HR technology", "Partner channel"],
         jd: "Own strategic enterprise accounts and country revenue expansion."
@@ -300,7 +306,7 @@ export function seedDatabase(db) {
         work_mode: "Remote",
         sla_days: 40,
         status: "Open",
-        route: ["HM", "Finance", "HR"],
+        route: approvalRouteRoles,
         skills: ["D365 FO", "Procure-to-pay", "Arabic documentation", "UAT"],
         nice: ["Qatar localization", "Training delivery"],
         jd: "Configure D365 FO procurement and finance localization for Qatar rollout."
@@ -335,7 +341,7 @@ export function seedDatabase(db) {
       reqIds[req.key] = id;
 
       req.route.forEach((step, index) => {
-        const approver = step === "Finance" ? users.faisal : step === "HM" ? req.hm : step === "HR" ? users.amina : users.leila;
+        const approver = step === "Sales - Business Development Manager" ? users.faisal : step === "Divisional Manager" ? req.hm : users.omar;
         const pending = req.status === "Pending Approval" && index > 0;
         insert(db, "requisition_approvals", {
           requisition_id: id,
@@ -487,7 +493,7 @@ export function seedDatabase(db) {
       insert(db, "candidate_identities", {
         tenant_id: tenantId,
         candidate_id: id,
-        provider: "external-id-dev",
+        provider: "cognito-client-dev",
         subject: `external|${candidate.email.toLowerCase()}`,
         email_normalized: candidate.email.toLowerCase(),
         status: "active",
@@ -561,7 +567,7 @@ export function seedDatabase(db) {
           from_stage: "Screening",
           to_stage: stage,
           actor_user_id: users.leila,
-          notes: `Moved to ${stage} after HM review.`,
+          notes: `Moved to ${stage} after divisional review.`,
           created_at: t(17, "13:00:00")
         });
       }
@@ -639,7 +645,7 @@ export function seedDatabase(db) {
     });
     insert(db, "offer_approvals", {
       offer_id: offerId,
-      approver_role: "HR",
+      approver_role: "Recruiter",
       approver_user_id: users.amina,
       status: "Approved",
       decision_at: t(18, "13:20:00"),
@@ -647,7 +653,7 @@ export function seedDatabase(db) {
     });
     insert(db, "offer_approvals", {
       offer_id: offerId,
-      approver_role: "Finance",
+      approver_role: "Sales - Business Development Manager",
       approver_user_id: users.faisal,
       status: "Pending",
       decision_at: null,
@@ -656,7 +662,7 @@ export function seedDatabase(db) {
 
     [
       ["mariam", applicationIds.mariam, "Background", "Employment verification", "Vendor", "2026-05-27", "Pending"],
-      ["mariam", applicationIds.mariam, "Medical", "Medical appointment booking", "HR", "2026-05-30", "Pending"],
+      ["mariam", applicationIds.mariam, "Medical", "Medical appointment booking", "Recruiter", "2026-05-30", "Pending"],
       ["mariam", applicationIds.mariam, "Visa", "Work permit document checklist", "PRO", "2026-06-03", "Blocked"],
       ["mariam", applicationIds.mariam, "IT", "Laptop and access request", "IT", "2026-06-10", "Not Started"]
     ].forEach(([candidateKey, applicationId, category, title, owner, due, status]) => {
@@ -848,8 +854,8 @@ export function ensureDemoPlanner(db) {
     ORDER BY u.id
   `).all(tenantId);
   const recruiter = users.find((user) => user.role_name === "Recruiter") || users[0];
-  const hm = users.find((user) => user.role_name === "Hiring Manager") || users[1] || recruiter;
-  const interviewer = users.find((user) => user.role_name === "Interviewer") || users[2] || recruiter;
+  const hm = users.find((user) => user.role_name === "Divisional Manager") || users[1] || recruiter;
+  const interviewer = users.find((user) => user.role_name === "Recruiter") || users[2] || recruiter;
   const requisitions = db.prepare(`
     SELECT r.id, r.req_code, p.title
     FROM requisitions r
@@ -871,15 +877,15 @@ export function ensureDemoPlanner(db) {
   const existingTasks = db.prepare("SELECT COUNT(*) AS count FROM recruitment_tasks WHERE tenant_id = ?").get(tenantId).count;
   if (existingTasks === 0) {
     const taskRows = [
-      ["Chase HM scorecard feedback", "Interview feedback", "High", "Not started", recruiter?.id, plannerDate(-1, "10:00:00"), "application", applications[0]?.id, "Feedback has crossed the SLA target. Send a reminder and confirm decision owner."],
+      ["Chase recruiter scorecard feedback", "Interview feedback", "High", "Not started", recruiter?.id, plannerDate(-1, "10:00:00"), "application", applications[0]?.id, "Feedback has crossed the SLA target. Send a reminder and confirm decision owner."],
       ["Prepare shortlist review pack", "Candidate follow-up", "Critical", "In progress", recruiter?.id, plannerDate(0, "12:00:00"), "requisition", requisitions[0]?.id, "Compile top CVs, salary risk, and interview availability for the hiring manager."],
       ["Confirm interview panel availability", "Interview scheduling", "High", "Not started", interviewer?.id, plannerDate(1, "11:00:00"), "application", applications[1]?.id, "Check panel calendar windows and attach suggested slots."],
-      ["Review offer compensation variance", "Offer approval", "Normal", "Not started", hm?.id, plannerDate(2, "09:30:00"), "requisition", requisitions[1]?.id, "Finance review before offer approval is routed."],
+      ["Review offer compensation variance", "Offer approval", "Normal", "Not started", hm?.id, plannerDate(2, "09:30:00"), "requisition", requisitions[1]?.id, "Sales-BDM review before offer approval is routed."],
       ["Send agency SLA follow-up", "Agency follow-up", "Normal", "Not started", recruiter?.id, plannerDate(3, "14:00:00"), "requisition", requisitions[2]?.id, "Request qualified submissions and update supplier notes."],
       ["Validate pre-boarding document evidence", "Document verification", "High", "Blocked", recruiter?.id, plannerDate(-2, "09:00:00"), "candidate", applications[2]?.candidate_id, "Candidate evidence is incomplete; confirm owner and document status."],
       ["Publish refreshed job copy", "Job-posting review", "Normal", "Completed", recruiter?.id, plannerDate(-3, "16:00:00"), "requisition", requisitions[3]?.id || requisitions[0]?.id, "JD copy optimized and channel tags cleaned."],
       ["Check duplicate candidate review", "Compliance review", "Low", "Not started", recruiter?.id, plannerDate(4, "13:30:00"), "candidate", applications[3]?.candidate_id || applications[0]?.candidate_id, "Manual review required before outreach."],
-      ["Schedule leadership approval huddle", "Requisition approval", "High", "Not started", hm?.id, plannerDate(5, "10:00:00"), "requisition", requisitions[4]?.id || requisitions[0]?.id, "Approval route has aging steps; align HM, finance, and HR."],
+      ["Schedule divisional approval huddle", "Requisition approval", "High", "Not started", hm?.id, plannerDate(5, "10:00:00"), "requisition", requisitions[4]?.id || requisitions[0]?.id, "Approval route has aging steps; align Divisional Manager, Sales-BDM, and Recruiter."],
       ["Close completed joining checklist", "Preboarding activity", "Low", "Completed", recruiter?.id, plannerDate(-4, "15:30:00"), "application", applications[4]?.id || applications[0]?.id, "Checklist evidence reviewed and ready for audit."]
     ];
     for (const [title, taskType, priority, status, assignedUserId, dueAt, relatedType, relatedId, description] of taskRows) {
@@ -937,7 +943,7 @@ export function ensureDemoPlanner(db) {
       db.prepare("UPDATE planner_meetings SET meeting_url = ? WHERE id = ?").run(`https://teams.microsoft.com/l/meetup-join/rmm-planner-${meetingId}`, meetingId);
       [
         { user_id: recruiter?.id, name: recruiter?.full_name, email: recruiter?.email, role: "Organizer", status: "Accepted" },
-        { user_id: hm?.id, name: hm?.full_name, email: hm?.email, role: "Hiring Manager", status: "Invited" },
+        { user_id: hm?.id, name: hm?.full_name, email: hm?.email, role: "Divisional Manager", status: "Invited" },
         { user_id: interviewer?.id, name: interviewer?.full_name, email: interviewer?.email, role: "Panelist", status: "Invited" },
         { candidate_id: application?.candidate_id, name: application?.full_name, email: application?.email_normalized, role: "Candidate", status: "Invited" }
       ].filter((participant) => participant.name).forEach((participant) => {
@@ -1037,7 +1043,7 @@ export function ensureAuthSeed(db) {
       insert(db, "candidate_identities", {
         tenant_id: tenant.id,
         candidate_id: candidate.id,
-        provider: "external-id-dev",
+        provider: "cognito-client-dev",
         subject: `external|${candidate.email_normalized}`,
         email_normalized: candidate.email_normalized,
         status: "active",
@@ -1056,7 +1062,7 @@ export function ensureAuthSeed(db) {
   if (flagCount === 0) {
     [
       ["recommendations.rules_ranker", 1, { rollout: "all recruiters", source: "App Configuration target" }],
-      ["recommendations.semantic_match", 0, { rollout: "P1 gated", provider: "Azure OpenAI + Azure AI Search" }],
+      ["recommendations.semantic_match", 0, { rollout: "P1 gated", provider: "Amazon Bedrock" }],
       ["jobboards.linkedin", 0, { rollout: "commercial contract required" }],
       ["jobboards.bayt", 0, { rollout: "commercial contract required" }],
       ["jobboards.gulftalent", 0, { rollout: "commercial contract required" }],
@@ -1079,16 +1085,19 @@ export function ensureAuthSeed(db) {
   const integrationCount = db.prepare("SELECT COUNT(*) AS count FROM integration_providers WHERE tenant_id = ?").get(tenant.id).count;
   if (integrationCount === 0) {
     [
-      ["entra", "Microsoft Entra ID", "Identity", "P0", "Adapter ready", null, "IWorkforceIdentityProvider"],
-      ["external-id", "Microsoft Entra External ID", "Identity", "P0", "Adapter ready", null, "IExternalIdentityProvider"],
-      ["graph-calendar", "Microsoft Graph Calendar", "Scheduling", "P0", "Contract pending", null, "ICalendarProvider"],
-      ["graph-teams", "Microsoft Graph Teams", "Scheduling", "P0", "Contract pending", null, "IMeetingProvider"],
-      ["azure-blob", "Azure Blob Storage", "Documents", "P0", "Contract pending", null, "IDocumentStorageProvider"],
-      ["service-bus", "Azure Service Bus", "Queue", "P0", "Local outbox active", null, "IMessageBus"],
-      ["d365", "Dynamics 365 FO/HR", "ERP", "P1", "Contract pending", null, "IHrisProvider"],
-      ["business-central", "Business Central", "ERP", "P1", "Contract pending", null, "IFinanceReferenceProvider"],
-      ["azure-openai", "Azure OpenAI", "AI", "P1", "Interface only", "recommendations.semantic_match", "IEmbeddingProvider"],
-      ["azure-ai-search", "Azure AI Search", "AI", "P1", "Interface only", "recommendations.semantic_match", "IVectorSearchProvider"],
+      ["aws-cognito", "Amazon Cognito", "Identity", "P0", "Adapter ready", null, "IWorkforceIdentityProvider"],
+      ["aws-cognito-client", "Amazon Cognito Client Users", "Identity", "P0", "Adapter ready", null, "IExternalIdentityProvider"],
+      ["aws-s3", "Amazon S3 Documents", "Documents", "P0", "Contract pending", null, "IDocumentStorageProvider"],
+      ["aws-sqs", "Amazon SQS Outbox", "Queue", "P0", "Local outbox active", null, "IMessageBus"],
+      ["eventbridge-scheduler", "Amazon EventBridge Scheduler", "Scheduling", "P0", "Contract pending", null, "ISchedulerProvider"],
+      ["entra", "Microsoft Entra ID", "Identity", "P0", "Contract pending", null, "IWorkforceIdentityProvider"],
+      ["external-id", "Microsoft Entra External ID", "Identity", "P0", "Contract pending", null, "IExternalIdentityProvider"],
+      ["graph-mail", "Microsoft Graph Mail", "Messaging", "P0", "Contract pending", null, "IGraphMailProvider"],
+      ["graph-calendar", "Microsoft Graph Calendar", "Scheduling", "P0", "Contract pending", null, "IGraphCalendarProvider"],
+      ["graph-teams", "Microsoft Graph Teams", "Scheduling", "P0", "Contract pending", null, "IGraphTeamsProvider"],
+      ["sharepoint", "Microsoft SharePoint", "Documents", "P1", "Contract pending", null, "ISharePointRepositoryProvider"],
+      ["amazon-bedrock", "Amazon Bedrock", "AI", "P0", "Interface ready", "recommendations.semantic_match", "IAiGenerationProvider"],
+      ["rds-postgres", "Amazon RDS PostgreSQL", "Database", "P0", "Contract pending", null, "IRelationalDatabaseProvider"],
       ["linkedin", "LinkedIn Job Posting", "Job Board", "P1", "Feature gated", "jobboards.linkedin", "IJobBoardProvider"],
       ["bayt", "Bayt", "Job Board", "P1", "Feature gated", "jobboards.bayt", "IJobBoardProvider"],
       ["gulftalent", "GulfTalent", "Job Board", "P1", "Feature gated", "jobboards.gulftalent", "IJobBoardProvider"],
@@ -1100,18 +1109,26 @@ export function ensureAuthSeed(db) {
       ["twilio-whatsapp", "Twilio WhatsApp", "Messaging", "P1", "Feature gated", "messaging.whatsapp", "IWhatsAppProvider"],
       ["assessment", "Assessment Provider", "Assessment", "P1", "Contract pending", "screening.assessments", "IAssessmentProvider"],
       ["background-check", "Background Check Provider", "Screening", "P1", "Contract pending", "screening.background_checks", "IBackgroundCheckProvider"],
-      ["power-bi", "Power BI", "Analytics", "P1", "Contract pending", "analytics.powerbi", "IAnalyticsExportProvider"]
-    ].forEach(([provider_key, provider_name, category, priority, status, feature_flag, adapter_contract]) => insert(db, "integration_providers", {
-      tenant_id: tenant.id,
-      provider_key,
-      provider_name,
-      category,
-      priority,
-      status,
-      feature_flag,
-      adapter_contract,
-      last_checked_at: new Date().toISOString()
-    }));
+    ].forEach(([providerKey, providerName, category, priority, status, featureFlag, adapterContract]) => {
+      db.prepare(`
+        INSERT INTO integration_providers (
+          tenant_id, provider_key, provider_name, category, priority, status,
+          feature_flag, adapter_contract, last_checked_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT (tenant_id, provider_key) DO NOTHING
+      `).run(
+        tenant.id,
+        providerKey,
+        providerName,
+        category,
+        priority,
+        status,
+        featureFlag,
+        adapterContract,
+        new Date().toISOString()
+      );
+    });
   }
 
   const modelCount = db.prepare("SELECT COUNT(*) AS count FROM model_registry WHERE tenant_id = ?").get(tenant.id).count;

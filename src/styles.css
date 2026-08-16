@@ -4,5 +4,164 @@
 @import "./styles/components.css";
 @import "./styles/modules.css";
 @import "./styles/responsive.css";
-@import "./styles/final-polish.css";
 @import "./styles/gap-fix.css";
+@import "./styles/requisition-baseline.css";
+@import "./styles/workspace-window-sizing.css";
+@import "./styles/candidate-window-lock.css";
+@import "./styles/applicant-portal-lock.css";
+@import "./styles/final-polish.css";
+@import "./styles/production-responsive.css";
+@import "./styles/ai-insights-layout-lock.css";
+@import "./styles/global-scroll-authority.css";
+@import "./styles/rmm-typography.css";
+@import "./styles/rmm-width-authority.css";
+@import "./styles/mobile-production-authority.css";
+@import "./styles/liquid-glass-buttons.css";
+@import "./styles/scroll-continuity.css";
+
+/*
+ * Final notification-button authority.
+ * Keep this after every import so generic liquid-glass, primary, active,
+ * selected and portal button rules cannot turn either notification tile blue.
+ */
+body button.icon-button.notification-button,
+body button.icon-button.notification-button:hover,
+body button.icon-button.notification-button:focus,
+body button.icon-button.notification-button:focus-visible,
+body button.icon-button.notification-button:active,
+body button.icon-button.notification-button[aria-expanded="true"],
+body .client-site-header nav button.client-site-notification-button,
+body .client-site-header nav button.client-site-notification-button:hover,
+body .client-site-header nav button.client-site-notification-button:focus,
+body .client-site-header nav button.client-site-notification-button:focus-visible,
+body .client-site-header nav button.client-site-notification-button:active,
+body .client-site-header nav button.client-site-notification-button[aria-expanded="true"] {
+  border-color: #d7e3f2 !important;
+  background: #ffffff !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #2563eb !important;
+  filter: none !important;
+}
+
+/* Password controls must remain inside their inputs after global glass-button styling. */
+body .password-input-shell {
+  position: relative !important;
+  display: block;
+  width: 100%;
+}
+
+body .password-input-shell input {
+  width: 100%;
+  padding-right: 52px !important;
+}
+
+body button.password-visibility-toggle,
+body button.password-visibility-toggle:hover,
+body button.password-visibility-toggle:focus,
+body button.password-visibility-toggle:focus-visible,
+body button.password-visibility-toggle:active {
+  position: absolute !important;
+  top: 50% !important;
+  right: 10px !important;
+  bottom: auto !important;
+  left: auto !important;
+  z-index: 3;
+  width: 34px !important;
+  min-width: 34px !important;
+  height: 34px !important;
+  min-height: 34px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transform: translateY(-50%) !important;
+}
+
+body button.password-visibility-toggle::before,
+body button.password-visibility-toggle::after {
+  content: none !important;
+  display: none !important;
+}
+
+/* Keep the personal-workspace toolbar compact despite generic dashboard panel sizing. */
+body .focused-layout .focused-main > .workspace-ux-controls.panel {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) auto auto !important;
+  align-items: center !important;
+  align-self: start !important;
+  block-size: auto !important;
+  height: auto !important;
+  min-block-size: 0 !important;
+  min-height: 0 !important;
+  padding: 14px 18px !important;
+  gap: 10px !important;
+}
+
+body .workspace-ux-controls > div:first-child {
+  min-width: 0;
+  margin-right: 0 !important;
+}
+
+body .workspace-ux-controls > .small-action {
+  width: auto !important;
+  min-width: max-content !important;
+  justify-self: end !important;
+  align-self: center !important;
+}
+
+/* Keep the role-guide close control anchored without disturbing modal content flow. */
+body .ux-modal {
+  padding-top: 30px !important;
+}
+
+body .ux-modal > span,
+body .ux-modal > h2 {
+  display: block;
+  padding-right: 54px;
+}
+
+body button.ux-modal-close,
+body button.ux-modal-close:hover,
+body button.ux-modal-close:focus,
+body button.ux-modal-close:focus-visible,
+body button.ux-modal-close:active {
+  position: absolute !important;
+  top: 18px !important;
+  right: 18px !important;
+  bottom: auto !important;
+  left: auto !important;
+  z-index: 2;
+  margin: 0 !important;
+}
+
+@media (max-width: 760px) {
+  body .focused-layout .focused-main > .workspace-ux-controls.panel {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  body .workspace-ux-controls > div:first-child {
+    grid-column: 1 / -1;
+  }
+
+  body .workspace-ux-controls > .small-action {
+    width: 100% !important;
+    min-width: 0 !important;
+    justify-self: stretch !important;
+    justify-content: center !important;
+  }
+
+  body .ux-modal {
+    padding: 24px 20px !important;
+  }
+
+  body button.ux-modal-close,
+  body button.ux-modal-close:hover,
+  body button.ux-modal-close:focus,
+  body button.ux-modal-close:focus-visible,
+  body button.ux-modal-close:active {
+    top: 14px !important;
+    right: 14px !important;
+  }
+}

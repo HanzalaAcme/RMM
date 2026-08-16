@@ -1,27 +1,37 @@
 export const STAGE_ORDER = ["Applied", "Screening", "HM Review", "Interview", "Offer", "Pre-boarding", "Hired"];
 
+export const STAGE_LABELS = {
+  Applied: "Applied",
+  Screening: "AI Screening Test",
+  "HM Review": "HR Review",
+  Interview: "L1 Interview",
+  Offer: "Offer",
+  "Pre-boarding": "Pre-boarding",
+  Hired: "Hired"
+};
+
 const TRANSITIONS = {
   Applied: [
-    { target_stage: "Screening", label: "Start screening", required_permission: "pipeline:advance", confirmation_required: false, reason_required: false },
-    { target_stage: "HM Review", label: "Send to HM review", required_permission: "pipeline:advance", confirmation_required: false, reason_required: false },
+    { target_stage: "Screening", label: "Move to AI Screening Test", required_permission: "pipeline:advance", confirmation_required: false, reason_required: false },
+    { target_stage: "HM Review", label: "Move to HR Review", required_permission: "pipeline:advance", confirmation_required: false, reason_required: false },
     { target_stage: "Applied", label: "Hold application", required_permission: "pipeline:hold", confirmation_required: true, reason_required: true, status: "On Hold" }
   ],
   Screening: [
-    { target_stage: "HM Review", label: "Send to HM review", required_permission: "pipeline:advance", confirmation_required: false, reason_required: false },
-    { target_stage: "Interview", label: "Schedule interview", required_permission: "pipeline:advance", confirmation_required: false, reason_required: false },
+    { target_stage: "HM Review", label: "Send to HR Review", required_permission: "pipeline:advance", confirmation_required: false, reason_required: false },
+    { target_stage: "Interview", label: "Move to L1 Interview", required_permission: "pipeline:advance", confirmation_required: false, reason_required: false },
     { target_stage: "Screening", label: "Hold candidate", required_permission: "pipeline:hold", confirmation_required: true, reason_required: true, status: "On Hold" }
   ],
   "HM Review": [
-    { target_stage: "Interview", label: "Move to interview", required_permission: "pipeline:advance", confirmation_required: false, reason_required: false },
-    { target_stage: "Screening", label: "Return to screening", required_permission: "pipeline:return", confirmation_required: true, reason_required: true }
+    { target_stage: "Interview", label: "Move to L1 Interview", required_permission: "pipeline:advance", confirmation_required: false, reason_required: false },
+    { target_stage: "Screening", label: "Return to AI Screening Test", required_permission: "pipeline:return", confirmation_required: true, reason_required: true }
   ],
   Interview: [
     { target_stage: "Offer", label: "Prepare offer", required_permission: "offer:create", confirmation_required: true, reason_required: false },
-    { target_stage: "HM Review", label: "Request HM alignment", required_permission: "pipeline:return", confirmation_required: true, reason_required: true }
+    { target_stage: "HM Review", label: "Return to HR Review", required_permission: "pipeline:return", confirmation_required: true, reason_required: true }
   ],
   Offer: [
     { target_stage: "Pre-boarding", label: "Start pre-boarding", required_permission: "offer:issue", confirmation_required: true, reason_required: false },
-    { target_stage: "Interview", label: "Return to interview", required_permission: "pipeline:return", confirmation_required: true, reason_required: true }
+    { target_stage: "Interview", label: "Return to L1 Interview", required_permission: "pipeline:return", confirmation_required: true, reason_required: true }
   ],
   "Pre-boarding": [
     { target_stage: "Hired", label: "Mark hired", required_permission: "hire:complete", confirmation_required: true, reason_required: false },

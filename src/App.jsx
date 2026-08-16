@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import EmptyModule from "./components/Common/EmptyModule.jsx";
 import ModuleErrorBoundary from "./components/Common/ModuleErrorBoundary.jsx";
 import ModuleHeader from "./components/Common/ModuleHeader.jsx";
@@ -15,8 +15,11 @@ import {
   CalendarClock,
   Check,
   CheckCircle2,
+  ClipboardList,
   ClipboardCheck,
   Database,
+  Eye,
+  EyeOff,
   FileSignature,
   FileUp,
   Filter,
@@ -26,10 +29,10 @@ import {
   Link2,
   ListChecks,
   Loader2,
-  LockKeyhole,
   Menu,
   Megaphone,
   Plus,
+  PhoneCall,
   Search,
   Send,
   Settings,
@@ -54,25 +57,58 @@ import AiEnhancementPanel from "./components/AI/AiEnhancementPanel.jsx";
 import RouteRecordPanel from "./components/Common/RouteRecordPanel.jsx";
 import PipelineTransitionDialog from "./components/Pipeline/PipelineTransitionDialog.jsx";
 import CreateRequisitionDialog from "./components/Requisitions/CreateRequisitionDialog.jsx";
-import AdminModule from "./modules/Admin/index.jsx";
-import AgenciesModule from "./modules/Agencies/index.jsx";
-import AiInsightsModule from "./modules/AiInsights/index.jsx";
-import AnalyticsPanel from "./modules/Analytics/index.jsx";
-import AuditPanel from "./modules/Audit/index.jsx";
-import CandidatesModuleInteractive from "./modules/Candidates/index.jsx";
-import IntegrationsModule from "./modules/Integrations/index.jsx";
-import InterviewsModule from "./modules/Interviews/index.jsx";
-import JobPostingsModule from "./modules/JobPostings/index.jsx";
-import OffersModule from "./modules/Offers/index.jsx";
-import PipelineModule from "./modules/Pipeline/index.jsx";
-import PlannerModule from "./modules/Planner/index.jsx";
-import PreboardingModule from "./modules/Preboarding/index.jsx";
-import RequisitionsModule from "./modules/Requisitions/index.jsx";
-import TalentPoolsModule from "./modules/TalentPools/index.jsx";
-import RecruitmentServicesModule from "./modules/recruitment-services/index.jsx";
+import { displayRoleLabel } from "./utils/roleLabels.js";
+
+const rememberedStaffKey = "rmm_remembered_staff";
+const staffHandoffKey = "rmm_staff_handoff";
+const tabSessionKey = "rmm_tab_session_active";
+
+function readRememberedStaff() {
+  try {
+    const handoff = JSON.parse(window.sessionStorage.getItem(staffHandoffKey) || "null");
+    const remembered = handoff || JSON.parse(window.localStorage.getItem(rememberedStaffKey) || "null");
+    const email = String(remembered?.email || "").trim();
+    const normalizedEmail = email.toLowerCase();
+    if (!email || normalizedEmail.endsWith(".example") || normalizedEmail.includes("@acme.example")) return null;
+    return {
+      email,
+      role: remembered?.role || "Staff",
+      job_title: String(remembered?.job_title || "").trim()
+    };
+  } catch {
+    return null;
+  }
+}
+
+function staffRoleDisplayName(role, jobTitle = "") {
+  return jobTitle || (role === "Admin" ? "Super Admin" : role || "Staff");
+}
+
+const AdminModule = lazy(() => import("./modules/Admin/index.jsx"));
+const AgenciesModule = lazy(() => import("./modules/Agencies/index.jsx"));
+const AiInsightsModule = lazy(() => import("./modules/AiInsights/index.jsx"));
+const AnalyticsPanel = lazy(() => import("./modules/Analytics/index.jsx"));
+const AuditPanel = lazy(() => import("./modules/Audit/index.jsx"));
+const CandidatesModuleInteractive = lazy(() => import("./modules/Candidates/index.jsx"));
+const IntegrationsModule = lazy(() => import("./modules/Integrations/index.jsx"));
+const InterviewsModule = lazy(() => import("./modules/Interviews/index.jsx"));
+const JobPostingsModule = lazy(() => import("./modules/JobPostings/index.jsx"));
+const AiCallsModule = lazy(() => import("./modules/AiCalls/index.jsx"));
+const CandidateAiInterview = lazy(() => import("./modules/CandidateAiInterview/index.jsx"));
+const CandidateAiScreening = lazy(() => import("./modules/CandidateAiScreening/index.jsx"));
+const ClientPortal = lazy(() => import("./modules/ClientPortal/index.jsx"));
+const ClientNotificationsModule = lazy(() => import("./modules/ClientNotifications/index.jsx"));
+const AiScreeningModule = lazy(() => import("./modules/AiScreening/index.jsx"));
+const OffersModule = lazy(() => import("./modules/Offers/index.jsx"));
+const OperationsModule = lazy(() => import("./modules/Operations/index.jsx"));
+const PipelineModule = lazy(() => import("./modules/Pipeline/index.jsx"));
+const PlannerModule = lazy(() => import("./modules/Planner/index.jsx"));
+const PreboardingModule = lazy(() => import("./modules/Preboarding/index.jsx"));
+const RequisitionsModule = lazy(() => import("./modules/Requisitions/index.jsx"));
+const TalentPoolsModule = lazy(() => import("./modules/TalentPools/index.jsx"));
+const RecruitmentServicesModule = lazy(() => import("./modules/recruitment-services/index.jsx"));
 
 const appMode = import.meta.env.VITE_APP_MODE || import.meta.env.MODE || "development";
-const demoRolePreviewEnabled = appMode !== "production";
 const recruitmentServicesRouteKeys = new Set([
   "recruitment-services",
   "client-onboarding",
@@ -84,12 +120,18 @@ const recruitmentServicesRouteKeys = new Set([
 ]);
 
 function roleProfile(role) {
-  return roleProfiles[role] || roleProfiles.Recruiter;
+  return roleProfiles[role] || roleProfiles.Admin;
 }
 
 function visibleNavItems(role) {
   const allowed = new Set(roleProfile(role).nav);
-  return navItems.filter((item) => allowed.has(item.key));
+  return navItems
+    .filter((item) => allowed.has(item.key) && !item.hidden)
+    .map((item) => (
+      role === "Recruiter" && item.key === "client-submissions"
+        ? { ...item, label: "Sales Handoff" }
+        : item
+    ));
 }
 
 const stageOrder = ["Applied", "Screening", "HM Review", "Interview", "Offer", "Pre-boarding", "Hired"];
@@ -105,9 +147,48 @@ const moduleEndpointMap = {
   agencies: "/api/agencies",
   "talent-pools": "/api/talent-pools",
   integrations: "/api/integrations",
+  operations: "/api/admin/operations",
   admin: "/api/admin/master-data",
-  "ai-insights": "/api/ai-insights"
+  "ai-insights": "/api/ai-insights",
+  "ai-screening-tests": "/api/ai-insights",
+  "ai-interview-calls": "/api/ai-insights"
 };
+const bootstrapCacheBaseKey = "rmm:api:/api/bootstrap:v2";
+
+function canScrollVertically(element, deltaY) {
+  if (!element || element === document.body || element === document.documentElement) return false;
+  const style = window.getComputedStyle(element);
+  if (!["auto", "scroll", "overlay"].includes(style.overflowY)) return false;
+  const distance = element.scrollHeight - element.clientHeight;
+  if (distance <= 1) return false;
+  if (deltaY > 0) return element.scrollTop < distance - 1;
+  if (deltaY < 0) return element.scrollTop > 1;
+  return false;
+}
+
+function shouldLetNestedScroll(target, deltaY, mainScroller) {
+  if (!(target instanceof Element)) return false;
+  let nested = target;
+  while (nested && nested !== mainScroller) {
+    if (canScrollVertically(nested, deltaY)) return true;
+    nested = nested.parentElement;
+  }
+  return false;
+}
+
+function scrollMainContent(scroller, amount, behavior = "auto") {
+  if (!scroller || !amount) return false;
+  const before = scroller.scrollTop;
+  if (behavior === "auto") {
+    scroller.scrollTop = Math.max(
+      0,
+      Math.min(scroller.scrollHeight - scroller.clientHeight, before + amount)
+    );
+  } else {
+    scroller.scrollBy({ top: amount, behavior });
+  }
+  return Math.abs(scroller.scrollTop - before) > 0;
+}
 
 function modulePath(key) {
   return `/app/${key === "command" ? "command" : key}`;
@@ -124,6 +205,15 @@ function parseAppRoute(pathname = window.location.pathname) {
   if (module === "offers" && parts[2] && parts[3] === "signature") {
     return { module: "offers", detailType: "offer_signature", detailId: Number(parts[2]) };
   }
+  if (module === "placement-finance" && parts[2] === "placements" && parts[3]) {
+    return { module, detailType: "service_placement", detailId: Number(parts[3]) };
+  }
+  if (module === "placement-finance" && parts[2] === "invoices" && parts[3]) {
+    return { module, detailType: "service_invoice", detailId: Number(parts[3]) };
+  }
+  if (module === "client-accounts" && parts[2] === "contracts" && parts[3]) {
+    return { module, detailType: "service_contract", detailId: Number(parts[3]) };
+  }
   const detailTypeMap = {
     requisitions: "requisition",
     candidates: "candidate",
@@ -134,7 +224,13 @@ function parseAppRoute(pathname = window.location.pathname) {
     "job-postings": "job_posting",
     "talent-pools": "talent_pool",
     integrations: "provider",
-    audit: "audit"
+    audit: "audit",
+    "client-accounts": "service_client",
+    "client-requirements": "service_requirement",
+    "service-assignments": "service_assignment",
+    "client-submissions": "service_submission",
+    "placement-finance": "service_invoice",
+    "recruitment-services": "service_client"
   };
   return {
     module,
@@ -160,6 +256,45 @@ function cx(...values) {
   return values.filter(Boolean).join(" ");
 }
 
+function readSessionCache(key, maxAgeMs = 5 * 60 * 1000) {
+  try {
+    const raw = window.sessionStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed?.storedAt || Date.now() - parsed.storedAt > maxAgeMs) return null;
+    return parsed.value;
+  } catch {
+    return null;
+  }
+}
+
+function writeSessionCache(key, value) {
+  try {
+    window.sessionStorage.setItem(key, JSON.stringify({ storedAt: Date.now(), value }));
+  } catch {
+    // Storage can be unavailable in private browsing; the app should still work.
+  }
+}
+
+function cacheIdentityKey(auth) {
+  const actor = auth?.actor || {};
+  return actor.email || actor.id || auth?.user_id || auth?.role || "anonymous";
+}
+
+function scopedApiCacheKey(endpoint, auth) {
+  return `rmm:api:${cacheIdentityKey(auth)}:${endpoint}`;
+}
+
+function clearApiSessionCache() {
+  try {
+    Object.keys(window.sessionStorage)
+      .filter((key) => key.startsWith("rmm:api:"))
+      .forEach((key) => window.sessionStorage.removeItem(key));
+  } catch {
+    // Storage can be unavailable in private browsing; the app should still work.
+  }
+}
+
 function slug(value) {
   return String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 }
@@ -167,10 +302,10 @@ function slug(value) {
 function AcmeLogo({ subtitle = "GLOBAL HUB", surface = "dark", fullBrand = false }) {
   return (
     <div className={cx("acme-logo", surface === "light" && "light", fullBrand && "full-brand")}>
-      <img className="acme-logo-image" src="/acme-global-logo.png" alt="ACME GlobalRaas360" />
+      <img className="acme-logo-image" src="/acme-global-logo.png" alt="ACME Global Hub" />
       {!fullBrand && (
         <div className="acme-logo-copy">
-          <strong>ACME</strong>
+          <strong>ACME Global Hub</strong>
           <span>{subtitle}</span>
         </div>
       )}
@@ -180,38 +315,61 @@ function AcmeLogo({ subtitle = "GLOBAL HUB", surface = "dark", fullBrand = false
 
 function LoginScreen({ onLogin, setupStatus, onSetupComplete }) {
   const [mode, setMode] = useState(() => window.location.hash.startsWith("#careers") ? "apply" : "staff");
-  const [staffEmail, setStaffEmail] = useState("omar.siddiqui@acme.example");
-  const [bootstrapEmail, setBootstrapEmail] = useState("admin@acme.example");
-  const [bootstrapToken, setBootstrapToken] = useState("");
-  const [candidateEmail, setCandidateEmail] = useState("mariam.alfahim@example.com");
+  const [rememberedStaff, setRememberedStaff] = useState(readRememberedStaff);
+  const [staffEmail, setStaffEmail] = useState(() => readRememberedStaff()?.email || "");
+  const [staffPassword, setStaffPassword] = useState("");
+  const [showStaffPassword, setShowStaffPassword] = useState(false);
+  const staffEmailInputRef = useRef(null);
+  const staffPasswordInputRef = useRef(null);
+  const [candidateEmail, setCandidateEmail] = useState("");
   const [otp, setOtp] = useState("");
   const [challenge, setChallenge] = useState(null);
   const [setup, setSetup] = useState({
     setup_token: "",
     tenant_code: "acme-global",
-    tenant_name: "ACME GlobalRaas360",
+    tenant_name: "ACME Global Hub",
     region: "GCC/MEA",
-    company_name: "ACME GlobalRaas360 Holding",
+    company_name: "ACME Global Hub Holding",
     country: "United Arab Emirates",
     currency: "AED",
     admin_name: "System Administrator",
-    admin_email: "admin@acme.example"
+    admin_email: "",
+    admin_password: ""
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const enterpriseBootstrap = setupStatus?.configured && !setupStatus?.dev_auth_enabled;
-
+  useEffect(() => {
+    const clearSavedDemoCredential = window.setTimeout(() => {
+      const restoredEmail = String(staffEmailInputRef.current?.value || "").trim().toLowerCase();
+      if (!restoredEmail.endsWith(".example") && !restoredEmail.includes("@acme.example")) return;
+      window.localStorage.removeItem(rememberedStaffKey);
+      window.sessionStorage.removeItem(staffHandoffKey);
+      setRememberedStaff(null);
+      setStaffEmail("");
+      setStaffPassword("");
+      if (staffEmailInputRef.current) staffEmailInputRef.current.value = "";
+      if (staffPasswordInputRef.current) staffPasswordInputRef.current.value = "";
+    }, 150);
+    return () => window.clearTimeout(clearSavedDemoCredential);
+  }, []);
   async function staffLogin(event) {
     event.preventDefault();
     setBusy(true);
     setError("");
     try {
-      const auth = await api(enterpriseBootstrap ? "/api/auth/staff/setup-bootstrap" : "/api/auth/staff/dev-login", {
+      const auth = await api("/api/auth/staff/password-login", {
         method: "POST",
-        body: JSON.stringify(enterpriseBootstrap
-          ? { email: bootstrapEmail, setup_token: bootstrapToken.trim() }
-          : { email: staffEmail })
+        body: JSON.stringify({ email: staffEmail.trim(), password: staffPassword })
       });
+      const nextRememberedStaff = {
+        email: String(auth.actor?.email || staffEmail).trim(),
+        role: auth.role || auth.actor?.role || rememberedStaff?.role || "Staff",
+        job_title: String(auth.actor?.job_title || rememberedStaff?.job_title || "").trim()
+      };
+      window.localStorage.setItem(rememberedStaffKey, JSON.stringify(nextRememberedStaff));
+      window.sessionStorage.removeItem(staffHandoffKey);
+      window.sessionStorage.setItem(tabSessionKey, "true");
+      setRememberedStaff(nextRememberedStaff);
       onLogin(auth);
     } catch (err) {
       setError(err.message);
@@ -230,7 +388,7 @@ function LoginScreen({ onLogin, setupStatus, onSetupComplete }) {
         body: JSON.stringify({ email: candidateEmail })
       });
       setChallenge(next);
-      setOtp(next.dev_otp || "");
+      setOtp("");
     } catch (err) {
       setError(err.message);
     } finally {
@@ -247,6 +405,7 @@ function LoginScreen({ onLogin, setupStatus, onSetupComplete }) {
         method: "POST",
         body: JSON.stringify({ email: candidateEmail, otp })
       });
+      window.sessionStorage.setItem(tabSessionKey, "true");
       onLogin(auth);
     } catch (err) {
       setError(err.message);
@@ -264,6 +423,7 @@ function LoginScreen({ onLogin, setupStatus, onSetupComplete }) {
         method: "POST",
         body: JSON.stringify(setup)
       });
+      window.sessionStorage.setItem(tabSessionKey, "true");
       onSetupComplete(auth);
     } catch (err) {
       setError(err.message);
@@ -294,8 +454,9 @@ function LoginScreen({ onLogin, setupStatus, onSetupComplete }) {
             <label>Company name<input value={setup.company_name} onChange={(event) => setSetup({ ...setup, company_name: event.target.value })} /></label>
             <label>Country<input value={setup.country} onChange={(event) => setSetup({ ...setup, country: event.target.value })} /></label>
             <label>Currency<input value={setup.currency} onChange={(event) => setSetup({ ...setup, currency: event.target.value.toUpperCase() })} maxLength={3} /></label>
-            <label>Admin name<input value={setup.admin_name} onChange={(event) => setSetup({ ...setup, admin_name: event.target.value })} /></label>
-            <label>Admin email<input value={setup.admin_email} onChange={(event) => setSetup({ ...setup, admin_email: event.target.value })} /></label>
+            <label>Divisional Manager name<input value={setup.admin_name} onChange={(event) => setSetup({ ...setup, admin_name: event.target.value })} /></label>
+            <label>Divisional Manager email<input value={setup.admin_email} onChange={(event) => setSetup({ ...setup, admin_email: event.target.value })} /></label>
+            <label>Initial password<input type="password" autoComplete="new-password" required value={setup.admin_password} onChange={(event) => setSetup({ ...setup, admin_password: event.target.value })} /></label>
             <button className="primary-button" type="submit" disabled={busy || !setupStatus.setup_token_configured}>
               {busy ? <Loader2 className="spin" size={16} /> : <ShieldCheck size={16} />}
               Install tenant
@@ -314,43 +475,78 @@ function LoginScreen({ onLogin, setupStatus, onSetupComplete }) {
   return (
     <main className="login-shell">
       <section className={cx("login-panel", mode === "apply" && "applicant-login-panel")}>
-        <div className="brand large">
-          <AcmeLogo subtitle="Secure talent workspace" surface="light" />
+        <div className="brand large login-brand">
+          <AcmeLogo subtitle="Secure talent workspace" surface="light" fullBrand />
         </div>
         <div className="login-copy">
           <h1>Sign in to Recruitment Management</h1>
-          <p>{enterpriseBootstrap ? "Use the local admin password while Entra ID is being connected. Remove bootstrap access from the runtime after enterprise identity is configured." : "Workforce access uses Entra-style staff sessions. Candidate access uses an External ID email OTP flow for the local demo."}</p>
-          {enterpriseBootstrap && <p className="auth-note">Demo login is disabled. Staff access requires the admin email and local admin password.</p>}
+          <p>Staff access requires an active office email and password. Candidate access uses a one-time code delivered to the registered email address.</p>
         </div>
-        <div className="login-tabs three" role="tablist">
-          <button className={mode === "staff" ? "active" : ""} type="button" onClick={() => setMode("staff")}>Staff</button>
-          <button className={mode === "candidate" ? "active" : ""} type="button" onClick={() => setMode("candidate")}>Candidate</button>
-          <button className={mode === "apply" ? "active" : ""} type="button" onClick={() => setMode("apply")}>Apply</button>
+        <div className="login-access-control" role="group" aria-label="Choose access type">
+          <button
+            className={cx("login-staff-access", mode === "staff" && "active")}
+            type="button"
+            onClick={() => setMode("staff")}
+          >
+            {staffRoleDisplayName(rememberedStaff?.role, rememberedStaff?.job_title)}
+          </button>
         </div>
         {mode === "staff" ? (
-          <form className="login-form" onSubmit={staffLogin}>
-            {enterpriseBootstrap ? (
+          <form className="login-form" onSubmit={staffLogin} autoComplete="on">
+            {rememberedStaff ? (
               <>
-                <label>Admin email
-                  <input value={bootstrapEmail} onChange={(event) => setBootstrapEmail(event.target.value)} />
-                </label>
-                <label>Password
-                  <input type="password" value={bootstrapToken} onChange={(event) => setBootstrapToken(event.target.value)} />
-                </label>
+                <input
+                  className="password-manager-username"
+                  type="email"
+                  name="username"
+                  autoComplete="username"
+                  value={staffEmail}
+                  readOnly
+                  tabIndex={-1}
+                  aria-hidden="true"
+                />
+                <div className="login-remembered-identity">
+                  <span>{staffRoleDisplayName(rememberedStaff.role, rememberedStaff.job_title)}</span>
+                  <strong>{rememberedStaff.email}</strong>
+                </div>
               </>
             ) : (
-              <label>Demo staff identity
-                <select value={staffEmail} onChange={(event) => setStaffEmail(event.target.value)}>
-                  <option value="omar.siddiqui@acme.example">Omar Siddiqui - Recruiter</option>
-                  <option value="amina.hassan@acme.example">Amina Hassan - TA Lead/Admin</option>
-                  <option value="faisal.alkarim@acme.example">Faisal Al-Karim - Finance</option>
-                  <option value="leila.mansour@acme.example">Leila Mansour - Hiring Manager</option>
-                </select>
+              <label>Office email
+                <input
+                  ref={staffEmailInputRef}
+                  type="email"
+                  name="username"
+                  autoComplete="username"
+                  value={staffEmail}
+                  onChange={(event) => setStaffEmail(event.target.value)}
+                  required
+                />
               </label>
             )}
+            <label>Password
+              <span className="password-input-shell">
+                <input
+                  ref={staffPasswordInputRef}
+                  type={showStaffPassword ? "text" : "password"}
+                  name="password"
+                  autoComplete="current-password"
+                  value={staffPassword}
+                  onChange={(event) => setStaffPassword(event.target.value)}
+                />
+                <button
+                  className="password-visibility-toggle"
+                  type="button"
+                  onClick={() => setShowStaffPassword((visible) => !visible)}
+                  aria-label={showStaffPassword ? "Hide password" : "Show password"}
+                  title={showStaffPassword ? "Hide password" : "Show password"}
+                >
+                  {showStaffPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </span>
+            </label>
             <button className="primary-button" type="submit" disabled={busy}>
               {busy ? <Loader2 className="spin" size={16} /> : <UserCheck size={16} />}
-              {enterpriseBootstrap ? "Open admin workspace" : "Continue"}
+              Sign in
             </button>
           </form>
         ) : (
@@ -366,10 +562,6 @@ function LoginScreen({ onLogin, setupStatus, onSetupComplete }) {
           </form>
         )}
         {error && <div className="error-banner">{error}</div>}
-        <div className="login-assurance">
-          <ShieldCheck size={17} />
-          <span>Sessions, refresh tokens, revocations, auth events, rate limits, and audit trails are persisted in SQL.</span>
-        </div>
       </section>
     </main>
   );
@@ -418,15 +610,15 @@ function ApplicantPortal({ embedded = false, publicSite = false, onStaffAccess, 
   const departments = new Set(jobs.map((job) => job.department).filter(Boolean));
   const locations = new Set(jobs.map((job) => `${job.city}, ${job.country}`).filter((value) => value !== ", "));
   const portalStats = [
-    { label: "Open roles", value: jobs.length, helper: "Published by HR" },
+    { label: "Open roles", value: jobs.length, helper: "Published by Recruiter" },
     { label: "Departments", value: departments.size, helper: "Hiring teams" },
     { label: "Locations", value: locations.size, helper: "Career-site regions" }
   ];
   const intakeSteps = [
-    { icon: BriefcaseBusiness, title: "Choose role", copy: "Browse published requisitions from the HR system." },
+    { icon: BriefcaseBusiness, title: "Choose role", copy: "Browse published requisitions from the recruitment system." },
     { icon: FileUp, title: "Submit profile", copy: "Share contact details, salary context, skills, and CV." },
     { icon: ShieldCheck, title: "Consent captured", copy: "Your permission and document metadata are written to SQL." },
-    { icon: ClipboardCheck, title: "HR review", copy: "Recruiters see the application in candidates and pipeline." }
+    { icon: ClipboardCheck, title: "Recruiter review", copy: "Recruiters see the application in candidates and pipeline." }
   ];
 
   function selectJob(job) {
@@ -514,7 +706,7 @@ function ApplicantPortal({ embedded = false, publicSite = false, onStaffAccess, 
             <div className="portal-empty-state">
               <Megaphone size={24} />
               <h3>No published jobs yet</h3>
-              <p>When HR publishes a Career Site posting, it appears here automatically and the application form opens for that role.</p>
+              <p>When a recruiter publishes a Career Site posting, it appears here automatically and the application form opens for that role.</p>
               <div className="portal-empty-note">
                 <ShieldCheck size={16} />
                 <span>This portal is connected to the recruitment backend, not a static page.</span>
@@ -625,7 +817,7 @@ function ApplicantPortal({ embedded = false, publicSite = false, onStaffAccess, 
               </div>
               <label className="consent-row">
                 <input name="consent" type="checkbox" value="true" required />
-                <span>I consent to ACME processing my application, resume, and recruitment communications for this role.</span>
+                <span>I consent to ACME Global Hub processing my application, resume, and recruitment communications for this role.</span>
               </label>
               {error && <div className="error-banner">{error}</div>}
               {result && (
@@ -646,7 +838,7 @@ function ApplicantPortal({ embedded = false, publicSite = false, onStaffAccess, 
             <div className="portal-ready-state">
               <FileUp size={28} />
               <h3>Application form is ready</h3>
-              <p>Select a published role to open the resume upload and applicant questionnaire. Until HR publishes a real role, this stays connected but closed.</p>
+              <p>Select a published role to open the resume upload and applicant questionnaire. Until a recruiter publishes a real role, this stays connected but closed.</p>
               <div className="portal-ready-grid">
                 <div><ShieldCheck size={16} /><span>Consent tracking</span></div>
                 <div><Database size={16} /><span>SQL application record</span></div>
@@ -714,7 +906,7 @@ function ApplicantPortal({ embedded = false, publicSite = false, onStaffAccess, 
           <div className="career-section-heading">
             <span>Current openings</span>
             <h2>Apply to open roles</h2>
-            <p>Published roles are pulled from the recruitment system, and every application goes straight into the HR pipeline with resume, consent, and audit records intact.</p>
+            <p>Published roles are pulled from the recruitment system, and every application goes straight into the recruiter pipeline with resume, consent, and audit records intact.</p>
           </div>
           <div className="applicant-portal public-careers">
             {portalBody}
@@ -770,7 +962,9 @@ function Sidebar({ active, setActive, role, open = false, onClose = () => {} }) 
                   title={item.label}
                   aria-current={active === item.key ? "page" : undefined}
                 >
-                  <Icon size={20} />
+                  <span className="nav-icon-frame" aria-hidden="true">
+                    <Icon size={19} strokeWidth={2.15} />
+                  </span>
                   <span>{item.label}</span>
                 </button>
               );
@@ -778,23 +972,24 @@ function Sidebar({ active, setActive, role, open = false, onClose = () => {} }) 
           </div>
         ))}
       </nav>
-      <div className="sidebar-foot">
-        <LockKeyhole size={16} />
-        <span>PII masking follows role scope</span>
-      </div>
     </aside>
   );
 }
 
-function CommandBar({ tenant, role, onRoleChange, locale, setLocale, search, setSearch, roles, onCreate, auth, onLogout, onNavigateRoute, active, onToggleNav, navOpen }) {
-  const canCreate = ["Admin", "TA Lead", "Recruiter", "Hiring Manager"].includes(role);
+function CommandBar({ tenant, role, identityOptions = [], onIdentityChange, onReturnIdentity, identitySwitching = false, locale, setLocale, search, setSearch, onCreate, auth, onLogout, onNavigateRoute, active, onToggleNav, navOpen }) {
+  const canCreate = role === "Admin" || role === "Recruiter";
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchResults, setSearchResults] = useState(null);
   const [searchBusy, setSearchBusy] = useState(false);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [notifications, setNotifications] = useState({ notifications: [], unread_count: 0 });
+  const [notificationFilter, setNotificationFilter] = useState("all");
   const [userMenuOpen, setUserMenuOpen] = useState(false);
+  const [localeMenuOpen, setLocaleMenuOpen] = useState(false);
+  const notificationButtonRef = useRef(null);
+  const notificationDrawerRef = useRef(null);
   const groupedResults = searchResults?.groups ? Object.entries(searchResults.groups).flatMap(([group, rows]) => rows.map((row) => ({ ...row, group }))) : [];
+  const visibleNotifications = (notifications.notifications || []).filter((notification) => notificationFilter === "all" || !notification.read_at);
   const readableSearchGroup = (group) => ({
     requisitions: "Requisitions",
     candidates: "Candidates",
@@ -838,9 +1033,52 @@ function CommandBar({ tenant, role, onRoleChange, locale, setLocale, search, set
     };
   }, [search]);
 
+  useEffect(() => {
+    let mounted = true;
+    let timer = null;
+    let pollTimer = null;
+    async function refreshNotifications() {
+      try {
+        const next = await getNotifications();
+        if (mounted) setNotifications(next);
+      } catch {
+        if (mounted) setNotifications((current) => ({ ...current, error: "Notifications unavailable" }));
+      }
+    }
+    timer = window.setTimeout(refreshNotifications, 2500);
+    pollTimer = window.setInterval(refreshNotifications, 60000);
+    return () => {
+      mounted = false;
+      if (timer) window.clearTimeout(timer);
+      if (pollTimer) window.clearInterval(pollTimer);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!notificationOpen) return undefined;
+
+    function closeOnOutsidePointer(event) {
+      const target = event.target;
+      if (notificationDrawerRef.current?.contains(target) || notificationButtonRef.current?.contains(target)) return;
+      setNotificationOpen(false);
+    }
+
+    function closeOnEscape(event) {
+      if (event.key === "Escape") setNotificationOpen(false);
+    }
+
+    document.addEventListener("pointerdown", closeOnOutsidePointer, true);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer, true);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [notificationOpen]);
+
   async function openNotifications() {
     setNotificationOpen((value) => !value);
     setUserMenuOpen(false);
+    setLocaleMenuOpen(false);
     try {
       setNotifications(await getNotifications());
     } catch {
@@ -873,9 +1111,8 @@ function CommandBar({ tenant, role, onRoleChange, locale, setLocale, search, set
         <Menu size={19} />
       </button>
       <div className="tenant-block">
-        <img className="tenant-logo" src="/acme-global-logo.png" alt="ACME GlobalRaas360" />
         <span>{tenant?.region || "GCC/MEA"}</span>
-        <strong>{tenant?.name === "ACME Global" ? "ACME GlobalRaas360" : tenant?.name || "ACME GlobalRaas360"}</strong>
+        <strong>{tenant?.name === "ACME Global" ? "ACME Global Hub" : tenant?.name || "ACME Global Hub"}</strong>
       </div>
       <div className="global-search-wrap">
         <label className="search-box">
@@ -906,26 +1143,53 @@ function CommandBar({ tenant, role, onRoleChange, locale, setLocale, search, set
         )}
       </div>
       <div className="command-actions">
-        {demoRolePreviewEnabled ? (
-          <label className="select-wrap demo-role-preview">
-            <span>Demo role preview</span>
-            <select value={role} onChange={(event) => onRoleChange(event.target.value)} aria-label="Demo role preview">
-              {(roles || ["Recruiter"]).map((name) => (
-                <option key={name} value={name}>{name}</option>
+        {auth?.impersonation?.active ? (
+          <div className="header-role-select" title={`Maintenance access by ${auth.impersonation.admin?.full_name || "Super Admin"}`}>
+            <span>Maintenance view</span>
+            <strong>{auth?.actor?.full_name || auth?.actor?.email}</strong>
+            <button type="button" className="text-action" onClick={onReturnIdentity} disabled={identitySwitching}>
+              Return to Super Admin
+            </button>
+          </div>
+        ) : onIdentityChange ? (
+          <label className="header-role-select" title="Super Admin maintenance access">
+            <span>Maintenance account</span>
+            <select
+              value={auth?.actor?.id || ""}
+              onChange={(event) => onIdentityChange(event.target.value)}
+              disabled={identitySwitching}
+            >
+              {identityOptions.filter((identity) => identity.status === "active" && identity.tenant_status === "active").map((identity) => (
+                <option value={identity.id} key={identity.id}>
+                  {identity.full_name} - {identity.job_title || (identity.role === "Admin" ? "Super Admin" : identity.role)}
+                </option>
               ))}
             </select>
           </label>
         ) : (
-          <StatusPill value={role} />
+          <div className="header-role-select" title={auth?.actor?.email || "Signed-in staff user"}>
+            <span>User</span>
+            <strong>{auth?.actor?.full_name || auth?.actor?.email || "Staff"}</strong>
+          </div>
         )}
-        <button className="icon-button" type="button" onClick={() => onNavigateRoute?.("/app/admin")} title="Open tenant and region settings">
+        <button
+          className="icon-button"
+          type="button"
+          onClick={() => {
+            setLocaleMenuOpen((value) => !value);
+            setNotificationOpen(false);
+            setUserMenuOpen(false);
+          }}
+          title="Language and tenant region"
+          aria-expanded={localeMenuOpen}
+        >
           <Globe2 size={18} />
         </button>
-        <button className="icon-button notification-button" type="button" title="Notifications" onClick={openNotifications} aria-expanded={notificationOpen}>
+        <button ref={notificationButtonRef} className="icon-button notification-button" type="button" title="Notifications" onClick={openNotifications} aria-expanded={notificationOpen}>
           <Bell size={18} />
           {notifications.unread_count ? <span>{notifications.unread_count}</span> : null}
         </button>
-        <button className="icon-button" type="button" title={`Signed in as ${auth?.actor?.full_name || auth?.actor?.email || "user"}`} onClick={() => { setUserMenuOpen((value) => !value); setNotificationOpen(false); }} aria-expanded={userMenuOpen}>
+        <button className="icon-button" type="button" title={`Signed in as ${auth?.actor?.full_name || auth?.actor?.email || "user"}`} onClick={() => { setUserMenuOpen((value) => !value); setNotificationOpen(false); setLocaleMenuOpen(false); }} aria-expanded={userMenuOpen}>
           <UserCheck size={18} />
         </button>
         {canCreate && active === "command" && <button className="secondary-button quick-create-button" type="button" onClick={onCreate}>
@@ -933,29 +1197,67 @@ function CommandBar({ tenant, role, onRoleChange, locale, setLocale, search, set
           Quick create
         </button>}
       </div>
+      {localeMenuOpen && (
+        <div className="header-drawer locale-menu">
+          <div className="drawer-head">
+            <strong>Language and region</strong>
+            <StatusPill value={tenant?.region || "GCC/MEA"} />
+          </div>
+          <div className="locale-option-grid">
+            {[
+              ["en", "English", "Left-to-right workspace"],
+              ["ar", "Arabic", "Right-to-left preview"]
+            ].map(([value, label, helper]) => (
+              <button className={cx("locale-option", locale === value && "active")} key={value} onClick={() => chooseLocale(value)} type="button">
+                <strong>{label}</strong>
+                <span>{helper}</span>
+              </button>
+            ))}
+          </div>
+          <button className="text-action drawer-wide-action" type="button" onClick={() => { setLocaleMenuOpen(false); onNavigateRoute?.("/app/admin"); }}>
+            <Settings size={15} />
+            Open tenant settings
+          </button>
+          <button className="text-action drawer-wide-action" type="button" onClick={() => { setLocaleMenuOpen(false); onNavigateRoute?.("/app/integrations"); }}>
+            <Globe2 size={15} />
+            Open integration status
+          </button>
+        </div>
+      )}
       {notificationOpen && (
-        <div className="header-drawer notifications-drawer">
+        <div ref={notificationDrawerRef} className="header-drawer notifications-drawer" role="dialog" aria-label="Notification centre">
           <div className="drawer-head">
             <strong>Notifications</strong>
             <button className="text-action" type="button" onClick={readAllNotifications}>Mark all read</button>
           </div>
-          {(notifications.notifications || []).length ? notifications.notifications.map((notification) => (
+          <div className="notification-filter" aria-label="Filter notifications">
+            <button type="button" className={notificationFilter === "all" ? "active" : ""} aria-pressed={notificationFilter === "all"} onClick={() => setNotificationFilter("all")}>All</button>
+            <button type="button" className={notificationFilter === "unread" ? "active" : ""} aria-pressed={notificationFilter === "unread"} onClick={() => setNotificationFilter("unread")}>Unread ({notifications.unread_count || 0})</button>
+          </div>
+          {visibleNotifications.length ? visibleNotifications.map((notification) => (
             <button className={cx("notification-row", !notification.read_at && "unread")} type="button" key={notification.id} onClick={() => openNotification(notification)}>
               <strong>{notification.title}</strong>
               <span>{notification.body}</span>
               <small>{notification.severity}</small>
             </button>
           )) : (
-            <p className="empty-popover">No notifications</p>
+            <p className="empty-popover">{notificationFilter === "unread" ? "No unread notifications" : "No notifications"}</p>
           )}
         </div>
       )}
       {userMenuOpen && (
         <div className="header-drawer user-menu">
           <strong>{auth?.actor?.full_name || auth?.actor?.email || "Signed in user"}</strong>
-          <span>{role} - {tenant?.name || "Tenant"}</span>
+          <span>{auth?.actor?.job_title || (role === "Admin" ? "Super Admin" : role)}{auth?.actor?.job_title && auth.actor.job_title !== role ? ` · ${role}` : ""} - {tenant?.name || "Tenant"}</span>
           <small>Session managed by secure server cookies</small>
-          <button className="text-action" type="button" onClick={() => setUserMenuOpen(false)}>Profile</button>
+          <button className="text-action drawer-wide-action" type="button" onClick={() => { setUserMenuOpen(false); onNavigateRoute?.("/app/admin"); }}>
+            <UserCheck size={15} />
+            Profile and access
+          </button>
+          <button className="text-action drawer-wide-action" type="button" onClick={() => { setUserMenuOpen(false); onNavigateRoute?.("/app/audit"); }}>
+            <ShieldCheck size={15} />
+            Session audit
+          </button>
           <button className="danger-action" type="button" onClick={onLogout}>Sign out</button>
         </div>
       )}
@@ -1014,7 +1316,8 @@ function buildMetricInsights({ metrics = {}, requisitions = [], reports = {}, ai
         title: `${req.req_code} - ${req.title}`,
         meta: `${req.department_name || "Department"} - ${req.location_name || req.city || "Location"} - ${req.days_open}/${req.sla_days} SLA days`,
         status: req.sla_health,
-        value: `${req.submitted_candidates || 0} applicants`
+        value: `${req.submitted_candidates || 0} applicants`,
+        target: `/app/requisitions/${req.id}`
       })),
       recommendations: ["Refresh sourcing for older roles first.", "Check whether open roles have draft postings on all approved channels.", "Run CV optimizer for high-volume roles before shortlisting."],
       actions: [{ label: "View requisition list", target: "requisitions" }]
@@ -1029,7 +1332,7 @@ function buildMetricInsights({ metrics = {}, requisitions = [], reports = {}, ai
       title: "Approval work queue",
       status: `${metrics.pending_approvals ?? 0} pending items`,
       summary: pendingReqs.length
-        ? "These requisitions or offer actions are waiting on approval. HR should remove approval holds before publishing, interviewing, or issuing offers."
+        ? "These requisitions or offer actions are waiting on approval. The owner should remove approval holds before publishing, interviewing, or issuing offers."
         : "No requisition approvals are blocking the visible hiring queue. Offer approvals may still appear inside the Offers module when created.",
       stats: [
         { label: "Req approval holds", value: pendingReqs.length },
@@ -1040,7 +1343,8 @@ function buildMetricInsights({ metrics = {}, requisitions = [], reports = {}, ai
         title: `${req.req_code} - ${req.title}`,
         meta: `${req.pending_approvals || 0} approval steps pending - ${req.hiring_manager_name || "Hiring manager"}`,
         status: req.status,
-        value: `${req.days_open}d open`
+        value: `${req.days_open}d open`,
+        target: `/app/requisitions/${req.id}`
       })),
       recommendations: ["Chase the approval owner before SLA pressure builds.", "Prioritize approvals tied to near target-start dates.", "Separate budget approval blockers from hiring-manager workflow blockers."],
       actions: [{ label: "Review approvals", target: "requisitions" }, { label: "Check offers", target: "offers" }]
@@ -1055,7 +1359,7 @@ function buildMetricInsights({ metrics = {}, requisitions = [], reports = {}, ai
       title: "SLA pressure",
       status: `${metrics.sla_risk ?? 0} at risk`,
       summary: slaRisks.length
-        ? "These requisitions are consuming SLA time or are blocked by approval. HR should act before aging affects hiring-manager confidence."
+        ? "These requisitions are consuming SLA time or are blocked by approval. The owner should act before aging affects divisional confidence."
         : "No high SLA risk is currently flagged. Continue monitoring roles close to 65% of their SLA target.",
       stats: [
         { label: "High/medium risks", value: slaRisks.length },
@@ -1066,7 +1370,8 @@ function buildMetricInsights({ metrics = {}, requisitions = [], reports = {}, ai
         title: `${item.req_code} - ${item.title}`,
         meta: item.reason,
         status: item.risk === "High" ? "At Risk" : "Pending",
-        value: item.recommended_action
+        value: item.recommended_action,
+        target: "ai-insights"
       })),
       recommendations: ["Escalate recruiter capacity for high-risk roles.", "Refresh source channels where applicant volume is low.", "Use the AI hiring brief to summarize today's urgent risks."],
       actions: [{ label: "Open AI risk brief", target: "ai-insights" }, { label: "View pipeline", target: "pipeline" }]
@@ -1089,7 +1394,8 @@ function buildMetricInsights({ metrics = {}, requisitions = [], reports = {}, ai
         title: stage.stage,
         meta: "Current active pipeline stage volume",
         status: stage.count > 10 ? "Capacity watch" : "Healthy",
-        value: `${stage.count} candidates`
+        value: `${stage.count} candidates`,
+        target: "pipeline"
       })),
       recommendations: ["Watch stages with the largest volume for bottlenecks.", "Move interview feedback quickly to avoid cycle-time drift.", "Review approval holds before they become source or offer delays."],
       actions: [{ label: "Open analytics", target: "analytics" }, { label: "Review interviews", target: "interviews" }]
@@ -1115,7 +1421,8 @@ function buildMetricInsights({ metrics = {}, requisitions = [], reports = {}, ai
         title: `${offer.candidate_name} - ${offer.req_code}`,
         meta: offer.reason,
         status: offer.acceptance_risk === "Low" ? "Healthy" : "Pending",
-        value: `${offer.acceptance_risk} risk`
+        value: `${offer.acceptance_risk} risk`,
+        target: "offers"
       })),
       recommendations: ["Resolve compensation variance before sending signatures.", "Use communication drafts for expiring offers.", "Escalate pending finance approval on high-fit candidates."],
       actions: [{ label: "Open offers", target: "offers" }]
@@ -1140,7 +1447,8 @@ function buildMetricInsights({ metrics = {}, requisitions = [], reports = {}, ai
         title: source.source,
         meta: `${source.interview_rate}% reached interview stage - avg score ${source.avg_score}`,
         status: source.interview_rate >= 35 ? "Healthy" : "Watch",
-        value: `${source.candidates} candidates`
+        value: `${source.candidates} candidates`,
+        target: "candidates"
       })),
       recommendations: ["Use source quality, not just applicant volume, for channel spend.", "Open candidate records to review skills and duplicate signals.", "Run semantic search when searching across roles."],
       actions: [{ label: "Open candidates", target: "candidates" }, { label: "Open pipeline", target: "pipeline" }]
@@ -1180,7 +1488,7 @@ function MetricInsightPanel({ insight, onNavigate }) {
       <div className="metric-insight-list">
         <h3>Records behind this number</h3>
         {insight.rows.length ? insight.rows.map((row) => (
-          <div className="metric-insight-row" key={`${row.title}-${row.value}`}>
+          <button className="metric-insight-row" type="button" key={`${row.title}-${row.value}`} onClick={() => row.target && onNavigate(row.target)}>
             <div>
               <strong>{row.title}</strong>
               <span>{row.meta}</span>
@@ -1189,9 +1497,9 @@ function MetricInsightPanel({ insight, onNavigate }) {
               <StatusPill value={row.status} />
               <small>{row.value}</small>
             </div>
-          </div>
+          </button>
         )) : <p className="muted-copy">No live records currently match this KPI.</p>}
-        <h3>Recommended HR actions</h3>
+        <h3>Recommended recruitment actions</h3>
         <ul className="metric-recommendations">
           {insight.recommendations.map((item) => <li key={item}>{item}</li>)}
         </ul>
@@ -1381,14 +1689,878 @@ function RoleWorkspacePanel({ role, bootstrap, onNavigate }) {
           />
         ))}
       </div>
+      <AiAgentLaunchpad bootstrap={bootstrap} onNavigate={onNavigate} compact />
+    </section>
+  );
+}
+
+const dashboardWidgetDefaults = { roleWorkspace: true, metrics: true, planner: true, recent: true };
+
+function WorkspaceUxControls({ role, preferences, onPreferencesChange, savedViews, onSaveView, onApplyView, onDeleteView, onOpenGuide }) {
+  const [open, setOpen] = useState(false);
+  const [viewName, setViewName] = useState("");
+  return (
+    <section className="workspace-ux-controls panel" aria-label="Personal workspace controls">
+      <div>
+        <span>Personal workspace</span>
+        <strong>{role} dashboard</strong>
+      </div>
+      <button className="small-action" type="button" onClick={() => setOpen((value) => !value)} aria-expanded={open}><Settings size={15} /> Customize</button>
+      <button className="small-action" type="button" onClick={onOpenGuide}><Info size={15} /> Role guide</button>
+      {open && (
+        <div className="workspace-ux-menu">
+          <fieldset>
+            <legend>Visible dashboard widgets</legend>
+            {[["roleWorkspace", "Role workspace"], ["metrics", "KPI details"], ["planner", "Planner summary"], ["recent", "Recent requisitions"]].map(([key, label]) => (
+              <label key={key}><input type="checkbox" checked={preferences[key] !== false} onChange={(event) => onPreferencesChange({ ...preferences, [key]: event.target.checked })} /> {label}</label>
+            ))}
+          </fieldset>
+          <div className="saved-view-editor">
+            <label>Save current module and filters<input value={viewName} maxLength={60} placeholder="My daily review" onChange={(event) => setViewName(event.target.value)} /></label>
+            <button className="small-action" type="button" disabled={!viewName.trim()} onClick={() => { onSaveView(viewName.trim()); setViewName(""); }}>Save view</button>
+          </div>
+          {!!savedViews.length && <div className="saved-view-list">{savedViews.map((view) => <div key={view.id}><button type="button" onClick={() => onApplyView(view)}>{view.name}</button><button type="button" aria-label={`Delete ${view.name}`} onClick={() => onDeleteView(view.id)}><X size={14} /></button></div>)}</div>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+function RoleOnboarding({ role, open, onClose }) {
+  const closeButtonRef = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    closeButtonRef.current?.focus();
+    function closeOnEscape(event) {
+      if (event.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [onClose, open]);
+  if (!open) return null;
+  const steps = {
+    Admin: ["Review system health and access", "Use maintenance view only when troubleshooting", "Monitor audit and integration readiness"],
+    "Divisional Manager": ["Review client and requisition approvals", "Assign accountable Sales and Recruiter owners", "Monitor SLA and delivery exceptions"],
+    Sales: ["Manage assigned clients", "Send approved requirements for recruiter delivery", "Forward completed candidate packets to clients"],
+    Recruiter: ["Open assigned requisitions", "Screen and document candidate evidence", "Submit completed profiles to Sales handoff"]
+  }[role] || ["Open your assigned queue", "Complete required workflow evidence", "Use notifications to follow pending actions"];
+  return (
+    <div className="ux-modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="ux-modal" role="dialog" aria-modal="true" aria-labelledby="role-guide-title">
+        <button ref={closeButtonRef} className="icon-button ux-modal-close" type="button" aria-label="Close role guide" onClick={onClose}><X size={18} /></button>
+        <span>Guided onboarding</span><h2 id="role-guide-title">Start as {role}</h2>
+        <ol>{steps.map((step) => <li key={step}>{step}</li>)}</ol>
+        <p>Your saved views, dashboard widgets and notification filter stay personal to this browser account.</p>
+        <button className="primary-button" type="button" onClick={onClose}>Got it</button>
+      </section>
+    </div>
+  );
+}
+
+function AiAgentLaunchpad({ bootstrap, onNavigate, compact = false }) {
+  const agents = bootstrap?.aiInsights?.recruitment_agents || {};
+  const automation = bootstrap?.aiInsights?.ai_screening_automation || {};
+  const runs = agents.runs || [];
+  const latestInterviewRun = runs.find((run) => run.agent_type === "ai_technical_interview");
+  const actions = [
+    {
+      title: "Send WhatsApp screening",
+      copy: "Open the actual WhatsApp screening sender and delivery receipt.",
+      target: "/app/ai-screening-tests",
+      icon: Send
+    },
+    {
+      title: "Queue screening test",
+      copy: "Create the screening assessment and recruiter review task.",
+      target: "/app/ai-screening-tests",
+      icon: ClipboardList
+    },
+    {
+      title: "Send AI interview",
+      copy: "Send the candidate web interview link or WhatsApp interview message.",
+      target: "/app/ai-interview-calls",
+      icon: PhoneCall
+    },
+    {
+      title: "Open agent cockpit",
+      copy: "View replies, handoffs, scorecards, reminders, KPIs, and question bank import.",
+      target: "/app/ai-insights",
+      icon: BrainCircuit
+    }
+  ];
+  return (
+    <section className={cx("role-workspace-panel panel ai-agent-launchpad", compact && "compact")}>
+      <div className="role-workspace-head">
+        <div>
+          <span>AI recruitment agents</span>
+          <h2>Actual screening and interview actions</h2>
+          <p>These are the live entry points for the agent work: WhatsApp screening, AI screening tests, AI technical interview links/calls, candidate replies, scorecards, and human review decisions.</p>
+        </div>
+        <StatusPill value={`${runs.length || 0} agent runs`} />
+      </div>
+      <div className="role-focus-grid">
+        <button className="planner-command-card" type="button" onClick={() => onNavigate?.("/app/ai-screening-tests")}>
+          <span>AI-ready candidates</span>
+          <strong>{automation.candidates?.length || 0}</strong>
+          <small>Available for screening/test/interview send</small>
+        </button>
+        <button className="planner-command-card" type="button" onClick={() => onNavigate?.("/app/ai-insights")}>
+          <span>Screening active</span>
+          <strong>{agents.totals?.screening_active || 0}</strong>
+          <small>WhatsApp screening conversations</small>
+        </button>
+        <button className="planner-command-card" type="button" onClick={() => onNavigate?.("/app/ai-interview-calls")}>
+          <span>Interviews active</span>
+          <strong>{agents.totals?.interview_active || 0}</strong>
+          <small>AI technical interview sessions</small>
+        </button>
+        <button className="planner-command-card" type="button" onClick={() => onNavigate?.("/app/ai-insights")}>
+          <span>Human review</span>
+          <strong>{agents.operational_queue?.open_review_tasks || 0}</strong>
+          <small>Open agent review tasks</small>
+        </button>
+      </div>
+      <div className="role-task-grid">
+        {actions.map((action) => {
+          const Icon = action.icon;
+          return (
+            <button className="role-task-card action-card" key={action.title} type="button" onClick={() => onNavigate?.(action.target)}>
+              <Icon size={17} />
+              <span className="action-card__title">{action.title}</span>
+              <small className="action-card__description">{action.copy}</small>
+            </button>
+          );
+        })}
+      </div>
+      {latestInterviewRun && (
+        <div className="recruiter-command-note">
+          <div>
+            <span>Latest candidate AI interview</span>
+            <h3>{latestInterviewRun.candidate_name || "Candidate"} - {latestInterviewRun.current_step?.replaceAll("_", " ") || latestInterviewRun.status}</h3>
+          </div>
+          <button className="small-action" type="button" onClick={() => window.open(`/candidate/ai-interview/${latestInterviewRun.id}`, "_blank", "noopener,noreferrer")}>
+            Open candidate interview link
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SalesCommandCenter({ bootstrap, onNavigate }) {
+  const service = bootstrap?.recruitmentServices || {};
+  const records = service.foundation_records || {};
+  const summary = service.summary || {};
+  const clients = records.clients || [];
+  const requirements = records.requirements || [];
+  const assignments = records.assignments || [];
+  const submissions = records.submissions || [];
+  const placements = records.placements || [];
+  const invoices = records.invoices || [];
+  const pendingRequirements = requirements.filter((item) => ["Draft", "Intake", "Qualified", "Submitted", "Clarification Required"].includes(item.status));
+  const assignmentReady = records.assignmentQueue || [];
+  const activeClients = clients.filter((item) => item.status === "Active");
+  const clientReview = submissions.filter((item) => ["Submitted", "Client Review", "Shortlist", "Request Interview"].includes(item.status));
+  const joinedPlacements = placements.filter((item) => ["Joined", "Billing Ready", "Billing Initiated"].includes(item.status));
+  const openInvoices = invoices.filter((item) => !["Paid", "Cancelled", "Written Off"].includes(item.status));
+  const tiles = [
+    { label: "My clients", value: activeClients.length || summary.service_clients || clients.length || 0, helper: "Assigned active accounts", target: "client-accounts" },
+    { label: "My requisitions", value: requirements.length || summary.service_requirements || 0, helper: "Client demand owned by Sales", target: "client-requirements" },
+    { label: "Ready to assign", value: assignmentReady.length, helper: "DM-approved requisitions awaiting recruiter allocation", target: "service-assignments" },
+    { label: "Client review", value: clientReview.length || summary.service_submissions || 0, helper: "Shortlists and client-facing packets", target: "client-submissions" },
+    { label: "Joining / finance", value: joinedPlacements.length, helper: "Joined placements to notify Finance", target: "placement-finance" },
+    { label: "Open revenue", value: openInvoices.length || summary.open_service_invoices || 0, helper: "Finance-owned invoice follow-up view", target: "placement-finance" }
+  ];
+  const actions = [
+    { title: "Manage assigned clients", copy: "Update account details, monitor DM activation, and request clarification.", target: "client-accounts" },
+    { title: "Create client requisitions", copy: "Capture scope, priority, SLA, skills, and commercial context for DM review.", target: "client-requirements" },
+    { title: "Assign recruiters", copy: "Allocate recruiters once the DM has approved the requirement for recruitment.", target: "service-assignments" },
+    { title: "Forward shortlists", copy: "Review recruiter submissions and send client-ready packets through the portal.", target: "client-submissions" },
+    { title: "Coordinate interviews", copy: "Track interviews, feedback, offer movement, joining, and replacement risk.", target: "interviews" },
+    { title: "Notify Finance", copy: "Send verified joining and commercial evidence to Finance without issuing invoices.", target: "placement-finance" }
+  ];
+
+  return (
+    <section className="role-workspace-panel panel">
+      <div className="role-workspace-head">
+        <div>
+          <span>Sales workspace</span>
+          <h2>Sales Command Center</h2>
+          <p>Account-owner view for assigned clients, client requisitions, recruiter allocation, shortlist forwarding, interview coordination, joining follow-up, and Finance notification.</p>
+        </div>
+        <StatusPill value="Sales scoped" />
+      </div>
+      <div className="role-focus-grid">
+        {tiles.map((tile) => (
+          <button className="planner-command-card" key={tile.label} onClick={() => onNavigate?.(tile.target)} type="button">
+            <span>{tile.label}</span>
+            <strong>{tile.value}</strong>
+            <small>{tile.helper}</small>
+          </button>
+        ))}
+      </div>
+      <div className="role-task-grid">
+        {actions.map((action) => (
+          <ActionCardLink
+            key={action.title}
+            action={{ ...action, route: routeForActionTarget(action.target), description: action.copy }}
+            className="role-task-card"
+            onNavigate={onNavigate}
+          />
+        ))}
+      </div>
+      <AiAgentLaunchpad bootstrap={bootstrap} onNavigate={onNavigate} compact />
+    </section>
+  );
+}
+
+function RecruiterCommandCenter({ bootstrap, onNavigate }) {
+  const actor = bootstrap?.auth?.actor || {};
+  const actorName = actor.full_name || "";
+  const requisitions = bootstrap?.requisitions || [];
+  const plannerSummary = bootstrap?.plannerSummary || {};
+  const reports = bootstrap?.reports || {};
+  const aiInsights = bootstrap?.aiInsights || {};
+  const ownRequisitions = requisitions.filter((req) => {
+    const recruiter = String(req.recruiter || req.primary_recruiter_name || "").toLowerCase();
+    return actorName && recruiter.includes(actorName.toLowerCase());
+  });
+  const openOwn = ownRequisitions.filter((req) => ["Open", "Recruiter Assigned", "Recruitment Started", "Approved for Recruitment"].includes(req.status));
+  const slaRisk = (ownRequisitions.length ? ownRequisitions : requisitions).filter((req) => req.sla_health === "At Risk").length;
+  const stageRows = reports.byStage || [];
+  const submitted = stageRows.find((row) => row.stage === "Screening")?.count || 0;
+  const interviewed = stageRows.find((row) => row.stage === "Interview")?.count || 0;
+  const offered = stageRows.find((row) => row.stage === "Offer")?.count || 0;
+  const hired = stageRows.find((row) => row.stage === "Hired")?.count || 0;
+  const tiles = [
+    { label: "My assignments", value: openOwn.length || "Open", helper: "Assigned requisitions only", target: "service-assignments" },
+    { label: "Sourcing queue", value: submitted, helper: "Screening and profile review", target: "candidates" },
+    { label: "Interviews", value: plannerSummary.interviews_awaiting_scheduling || interviewed, helper: "Scheduling and feedback", target: "interviews" },
+    { label: "Offers", value: offered, helper: "Offer acceptance and negotiation", target: "offers" },
+    { label: "Joinings", value: hired, helper: "Pre-boarding and confirmation", target: "preboarding" },
+    { label: "SLA risk", value: slaRisk, helper: "Jobs needing recruiter attention", target: "pipeline" }
+  ];
+  const actions = [
+    { title: "Open assigned work", copy: "Accept assignment, mark recruitment started, raise queries, and prepare delivery.", target: "service-assignments" },
+    { title: "Search and screen CVs", copy: "Use AI fit, resume parsing, skill validation, salary, notice, and availability checks.", target: "candidates" },
+    { title: "Move candidates", copy: "Update suitable, rejected, hold, future pipeline, interview, selected, offer, and joined status.", target: "pipeline" },
+    { title: "Prepare Sales packet", copy: "Submit reviewed profiles to Sales with recruiter assessment and screening notes.", target: "client-submissions" },
+    { title: "Coordinate interviews", copy: "Schedule rounds, send instructions, collect feedback, and move next-round outcomes.", target: "interviews" },
+    { title: "AI delivery assistant", copy: "Review match ranking, questions, engagement drafts, dropout risk, and next-best actions.", target: "ai-insights" }
+  ];
+  const recommendations = [
+    aiInsights?.screening_queue?.pending_interview_feedback
+      ? `${aiInsights.screening_queue.pending_interview_feedback} interview feedback item${Number(aiInsights.screening_queue.pending_interview_feedback) === 1 ? "" : "s"} need follow-up.`
+      : "No delayed interview feedback is currently flagged.",
+    plannerSummary.overdue_tasks ? `${plannerSummary.overdue_tasks} overdue delivery task${Number(plannerSummary.overdue_tasks) === 1 ? "" : "s"} need recruiter movement.` : "No overdue delivery tasks are visible.",
+    "Profiles should move to Sales review only after CV review, availability, compensation fit, consent, and notice period checks are complete."
+  ];
+
+  return (
+    <section className="role-workspace-panel recruiter-command-panel panel">
+      <div className="role-workspace-head">
+        <div>
+          <span>Recruiter workspace</span>
+          <h2>Recruiter Command Center</h2>
+          <p>Candidate delivery cockpit for assigned requisitions: sourcing, screening, shortlist preparation, interviews, offers, pre-boarding, joining, and post-joining follow-up.</p>
+        </div>
+        <StatusPill value="Assigned work only" />
+      </div>
+      <div className="role-focus-grid">
+        {tiles.map((tile) => (
+          <button className="planner-command-card" key={tile.label} onClick={() => onNavigate?.(tile.target)} type="button">
+            <span>{tile.label}</span>
+            <strong>{tile.value}</strong>
+            <small>{tile.helper}</small>
+          </button>
+        ))}
+      </div>
+      <div className="role-task-grid">
+        {actions.map((action) => (
+          <ActionCardLink
+            key={action.title}
+            action={{ ...action, route: routeForActionTarget(action.target), description: action.copy }}
+            className="role-task-card"
+            onNavigate={onNavigate}
+          />
+        ))}
+      </div>
+      <div className="recruiter-command-note">
+        <div>
+          <span>AI delivery guidance</span>
+          <h3>Next best actions</h3>
+        </div>
+        <ul>
+          {recommendations.map((item) => <li key={item}>{item}</li>)}
+        </ul>
+      </div>
+      <AiAgentLaunchpad bootstrap={bootstrap} onNavigate={onNavigate} compact />
+    </section>
+  );
+}
+
+function buildDmApprovalModules(bootstrap = {}) {
+  const plannerSummary = bootstrap.plannerSummary || {};
+  const pendingRequisitions = bootstrap.pendingApprovalRequisitions || {};
+  const pendingReqItems = pendingRequisitions.items || [];
+  const serviceSummary = bootstrap.serviceSummary || bootstrap.recruitmentServices?.summary || {};
+  const aiInsights = bootstrap.aiInsights || {};
+  const requisitions = bootstrap.requisitions || [];
+  const pendingServiceClients = bootstrap.pendingServiceClients || [];
+  const pendingServiceRequirements = bootstrap.pendingServiceRequirements || [];
+  const salesOwnerFor = (record = {}) => (
+    record.account_owner_name
+    || record.account_owner
+    || record.sales_owner_name
+    || record.account_owner_email
+    || record.sales_owner_email
+    || ""
+  );
+  const unassignedServiceRequirements = pendingServiceRequirements.filter((requirement) => !salesOwnerFor(requirement));
+  const reports = bootstrap.reports || {};
+  const recruiterQueue = Number(plannerSummary.interviews_awaiting_scheduling || aiInsights.screening_queue?.pending_interview_feedback || 0);
+  const clientRegistrationRows = pendingServiceClients.map((client) => ({
+    title: `${client.client_code || "New client"} - ${client.name}`,
+    meta: `${client.status || "Pending Approval"} - ${client.primary_contact_email || client.region || "Client registration"}`,
+    status: client.status || "Pending Approval",
+    target: "dm-approvals",
+    entityType: "service_client",
+    id: client.id,
+    clientName: client.name,
+    details: [
+      ["Company", client.name],
+      ["Client code", client.client_code],
+      ["Client type", client.client_type],
+      ["Industry", client.industry],
+      ["Region", client.region],
+      ["Contact name", client.primary_contact_name],
+      ["Contact email", client.primary_contact_email],
+      ["Contact phone", client.primary_contact_phone],
+      ["Submitted", formatDate(client.created_at)],
+      ["Last updated", formatDate(client.updated_at)]
+    ]
+  }));
+  const clientRequirementRows = requisitions
+    .filter((req) => (
+      (String(req.req_code || "").startsWith("CLIENT-REQ") || String(req.jd_summary || "").toLowerCase().includes("client"))
+      && (req.status === "Pending Approval" || Number(req.pending_approvals || 0) > 0)
+      && !pendingServiceRequirements.some((requirement) => requirement.requisition_code === req.req_code)
+    ))
+    .slice(0, 8)
+    .map((req) => ({
+      title: `${req.req_code} - ${req.title}`,
+      meta: `${req.status || "Pending"} - ${req.department_name || req.department || "Client requirement"}`,
+      status: req.status || "Pending",
+      target: `/app/requisitions/${req.id}`,
+      entityType: "requisition",
+      id: req.id,
+      requirementCode: req.req_code,
+      requirementTitle: req.title
+    }));
+  const serviceRequirementRows = pendingServiceRequirements.map((requirement) => ({
+    title: `${requirement.requirement_code || "Client requirement"} - ${requirement.title}`,
+    meta: `${requirement.status || "Pending"} - ${requirement.service_client_name || "Client"}${requirement.requisition_code ? ` - ${requirement.requisition_code}` : ""}`,
+    status: requirement.status || "Pending",
+    target: `/app/client-requirements/${requirement.id}`,
+    entityType: "service_requirement",
+    id: requirement.id,
+    requirementCode: requirement.requirement_code,
+    requirementTitle: requirement.title
+  }));
+  const recruiterRows = [
+    ...(reports.byStage || [])
+      .filter((stage) => Number(stage.count || 0) > 0)
+      .slice(0, 4)
+      .map((stage) => ({
+        title: `${stage.stage} queue`,
+        meta: `${stage.count} candidate${Number(stage.count || 0) === 1 ? "" : "s"} need recruiter movement or DM review`,
+        status: Number(stage.count || 0) > 8 ? "Review required" : "Pending",
+        target: `/app/pipeline?stage=${encodeURIComponent(stage.stage)}`,
+        queueType: "pipeline_stage",
+        stage: stage.stage
+      })),
+    ...(aiInsights.screening_queue?.items || []).slice(0, 4).map((item) => ({
+      title: item.candidate_name || item.title || "Screening item",
+      meta: item.reason || item.requisition || "Recruiter screening queue",
+      status: item.status || "Pending",
+      target: "ai-insights"
+    }))
+  ].slice(0, 8);
+
+  return [
+    {
+      key: "client-registration",
+      icon: Building2,
+      source: "Client",
+      title: "Client registration approvals",
+      count: Number(pendingServiceClients.length),
+      status: Number(pendingServiceClients.length) ? "Pending" : "Waiting",
+      copy: "New companies from the client portal wait here until DM approves portal access. They do not enter Client Accounts before approval.",
+      target: "dm-approvals",
+      actions: [
+        { label: "Stay in Approvals", target: "dm-approvals" }
+      ],
+      rows: clientRegistrationRows
+    },
+    {
+      key: "client",
+      icon: BriefcaseBusiness,
+      source: "Client requisitions",
+      title: "Client requisition approval requests",
+      count: Number(pendingServiceRequirements.length + clientRequirementRows.length),
+      status: Number(pendingServiceRequirements.length + clientRequirementRows.length) ? "Pending" : "Waiting",
+      copy: "Only requisitions and hiring demands created by clients appear here for DM review and routing.",
+      target: "client-requirements",
+      actions: [
+        { label: "Client Requirements", target: "client-requirements" }
+      ],
+      rows: [...serviceRequirementRows, ...clientRequirementRows].slice(0, 10)
+    },
+    {
+      key: "sales",
+      icon: WalletCards,
+      source: "Sales",
+      title: "Sales approval requests",
+      count: pendingReqItems.length,
+      status: pendingReqItems.length ? "Review required" : "Healthy",
+      copy: "Sales and commercial approval items appear here when pricing, budget, contract readiness, or approval routing needs DM decision.",
+      target: "requisitions",
+      actions: [
+        { label: "Requisition Approvals", target: "requisitions" },
+        { label: "Placement Finance", target: "placement-finance" }
+      ],
+      rows: pendingReqItems.slice(0, 8).map((req) => ({
+        title: `${req.req_code} - ${req.title}`,
+        meta: `${req.pending_approvals || 0} pending step${Number(req.pending_approvals || 0) === 1 ? "" : "s"} - ${req.hiring_manager || req.hiring_manager_name || "Owner pending"}`,
+        status: req.status || "Pending Approval",
+        target: `/app/requisitions/${req.id}`
+      }))
+    },
+    {
+      key: "recruiter",
+      icon: Users,
+      source: "Recruiters",
+      title: "Recruiter approval requests",
+      count: Number(serviceSummary.client_submissions || recruiterQueue || 0),
+      status: Number(serviceSummary.client_submissions || recruiterQueue || 0) ? "Pending" : "Waiting",
+      copy: "Recruiter assignment, shortlist quality review, interview scheduling, and profile movement requests come here before client delivery.",
+      target: "client-submissions",
+      actions: [
+        { label: "Shortlists", target: "client-submissions" }
+      ],
+      rows: recruiterRows
+    }
+  ];
+}
+
+function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientRegistrationAction, onClientRequirementAction, onRequisitionApprovalAction, onRecruiterApprovalAction }) {
+  const DECISION_VISIBILITY_MS = 5 * 60 * 1000;
+  const [decisionHistory, setDecisionHistory] = useState([]);
+  const [approvalClock, setApprovalClock] = useState(() => Date.now());
+  const locallyDecidedIds = useMemo(() => new Set(decisionHistory.map((item) => `${item.entityType}:${item.id}`)), [decisionHistory]);
+  const allPipelineCards = useMemo(() => (pipelineData?.columns || []).flatMap((column) => (
+    (column.cards || []).map((card) => ({ ...card, pipelineStage: column.stage }))
+  )), [pipelineData]);
+  const isRecruiterDecisionComplete = (card) => ["DM Approved", "Rejected"].includes(String(card?.status || ""));
+  const recentServerDecisions = allPipelineCards.filter((card) => {
+    if (!isRecruiterDecisionComplete(card)) return false;
+    const decidedAt = Date.parse(card.updated_at || "");
+    return Number.isFinite(decidedAt) && approvalClock - decidedAt < DECISION_VISIBILITY_MS;
+  });
+  const pendingRecruiterCards = allPipelineCards.filter((card) => (
+    !isRecruiterDecisionComplete(card) && !locallyDecidedIds.has(`application:${card.id}`)
+  ));
+  const recentLocalRecruiterDecisions = decisionHistory
+    .filter((item) => item.entityType === "application" && approvalClock - item.decidedAt < DECISION_VISIBILITY_MS)
+    .map((item) => ({
+      ...item.card,
+      status: item.decision === "approve" ? "DM Approved" : "Rejected",
+      updated_at: new Date(item.decidedAt).toISOString(),
+      pipelineStage: item.card.pipelineStage || item.card.stage
+    }));
+  const visibleRecruiterCards = [...pendingRecruiterCards, ...recentServerDecisions, ...recentLocalRecruiterDecisions]
+    .filter((card, index, cards) => cards.findIndex((item) => item.id === card.id) === index);
+  const modules = buildDmApprovalModules(bootstrap).map((module) => {
+    if (module.key === "client-registration") {
+      const recentRows = decisionHistory
+        .filter((item) => item.entityType === "service_client" && approvalClock - item.decidedAt < DECISION_VISIBILITY_MS)
+        .map((item) => ({ ...item.row, status: item.decision === "approve" ? "Approved" : "Rejected", decisionComplete: true, decisionAction: item.decision }));
+      const pendingRows = module.rows.filter((row) => !locallyDecidedIds.has(`service_client:${row.id}`));
+      return {
+        ...module,
+        count: pendingRows.length,
+        status: pendingRows.length ? "Pending" : "Waiting",
+        rows: [...pendingRows, ...recentRows]
+      };
+    }
+    if (module.key === "client") {
+      const recentRows = decisionHistory
+        .filter((item) => ["service_requirement", "requisition"].includes(item.entityType) && approvalClock - item.decidedAt < DECISION_VISIBILITY_MS)
+        .map((item) => ({ ...item.row, status: item.decision === "approve" ? "Approved for Recruitment" : "Rejected", decisionComplete: true, decisionAction: item.decision }));
+      const pendingRows = module.rows.filter((row) => !locallyDecidedIds.has(`${row.entityType}:${row.id}`));
+      return {
+        ...module,
+        count: pendingRows.length,
+        status: pendingRows.length ? "Pending" : "Waiting",
+        rows: [...pendingRows, ...recentRows]
+      };
+    }
+    if (module.key !== "recruiter" || !pipelineData) return module;
+    const stages = [...new Set(visibleRecruiterCards.map((card) => card.pipelineStage || card.stage).filter(Boolean))];
+    return {
+      ...module,
+      count: pendingRecruiterCards.length,
+      status: pendingRecruiterCards.length ? "Pending" : "Waiting",
+      rows: stages.map((stage) => {
+        const pendingCount = pendingRecruiterCards.filter((card) => (card.pipelineStage || card.stage) === stage).length;
+        return {
+          title: `${stage} queue`,
+          meta: pendingCount
+            ? `${pendingCount} candidate${pendingCount === 1 ? "" : "s"} need recruiter movement or DM review`
+            : "Decision completed — retained here for five minutes",
+          status: pendingCount ? "Pending" : "Completed",
+          target: `/app/pipeline?stage=${encodeURIComponent(stage)}`,
+          queueType: "pipeline_stage",
+          stage
+        };
+      })
+    };
+  });
+  const [selectedModuleKey, setSelectedModuleKey] = useState(modules[0]?.key || "client");
+  const [busyRow, setBusyRow] = useState("");
+  const [expandedQueueKey, setExpandedQueueKey] = useState("");
+  const total = modules.reduce((sum, item) => sum + Number(item.count || 0), 0);
+  const selectedModule = modules.find((module) => module.key === selectedModuleKey) || modules[0];
+  const pipelineColumns = pipelineData?.columns || [];
+  const pipelineCardsForRow = (row) => {
+    if (row.queueType !== "pipeline_stage") return [];
+    return visibleRecruiterCards.filter((card) => (card.pipelineStage || card.stage) === row.stage);
+  };
+  useEffect(() => {
+    if (!decisionHistory.length && !recentServerDecisions.length) return undefined;
+    const timer = window.setInterval(() => {
+      const now = Date.now();
+      setApprovalClock(now);
+      setDecisionHistory((current) => current.filter((item) => now - item.decidedAt < DECISION_VISIBILITY_MS));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [decisionHistory.length, recentServerDecisions.length]);
+  const openQueueRow = (row, rowKey, isClientRegistration) => {
+    if (isClientRegistration) {
+      setExpandedQueueKey((current) => current === rowKey ? "" : rowKey);
+      return;
+    }
+    if (row.queueType === "pipeline_stage") {
+      setExpandedQueueKey((current) => current === rowKey ? "" : rowKey);
+      return;
+    }
+    onNavigate(row.target);
+  };
+  const runClientAction = async (row, action) => {
+    if (!row?.id || !onClientRegistrationAction) return;
+    const key = `${row.id}:${action}`;
+    setBusyRow(key);
+    try {
+      if (action === "undo" && !window.confirm(`Are you sure you want to undo ${row.decisionAction === "reject" ? "rejection" : "approval"}?`)) return;
+      await onClientRegistrationAction(row.id, action, row);
+      if (action === "undo") {
+        setDecisionHistory((current) => current.filter((item) => !(item.entityType === "service_client" && item.id === row.id)));
+        return;
+      }
+      if (["approve", "reject"].includes(action)) {
+        const decidedAt = Date.now();
+        setApprovalClock(decidedAt);
+        setDecisionHistory((current) => [
+          ...current.filter((item) => !(item.entityType === "service_client" && item.id === row.id)),
+          { entityType: "service_client", id: row.id, decision: action, decidedAt, row }
+        ]);
+      }
+    } finally {
+      setBusyRow("");
+    }
+  };
+  const runRecruiterApprovalAction = async (card, decision) => {
+    if (!card?.id || !onRecruiterApprovalAction) return;
+    const key = `${card.id}:dm-${decision}`;
+    setBusyRow(key);
+    try {
+      if (decision === "undo" && !window.confirm(`Are you sure you want to undo ${card.status === "Rejected" ? "rejection" : "approval"}?`)) return;
+      await onRecruiterApprovalAction(card, decision);
+      if (decision === "undo") {
+        setDecisionHistory((current) => current.filter((item) => !(item.entityType === "application" && item.id === card.id)));
+        return;
+      }
+      const decidedAt = Date.now();
+      setApprovalClock(decidedAt);
+      setDecisionHistory((current) => [
+        ...current.filter((item) => !(item.entityType === "application" && item.id === card.id)),
+        { entityType: "application", id: card.id, decision, decidedAt, card }
+      ]);
+    } finally {
+      setBusyRow("");
+    }
+  };
+  const runClientRequirementAction = async (row, decision) => {
+    const actionHandler = row?.entityType === "requisition" ? onRequisitionApprovalAction : onClientRequirementAction;
+    if (!row?.id || !actionHandler) return;
+    const key = `${row.id}:requirement-${decision}`;
+    setBusyRow(key);
+    try {
+      if (decision === "undo" && !window.confirm(`Are you sure you want to undo ${row.decisionAction === "reject" ? "rejection" : "approval"}?`)) return;
+      await actionHandler(row, decision);
+      if (decision === "undo") {
+        setDecisionHistory((current) => current.filter((item) => !(item.entityType === row.entityType && item.id === row.id)));
+        return;
+      }
+      const decidedAt = Date.now();
+      setApprovalClock(decidedAt);
+      setDecisionHistory((current) => [
+        ...current.filter((item) => !(item.entityType === row.entityType && item.id === row.id)),
+        { entityType: row.entityType, id: row.id, decision, decidedAt, row }
+      ]);
+    } finally {
+      setBusyRow("");
+    }
+  };
+
+  return (
+    <section className="panel dm-approval-panel">
+      <div className="panel-heading">
+        <div>
+          <span>Approval modules</span>
+          <h2>Incoming DM approval requests</h2>
+        </div>
+        <StatusPill value={total ? "Review required" : "Healthy"} />
+      </div>
+      <p className="dm-approval-intro">Requests from client intake, sales/commercial workflows, and recruiters are grouped here before the DM opens the specific module to approve, return, clarify, or assign the work.</p>
+      <div className="dm-approval-grid">
+        {modules.map((module) => (
+          <button
+            aria-pressed={selectedModule?.key === module.key}
+            className={cx("dm-approval-card", selectedModule?.key === module.key && "selected")}
+            key={module.key}
+            onClick={() => setSelectedModuleKey(module.key)}
+            type="button"
+          >
+            <div className="dm-approval-card-head">
+              <span className="dm-approval-icon"><module.icon size={20} /></span>
+              <StatusPill value={module.status} />
+            </div>
+            <span className="dm-approval-source">{module.source}</span>
+            <h3>{module.title}</h3>
+            <strong>{module.count}</strong>
+            <p>{module.copy}</p>
+            <span className="dm-approval-select-hint">View queue</span>
+          </button>
+        ))}
+      </div>
+      {selectedModule && (
+        <div className="dm-approval-queue">
+          <div className="dm-approval-queue-head">
+            <div>
+              <span>{selectedModule.source} queue</span>
+              <h3>{selectedModule.title}</h3>
+            </div>
+            <div className="dm-approval-actions">
+              {selectedModule.actions.map((action) => (
+                <button className="small-action" type="button" key={action.label} onClick={() => onNavigate(action.target)}>
+                  {action.label}
+                </button>
+              ))}
+            </div>
+          </div>
+          {selectedModule.rows.length ? (
+            <div className="dm-approval-queue-list">
+              {selectedModule.rows.map((row) => {
+                const isClientRegistration = selectedModule.key === "client-registration" && row.entityType === "service_client";
+                const isClientRequirement = selectedModule.key === "client" && ["service_requirement", "requisition"].includes(row.entityType);
+                const rowKey = `${selectedModule.key}-${row.stage || row.title}`;
+                const isExpanded = expandedQueueKey === rowKey;
+                const rowCards = pipelineCardsForRow(row);
+                return (
+                <div className="dm-approval-queue-item" key={rowKey}>
+                <article
+                  className={cx("dm-approval-queue-row", isClientRegistration && "dm-approval-queue-row-static", isExpanded && "selected")}
+                  onClick={() => openQueueRow(row, rowKey, isClientRegistration)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      openQueueRow(row, rowKey, isClientRegistration);
+                    }
+                  }}
+                >
+                  <div>
+                    <strong>{row.title}</strong>
+                    <span>{row.meta}</span>
+                  </div>
+                  <div>
+                    <StatusPill value={row.status} />
+                    {isClientRegistration ? (
+                      <span className="dm-approval-inline-actions" onClick={(event) => event.stopPropagation()}>
+                        <small>{row.decisionComplete ? "Decision recorded — clears automatically in five minutes" : "Registration approval"}</small>
+                        <button
+                          className={cx("small-action", row.status === "Approved" && "rs-approved-action undo-decision-action")}
+                          disabled={(row.decisionComplete && row.decisionAction !== "approve") || busyRow === `${row.id}:${row.decisionComplete ? "undo" : "approve"}`}
+                          onClick={() => runClientAction(row, row.decisionComplete ? "undo" : "approve")}
+                          type="button"
+                        >
+                          {row.status === "Approved" ? "Undo approval" : "Approve"}
+                        </button>
+                        <button
+                          className="small-action"
+                          disabled={row.decisionComplete || busyRow === `${row.id}:ask-clarification`}
+                          onClick={() => runClientAction(row, "ask-clarification")}
+                          type="button"
+                        >
+                          Clarify
+                        </button>
+                        <button
+                          className="small-action danger"
+                          disabled={(row.decisionComplete && row.decisionAction !== "reject") || busyRow === `${row.id}:${row.decisionComplete ? "undo" : "reject"}`}
+                          onClick={() => runClientAction(row, row.decisionComplete ? "undo" : "reject")}
+                          type="button"
+                        >
+                          {row.status === "Rejected" ? "Undo rejection" : "Reject"}
+                        </button>
+                      </span>
+                    ) : isClientRequirement ? (
+                      <span className="dm-approval-inline-actions" onClick={(event) => event.stopPropagation()}>
+                        <small>{row.decisionComplete ? "Decision recorded — clears automatically in five minutes" : "DM requisition decision"}</small>
+                        {row.decisionComplete ? (
+                          <button
+                            aria-label={row.decisionAction === "reject" ? "Undo rejection" : "Undo approval"}
+                            className={cx(
+                              "small-action undo-decision-action",
+                              row.decisionAction === "approve" ? "rs-approved-action" : "danger"
+                            )}
+                            disabled={busyRow === `${row.id}:requirement-undo`}
+                            onClick={() => runClientRequirementAction(row, "undo")}
+                            type="button"
+                          >
+                            <span>{row.decisionAction === "reject" ? "Undo rejection" : "Undo approval"}</span>
+                          </button>
+                        ) : (
+                          <>
+                            <button
+                              className="small-action"
+                              disabled={busyRow === `${row.id}:requirement-approve`}
+                              onClick={() => runClientRequirementAction(row, "approve")}
+                              type="button"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              className="small-action danger"
+                              disabled={busyRow === `${row.id}:requirement-reject`}
+                              onClick={() => runClientRequirementAction(row, "reject")}
+                              type="button"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
+                        <button className="small-action" type="button" onClick={() => onNavigate(row.target)}>Details</button>
+                      </span>
+                    ) : (
+                      <small>{row.queueType === "pipeline_stage" ? (isExpanded ? "Close queue" : "View records") : "Open"}</small>
+                    )}
+                  </div>
+                </article>
+                {isClientRegistration && isExpanded && (
+                  <div className="dm-registration-detail" onClick={(event) => event.stopPropagation()}>
+                    <div>
+                      <span>Registered client packet</span>
+                      <h4>{row.clientName || row.title}</h4>
+                      <p>This company is waiting in DM Approvals only. It becomes a Client Account after DM approval.</p>
+                    </div>
+                    <div className="dm-registration-detail-grid">
+                      {(row.details || []).map(([label, value]) => (
+                        <span key={label}>
+                          <strong>{label}</strong>
+                          {value || "Not provided"}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {row.queueType === "pipeline_stage" && isExpanded && (
+                  <div className="dm-approval-stage-records">
+                    <div className="dm-approval-stage-records-head">
+                      <span>{row.stage} records</span>
+                      <button
+                        className="small-action"
+                        type="button"
+                        onClick={() => onNavigate(row.target)}
+                      >
+                        Open filtered pipeline
+                      </button>
+                    </div>
+                    {rowCards.length ? (
+                      <div className="dm-approval-stage-record-list">
+                        {rowCards.map((card) => (
+                          <article className="dm-approval-stage-record" key={card.id}>
+                            <div>
+                              <strong>{card.candidate?.full_name || "Candidate"}</strong>
+                              <span>{card.requisition?.req_code || "REQ"} - {card.requisition?.title || "Requisition"}</span>
+                              <small>{card.screening_status || card.status || row.stage} - {Number.isFinite(Number(card.score)) ? `${card.score}% match` : "No AI score"} - updated {formatDate(card.updated_at)}</small>
+                            </div>
+                            <div className="dm-approval-inline-actions">
+                              <button
+                                className={cx("small-action", card.status === "DM Approved" && "rs-approved-action undo-decision-action")}
+                                disabled={card.status === "Rejected" || busyRow === `${card.id}:dm-${card.status === "DM Approved" ? "undo" : "approve"}`}
+                                type="button"
+                                onClick={() => runRecruiterApprovalAction(card, card.status === "DM Approved" ? "undo" : "approve")}
+                              >
+                                {card.status === "DM Approved" ? "Undo approval" : "Approve"}
+                              </button>
+                              <button
+                                className="small-action danger"
+                                disabled={card.status === "DM Approved" || busyRow === `${card.id}:dm-${card.status === "Rejected" ? "undo" : "reject"}`}
+                                type="button"
+                                onClick={() => runRecruiterApprovalAction(card, card.status === "Rejected" ? "undo" : "reject")}
+                              >
+                                {card.status === "Rejected" ? "Undo rejection" : "Reject"}
+                              </button>
+                              <button className="small-action" type="button" onClick={() => onNavigate(`/app/pipeline/applications/${card.id}`)}>
+                                Open application
+                              </button>
+                              <button className="small-action" type="button" onClick={() => onNavigate(`/app/candidates/${card.candidate?.id}`)}>
+                                Candidate
+                              </button>
+                            </div>
+                          </article>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="dm-approval-stage-empty">
+                        {pipelineData ? "No records from this stage are visible in the current role scope." : "Loading this queue's application records..."}
+                      </p>
+                    )}
+                  </div>
+                )}
+                </div>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="dm-approval-empty">
+              <CheckCircle2 size={22} />
+              <p>No records are currently waiting in this queue.</p>
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }
 
 export default function App() {
+  const mainContentScrollRef = useRef(null);
   const [routeState, setRouteState] = useState(() => parseAppRoute());
   const [active, setActive] = useState(() => parseAppRoute().module);
-  const [role, setRole] = useState("Recruiter");
+  const [role, setRole] = useState("Admin");
   const [locale, setLocale] = useState("en");
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
@@ -1414,6 +2586,82 @@ export default function App() {
   const [navOpen, setNavOpen] = useState(false);
   const [pendingTransition, setPendingTransition] = useState(null);
   const [notice, setNotice] = useState("");
+  const [identitySwitching, setIdentitySwitching] = useState(false);
+  const [dashboardPreferences, setDashboardPreferences] = useState(dashboardWidgetDefaults);
+  const [savedViews, setSavedViews] = useState([]);
+  const [onboardingOpen, setOnboardingOpen] = useState(false);
+  const publicPath = window.location.pathname.replace(/\/+$/, "") || "/";
+  const isPublicClientPortal = publicPath === "/client-register" || publicPath === "/client-portal" || publicPath.startsWith("/client-portal/");
+  const isCandidateAiInterview = publicPath.startsWith("/candidate/ai-interview/");
+  const isCandidateAiScreening = publicPath.startsWith("/candidate/ai-screening/");
+  const preferenceScope = `${auth?.actor?.id || "anonymous"}:${role}`;
+
+  useEffect(() => {
+    if (!auth?.authenticated) return;
+    try {
+      setDashboardPreferences({ ...dashboardWidgetDefaults, ...JSON.parse(localStorage.getItem(`rmm:dashboard:${preferenceScope}`) || "{}") });
+      setSavedViews(JSON.parse(localStorage.getItem(`rmm:views:${preferenceScope}`) || "[]"));
+      if (!localStorage.getItem(`rmm:onboarding:${preferenceScope}`)) setOnboardingOpen(true);
+    } catch {
+      setDashboardPreferences(dashboardWidgetDefaults);
+      setSavedViews([]);
+    }
+  }, [auth?.authenticated, preferenceScope]);
+
+  function updateDashboardPreferences(next) {
+    setDashboardPreferences(next);
+    localStorage.setItem(`rmm:dashboard:${preferenceScope}`, JSON.stringify(next));
+  }
+
+  function saveCurrentView(name) {
+    const next = [{ id: `${Date.now()}`, name, module: active, search, filter }, ...savedViews].slice(0, 10);
+    setSavedViews(next);
+    localStorage.setItem(`rmm:views:${preferenceScope}`, JSON.stringify(next));
+    setNotice(`Saved view “${name}”.`);
+  }
+
+  function applySavedView(view) {
+    setSearch(view.search || "");
+    setFilter(view.filter || "All");
+    navigateForRole(view.module || "command");
+  }
+
+  function deleteSavedView(id) {
+    const next = savedViews.filter((view) => view.id !== id);
+    setSavedViews(next);
+    localStorage.setItem(`rmm:views:${preferenceScope}`, JSON.stringify(next));
+  }
+
+  function closeOnboarding() {
+    localStorage.setItem(`rmm:onboarding:${preferenceScope}`, "complete");
+    setOnboardingOpen(false);
+  }
+
+  const relayWheelToMainScroll = useCallback((event) => {
+    const scroller = mainContentScrollRef.current;
+    if (!scroller || Math.abs(event.deltaY) < 1 || shouldLetNestedScroll(event.target, event.deltaY, scroller)) return;
+    if (scrollMainContent(scroller, event.deltaY)) event.preventDefault();
+  }, []);
+
+  const relayKeyboardToMainScroll = useCallback((event) => {
+    const scroller = mainContentScrollRef.current;
+    if (!scroller || event.defaultPrevented) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest(SCROLL_RELAY_FORM_SELECTOR)) return;
+
+    const pageStep = Math.max(320, scroller.clientHeight * 0.82);
+    const keyScrollMap = {
+      PageDown: pageStep,
+      PageUp: -pageStep,
+      ArrowDown: 72,
+      ArrowUp: -72,
+      Home: -scroller.scrollTop,
+      End: scroller.scrollHeight
+    };
+    const amount = event.key === " " ? (event.shiftKey ? -pageStep : pageStep) : keyScrollMap[event.key];
+    if (!amount) return;
+    if (scrollMainContent(scroller, amount, "smooth")) event.preventDefault();
+  }, []);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -1432,15 +2680,32 @@ export default function App() {
 
   async function loadBootstrap() {
     if (!auth?.authenticated) return;
-    setLoading(true);
+    const bootstrapCacheKey = scopedApiCacheKey(bootstrapCacheBaseKey, auth);
+    const cached = readSessionCache(bootstrapCacheKey);
+    if (cached) {
+      setBootstrap(cached);
+      setLoading(false);
+    } else {
+      setLoading(true);
+    }
     setError("");
     try {
       const data = await api(`/api/bootstrap`);
+      writeSessionCache(bootstrapCacheKey, data);
       setBootstrap(data);
       setAuth(data.auth);
-      setSelectedId((current) => current || data.requisitions?.[0]?.id || null);
+      setSelectedId((current) => {
+        const requisitions = data.requisitions || [];
+        if (current && requisitions.some((req) => Number(req.id) === Number(current))) return current;
+        const workable = requisitions.find((req) => ["Open", "Approved", "Approved for Recruitment"].includes(req.status));
+        return workable?.id || requisitions[0]?.id || null;
+      });
     } catch (err) {
-      if (err.message === "Authentication required") setAuth({ authenticated: false });
+      if (err.message?.startsWith("Authentication required")) {
+        clearApiSessionCache();
+        setBootstrap(null);
+        setAuth({ authenticated: false });
+      }
       setError(err.message);
     } finally {
       setLoading(false);
@@ -1459,12 +2724,21 @@ export default function App() {
     }
   }
 
-  async function loadModuleData(key = active) {
+  async function loadModuleData(key = active, options = {}) {
     const endpoint = moduleEndpointMap[key];
     if (!auth?.authenticated || !endpoint) return;
-    setModuleLoading(true);
+    const force = Boolean(options.force);
+    const cacheKey = scopedApiCacheKey(endpoint, auth);
+    const cached = readSessionCache(cacheKey);
+    if (cached && !force) {
+      setModuleData((current) => ({ ...current, [key]: cached }));
+      setModuleLoading(false);
+    } else {
+      setModuleLoading(true);
+    }
     try {
       const data = await api(`${endpoint}`);
+      writeSessionCache(cacheKey, data);
       setModuleData((current) => ({ ...current, [key]: data }));
       return data;
     } catch (err) {
@@ -1475,13 +2749,22 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (isPublicClientPortal || isCandidateAiInterview) return undefined;
     async function checkAuth() {
       try {
-        const setup = await api("/api/setup/status");
+        const [setup, next] = await Promise.all([
+          api("/api/setup/status"),
+          api("/api/auth/me")
+        ]);
         setSetupStatus(setup);
-        const next = await api("/api/auth/me");
-        setAuth(next);
-        if (next.authenticated) setRole(next.role || "Recruiter");
+        const tabSessionActive = window.sessionStorage.getItem(tabSessionKey) === "true";
+        if (next.authenticated && !tabSessionActive) {
+          await api("/api/auth/logout", { method: "POST", body: JSON.stringify({}) });
+          setAuth({ authenticated: false });
+        } else {
+          setAuth(next);
+          if (next.authenticated) setRole(displayRoleLabel(next.role || "Recruiter"));
+        }
       } catch {
         setAuth({ authenticated: false });
       } finally {
@@ -1489,7 +2772,7 @@ export default function App() {
       }
     }
     checkAuth();
-  }, []);
+  }, [isPublicClientPortal, isCandidateAiInterview]);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -1516,11 +2799,33 @@ export default function App() {
   }, [auth?.authenticated, role]);
 
   useEffect(() => {
-    loadDetail(selectedId);
-  }, [selectedId, role, auth?.authenticated]);
+    if (!auth?.authenticated || window.sessionStorage.getItem(tabSessionKey) !== "true") return undefined;
+    let stopped = false;
+    const heartbeat = async () => {
+      try {
+        const current = await api("/api/auth/me");
+        if (!stopped && !current.authenticated) {
+          window.sessionStorage.removeItem(tabSessionKey);
+          setAuth({ authenticated: false });
+        }
+      } catch {
+        // A temporary network interruption should not erase an otherwise valid tab session.
+      }
+    };
+    const timer = window.setInterval(heartbeat, 15_000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [auth?.authenticated]);
+
+  useEffect(() => {
+    if (active === "requisitions") loadDetail(selectedId);
+  }, [active, selectedId, role, auth?.authenticated]);
 
   useEffect(() => {
     loadModuleData(active);
+    if (active === "dm-approvals") loadModuleData("pipeline");
   }, [active, role, auth?.authenticated]);
 
   useEffect(() => {
@@ -1529,7 +2834,7 @@ export default function App() {
         setRouteRecord(null);
         return;
       }
-      if (routeState.detailType === "requisition") return;
+      if (routeState.detailType === "requisition" || routeState.detailType === "interview" || routeState.detailType === "job_posting") return;
       setRouteRecordLoading(true);
       try {
         setRouteRecord(await getRecordDetail(routeState.detailType, routeState.detailId));
@@ -1543,11 +2848,49 @@ export default function App() {
   }, [routeState.detailType, routeState.detailId, auth?.authenticated, role]);
 
   async function logout() {
-    await api("/api/auth/logout", { method: "POST", body: JSON.stringify({}) });
-    setAuth({ authenticated: false });
-    setBootstrap(null);
-    setDetail(null);
-    setSelectedId(null);
+    try {
+      await api("/api/auth/logout", { method: "POST", body: JSON.stringify({}) });
+    } finally {
+      window.sessionStorage.removeItem(staffHandoffKey);
+      window.sessionStorage.removeItem(tabSessionKey);
+      setAuth({ authenticated: false });
+      setBootstrap(null);
+      setDetail(null);
+      setSelectedId(null);
+      window.location.replace("/client-register?view=employee-login");
+    }
+  }
+
+  useEffect(() => {
+    if (!auth?.authenticated) return undefined;
+    let refreshTimer = null;
+    const synchronizeWorkflowViews = (event) => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(async () => {
+        const mutationPath = String(event?.detail?.path || "");
+        if (!mutationPath.startsWith("/api/recruitment-services/")) {
+          await loadBootstrap();
+        }
+        await loadModuleData(active, { force: true });
+      }, 120);
+    };
+    const reconcileExternalWorkflowChanges = () => {
+      if (document.visibilityState === "visible") synchronizeWorkflowViews();
+    };
+    const reconciliationInterval = window.setInterval(reconcileExternalWorkflowChanges, 60000);
+    window.addEventListener("rmm:workflow-mutated", synchronizeWorkflowViews);
+    window.addEventListener("focus", reconcileExternalWorkflowChanges);
+    return () => {
+      window.removeEventListener("rmm:workflow-mutated", synchronizeWorkflowViews);
+      window.removeEventListener("focus", reconcileExternalWorkflowChanges);
+      window.clearInterval(reconciliationInterval);
+      window.clearTimeout(refreshTimer);
+    };
+  }, [active, auth?.authenticated, role]);
+
+  function chooseLocale(nextLocale) {
+    setLocale(nextLocale);
+    setLocaleMenuOpen(false);
   }
 
   async function togglePreboardingTask(task) {
@@ -1569,14 +2912,31 @@ export default function App() {
 
   async function jobPostingAction(posting, action) {
     setError("");
-    const data = await api(`/api/job-postings/${posting.id}/${action}`, {
-      method: "POST",
+    const data = await api(action === "remove" ? `/api/job-postings/${posting.id}` : `/api/job-postings/${posting.id}/${action}`, {
+      method: action === "remove" ? "DELETE" : "POST",
       body: JSON.stringify({})
     });
     setModuleData((current) => ({ ...current, "job-postings": data }));
     if (action === "sync") setNotice(data.last_action?.summary || `Provider sync requested for ${posting.requisition_title}.`);
     if (action === "withdraw") setNotice(`${posting.requisition_title} was withdrawn from ${posting.channel}.`);
+    if (action === "remove") setNotice(`${posting.requisition_title} was removed from ${posting.channel}.`);
     await loadBootstrap();
+    return data;
+  }
+
+  async function planJobPostings(plan) {
+    setError("");
+    const data = await api("/api/job-postings/plan", { method: "POST", body: JSON.stringify(plan) });
+    setModuleData((current) => ({ ...current, "job-postings": data }));
+    setNotice("Channel drafts created from the approved requisition.");
+    return data;
+  }
+
+  async function saveJobPostingDraft(posting, draft) {
+    setError("");
+    const data = await api(`/api/job-postings/${posting.id}/draft`, { method: "PATCH", body: JSON.stringify(draft) });
+    setModuleData((current) => ({ ...current, "job-postings": data }));
+    setNotice(`${posting.channel} posting copy saved.`);
     return data;
   }
 
@@ -1642,20 +3002,43 @@ export default function App() {
   async function confirmPipelineTransition({ reason, confirmed }) {
     if (!pendingTransition) return;
     const { card, transition } = pendingTransition;
-    await api(`/api/applications/${card.id}/${transition.manual_override ? "manual-route" : "stage"}`, {
-      method: "POST",
-      body: JSON.stringify({
-        stage: transition.target_stage,
-        status: transition.status,
-        reason,
-        confirmed,
-        notes: `Moved from pipeline board to ${transition.target_stage}.`
-      })
-    });
+    const isNewAiScreeningAssignment = card.stage === "Applied"
+      && transition.target_stage === "Screening"
+      && !transition.manual_override;
+    if (isNewAiScreeningAssignment) {
+      await api("/api/ai-insights/screening-tests/assign", {
+        method: "POST",
+        body: JSON.stringify({ application_id: Number(card.id), test_type: "technical", duration_minutes: 45 })
+      });
+    } else {
+      await api(`/api/applications/${card.id}/${transition.manual_override ? "manual-route" : "stage"}`, {
+        method: "POST",
+        body: JSON.stringify({
+          stage: transition.target_stage,
+          status: transition.status,
+          reason,
+          confirmed,
+          notes: `Moved from pipeline board to ${transition.target_stage}.`
+        })
+      });
+    }
     setPendingTransition(null);
     await loadBootstrap();
     await loadModuleData("pipeline");
     await loadModuleData("candidates");
+    if (transition.target_stage === "Screening") {
+      await loadModuleData("ai-screening-tests", { force: true });
+    }
+    if (transition.target_stage === "Interview") {
+      await api("/api/ai/interviews/prioritize", {
+        method: "POST",
+        body: JSON.stringify({ maximum_candidates: 100 })
+      });
+      await loadModuleData("interviews", { force: true });
+      await loadModuleData("planner", { force: true });
+    }
+    if (transition.target_stage === "Offer") await loadModuleData("offers", { force: true });
+    if (transition.target_stage === "Pre-boarding") await loadModuleData("preboarding", { force: true });
     if (routeState.detailType === "application" && Number(routeState.detailId) === Number(card.id)) {
       setRouteRecordLoading(true);
       try {
@@ -1668,12 +3051,36 @@ export default function App() {
 
   async function updateInterviewOutcome(interview, outcome) {
     setError("");
-    const data = await api(`/api/interviews/${interview.id}/outcome`, {
-      method: "POST",
-      body: JSON.stringify({ outcome, score: outcome === "Passed" ? Math.max(75, Number(interview.score || 75)) : Number(interview.score || 70) })
-    });
-    setModuleData((current) => ({ ...current, interviews: data }));
-    await loadBootstrap();
+    let disposition = {};
+    if (outcome === "Rejected") {
+      const reason = window.prompt("Rejection reason (skills, experience, compensation, availability, work authorization, withdrawal, role cancelled, or other):", "skills")?.trim();
+      if (reason === null || reason === undefined) return;
+      const reasonKey = reason.toLowerCase();
+      const reasonCodes = {
+        skills: "skills_gap", experience: "experience_gap", compensation: "compensation_mismatch",
+        availability: "availability", "work authorization": "work_authorization", withdrawal: "candidate_withdrew",
+        "role cancelled": "role_cancelled"
+      };
+      disposition = { reason_code: reasonCodes[reasonKey] || "other", reason };
+    }
+    const previousInterviews = moduleData.interviews;
+    setModuleData((current) => ({
+      ...current,
+      interviews: current.interviews
+        ? { ...current.interviews, interviews: (current.interviews.interviews || []).map((row) => Number(row.id) === Number(interview.id) ? { ...row, outcome } : row) }
+        : current.interviews
+    }));
+    try {
+      const data = await api(`/api/interviews/${interview.id}/outcome`, {
+        method: "POST",
+        body: JSON.stringify({ outcome, score: outcome === "Passed" ? Math.max(75, Number(interview.score || 75)) : Number(interview.score || 70), ...disposition })
+      });
+      setModuleData((current) => ({ ...current, interviews: data }));
+      if (outcome === "Rejected") await loadModuleData("candidates", { force: true });
+    } catch (updateError) {
+      setModuleData((current) => ({ ...current, interviews: previousInterviews }));
+      throw updateError;
+    }
   }
 
   async function agencyFollowUp(agency) {
@@ -1760,17 +3167,115 @@ export default function App() {
     setActive(safeModule);
   }
 
-  function changeRole(nextRole) {
-    setRole(nextRole);
+  async function runDmClientRegistrationAction(clientId, action, row = {}) {
+    const actionLabels = {
+      approve: "approved",
+      reject: "rejected",
+      undo: "decision undone",
+      "ask-clarification": "sent for clarification"
+    };
+    const payload = {
+      reason: action === "approve"
+        ? "DM approved the client registration from the Approvals module."
+        : action === "reject"
+          ? "DM rejected the client registration from the Approvals module."
+          : "DM requested clarification for this client registration.",
+      notes: action === "ask-clarification"
+        ? "Please clarify the registration details before ACME Global Hub activates portal access."
+        : "Action recorded from the DM Approvals module.",
+      metadata: {
+        source: "dm_approvals",
+        queue: "client_registration_approvals",
+        client_name: row.clientName || row.title || ""
+      }
+    };
+    await api(`/api/recruitment-services/clients/${clientId}/${action === "undo" ? "undo-decision" : action}`, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    });
+    try {
+      clearApiSessionCache();
+    } catch {
+      // ignore storage errors
+    }
+    setNotice(`${row.clientName || row.title || "Client registration"} ${actionLabels[action] || "updated"}.`);
+    await loadBootstrap();
+  }
+
+  async function changeMaintenanceIdentity(userId) {
+    if (!userId || Number(userId) === Number(auth?.actor?.id) || identitySwitching) return;
+    setIdentitySwitching(true);
+    setError("");
+    try {
+      const next = await api("/api/auth/admin/impersonate", {
+        method: "POST",
+        body: JSON.stringify({ user_id: Number(userId) })
+      });
+      const nextRole = displayRoleLabel(next.role || next.actor?.role || "Recruiter");
+      const profile = roleProfile(nextRole);
+      const nextModule = profile.defaultModule || "command";
+      try {
+        clearApiSessionCache();
+      } catch {
+        // ignore storage errors
+      }
+      setAuth(next);
+      setRole(nextRole);
+      setBootstrap(null);
+      setModuleData({});
+      setDetail(null);
+      setSelectedId(null);
+      setRouteRecord(null);
+      setNotice(`Maintenance view: ${next.actor?.full_name || next.actor?.email}.`);
+      setRouteState({ module: nextModule, detailType: null, detailId: null });
+      setActive(nextModule);
+      window.history.pushState({}, "", modulePath(nextModule));
+    } catch (switchError) {
+      setError(switchError.message || "Could not open the employee maintenance view");
+    } finally {
+      setIdentitySwitching(false);
+    }
+  }
+
+  async function returnToSuperAdmin() {
+    if (identitySwitching) return;
+    setIdentitySwitching(true);
+    setError("");
+    try {
+      const next = await api("/api/auth/admin/return", { method: "POST", body: JSON.stringify({}) });
+      clearApiSessionCache();
+      setAuth(next);
+      setRole("Admin");
+      setBootstrap(null);
+      setModuleData({});
+      setDetail(null);
+      setSelectedId(null);
+      setRouteRecord(null);
+      setNotice("Returned to Super Admin.");
+      setRouteState({ module: "command", detailType: null, detailId: null });
+      setActive("command");
+      window.history.pushState({}, "", modulePath("command"));
+    } catch (returnError) {
+      setError(returnError.message || "Could not return to Super Admin");
+    } finally {
+      setIdentitySwitching(false);
+    }
+  }
+
+  function changePreviewRole(nextRole) {
     const profile = roleProfile(nextRole);
-    window.history.pushState({}, "", modulePath(profile.defaultModule));
-    setRouteState({ module: profile.defaultModule, detailType: null, detailId: null });
-    setActive(profile.defaultModule);
-    setSearch("");
-    setFilter("All");
+    const nextModule = profile.defaultModule || "command";
+    setRole(nextRole);
+    setRouteState({ module: nextModule, detailType: null, detailId: null });
+    setActive(nextModule);
+    setSelectedId(null);
+    window.history.pushState({}, "", modulePath(nextModule));
   }
 
   const focusedContent = useMemo(() => {
+    if (recruitmentServicesRouteKeys.has(active)) {
+      return <RecruitmentServicesModule section={active} role={role} onNavigate={navigateForRole} />;
+    }
     if (!bootstrap) return null;
     const emptyWorkspace = bootstrap.requisitions.length === 0;
     const refreshDetail = async (next) => {
@@ -1797,6 +3302,7 @@ export default function App() {
           onRepost={repostRequisition}
           refreshDetail={refreshDetail}
           onNavigate={navigateForRole}
+          isDetailRoute={routeState.detailType === "requisition" && Boolean(routeState.detailId)}
         />
       );
     }
@@ -1808,9 +3314,12 @@ export default function App() {
           search={search}
           onPublish={publishJobPosting}
           onAction={jobPostingAction}
+          onPlan={planJobPostings}
+          onSaveDraft={saveJobPostingDraft}
           onEditRequisition={openEditRequisitionDialog}
           onRepostRequisition={repostRequisition}
           onNavigate={navigateForRole}
+          detailId={routeState.detailType === "job_posting" ? routeState.detailId : null}
         />
       );
     }
@@ -1819,9 +3328,6 @@ export default function App() {
       loadModuleData("candidates");
       loadModuleData("pipeline");
     }} />;
-    if (recruitmentServicesRouteKeys.has(active)) {
-      return <RecruitmentServicesModule section={active} onNavigate={navigateForRole} />;
-    }
     if (active === "candidates") {
       return (
         <CandidatesModuleInteractive
@@ -1831,6 +3337,25 @@ export default function App() {
           search={search}
           onNavigate={navigateForRole}
           onApplicationTransition={advancePipelineApplication}
+          requisitions={bootstrap?.requisitions || []}
+          onAttachCandidate={async (candidate, requisitionId) => {
+            setError("");
+            await api(`/api/requisitions/${requisitionId}/applications`, {
+              method: "POST",
+              body: JSON.stringify({ candidate_id: candidate.id, stage: "Applied", source: candidate.source || "Talent Pool" })
+            });
+            setNotice(`${candidate.full_name} was attached to the selected requisition.`);
+            await loadBootstrap();
+            await loadModuleData("candidates", { force: true });
+            await loadModuleData("pipeline", { force: true });
+          }}
+          onCandidateCreated={async () => {
+            await loadBootstrap();
+            await loadModuleData("candidates");
+            await loadModuleData("ai-screening-tests", { force: true });
+            await loadModuleData("ai-interview-calls", { force: true });
+            await loadModuleData("interviews", { force: true });
+          }}
         />
       );
     }
@@ -1838,6 +3363,7 @@ export default function App() {
       <PipelineModule
         data={moduleData.pipeline}
         loading={moduleLoading}
+        role={role}
         search={search}
         onAdvance={advancePipelineApplication}
         onNavigate={navigateForRole}
@@ -1854,9 +3380,11 @@ export default function App() {
         <InterviewsModule
           data={moduleData.interviews}
           loading={moduleLoading}
+          role={role}
           search={search}
           onOutcome={updateInterviewOutcome}
           onNavigate={navigateForRole}
+          detailId={routeState.detailType === "interview" ? routeState.detailId : null}
           onScheduled={async () => {
             await loadBootstrap();
             return loadModuleData("interviews");
@@ -1864,8 +3392,8 @@ export default function App() {
         />
       );
     }
-    if (active === "offers") return <OffersModule data={moduleData.offers} loading={moduleLoading} search={search} onSendSignature={sendOfferSignature} onNavigate={navigateForRole} />;
-    if (active === "preboarding") return <PreboardingModule data={moduleData.preboarding} loading={moduleLoading} search={search} onToggle={togglePreboardingTask} onNavigate={navigateForRole} />;
+    if (active === "offers") return <OffersModule data={moduleData.offers} loading={moduleLoading} role={role} search={search} onSendSignature={sendOfferSignature} onNavigate={navigateForRole} />;
+    if (active === "preboarding") return <PreboardingModule data={moduleData.preboarding} loading={moduleLoading} role={role} search={search} onToggle={togglePreboardingTask} onNavigate={navigateForRole} />;
     if (active === "planner") return <PlannerModule data={moduleData.planner} loading={moduleLoading} bootstrap={bootstrap} role={role} onNavigate={navigateForRole} />;
     if (active === "agencies") return (
       <AgenciesModule
@@ -1882,9 +3410,94 @@ export default function App() {
       />
     );
     if (active === "talent-pools") return <TalentPoolsModule data={moduleData["talent-pools"]} loading={moduleLoading} search={search} onGenerate={generateTalentPool} onNavigate={navigateForRole} />;
+    if (active === "client-notifications") return <ClientNotificationsModule bootstrap={bootstrap} notifications={notifications} onNavigate={navigateForRole} />;
     if (active === "integrations") return <IntegrationsModule data={moduleData.integrations} loading={moduleLoading} search={search} />;
+    if (active === "operations") return <OperationsModule data={moduleData.operations} loading={moduleLoading} onRefresh={() => loadModuleData("operations", { force: true })} />;
     if (active === "admin") return <AdminModule data={moduleData.admin} loading={moduleLoading} onNavigate={navigateForRole} />;
-    if (active === "ai-insights") return <AiInsightsModule data={moduleData["ai-insights"] || bootstrap.aiInsights} requisitions={bootstrap.requisitions} onNavigate={navigateForRole} />;
+    if (active === "ai-insights") return <AiInsightsModule data={moduleData["ai-insights"] || bootstrap.aiInsights} requisitions={bootstrap.requisitions} onNavigate={navigateForRole} onRefresh={() => loadModuleData("ai-insights", { force: true })} />;
+    if (active === "ai-screening-tests") return <AiScreeningModule data={moduleData["ai-screening-tests"] || bootstrap.aiInsights} onNavigate={navigateForRole} onRefresh={() => loadModuleData("ai-screening-tests", { force: true })} />;
+    if (active === "ai-interview-calls") return <AiCallsModule data={moduleData["ai-interview-calls"] || bootstrap.aiInsights} onNavigate={navigateForRole} onRefresh={() => loadModuleData("ai-interview-calls", { force: true })} />;
+    if (active === "command" && role === "Recruiter") {
+      return (
+        <>
+          <ModuleHeader
+            eyebrow="Recruiter delivery"
+            title="Recruiter Command Center"
+            description="Own-assignment workspace for candidate sourcing, screening, shortlist preparation, interview follow-up, offers, joining, and AI delivery guidance."
+          />
+          <RecruiterCommandCenter bootstrap={bootstrap} onNavigate={navigateForRole} />
+        </>
+      );
+    }
+    if (active === "sales-command") {
+      return (
+        <>
+          <ModuleHeader
+            eyebrow="Sales workspace"
+            title="Sales Command Center"
+            description="Own-client command view for Sales - Business Development Managers."
+          />
+          <SalesCommandCenter bootstrap={bootstrap} onNavigate={navigateForRole} />
+        </>
+      );
+    }
+    if (active === "dm-approvals") {
+      return (
+        <>
+          <ModuleHeader
+            eyebrow="Divisional approval control"
+            title="Approvals"
+            description="Review approval requests arriving from client intake, sales/commercial workflows, and recruiter delivery before opening the right action module."
+          />
+          <DmApprovalModulesPanel
+            bootstrap={bootstrap}
+            pipelineData={moduleData.pipeline}
+            onNavigate={navigateForRole}
+            onClientRegistrationAction={runDmClientRegistrationAction}
+            onClientRequirementAction={async (row, decision) => {
+              await api(`/api/recruitment-services/requirements/${row.id}/review${decision === "undo" ? "/undo" : ""}`, {
+                method: "POST",
+                body: JSON.stringify(decision === "undo" ? {} : {
+                  decision: decision === "approve" ? "Approve" : "Reject",
+                  reason: decision === "approve"
+                    ? "DM approved scope, priority, and delivery readiness from the Approvals module."
+                    : "DM rejected the client requisition from the Approvals module.",
+                  notes: "Decision recorded directly from the DM Approvals queue.",
+                  metadata: { source: "dm_approvals", queue: "client_requisition_approvals" }
+                })
+              });
+              setNotice(`${row.requirementCode || row.requirementTitle || "Client requisition"} ${decision === "undo" ? "decision was undone" : `was ${decision === "approve" ? "approved" : "rejected"} by the Divisional Manager`}.`);
+              await loadBootstrap();
+              await loadModuleData("client-requirements", { force: true });
+            }}
+            onRequisitionApprovalAction={async (row, decision) => {
+              await api(`/api/requisitions/${row.id}/${decision === "undo" ? "approval/undo" : "approve"}`, {
+                method: "POST",
+                body: JSON.stringify(decision === "undo" ? {} : {
+                  decision: decision === "approve" ? "Approved" : "Rejected",
+                  comments: decision === "approve"
+                    ? "Approved directly from the DM Approvals queue."
+                    : "Rejected directly from the DM Approvals queue."
+                })
+              });
+              setNotice(`${row.requirementCode || row.requirementTitle || "Client requisition"} ${decision === "undo" ? "decision was undone" : `was ${decision === "approve" ? "approved" : "rejected"} by the Divisional Manager`}.`);
+              await loadBootstrap();
+              await loadModuleData("requisitions", { force: true });
+            }}
+            onRecruiterApprovalAction={async (card, decision) => {
+              await api(`/api/applications/${card.id}/dm-review`, {
+                method: "POST",
+                body: JSON.stringify({ decision })
+              });
+              setNotice(`${card.candidate?.full_name || "Candidate"} ${decision === "undo" ? "decision was undone" : `was ${decision === "approve" ? "approved" : "rejected"} by the Divisional Manager`}.`);
+              await loadBootstrap();
+              await loadModuleData("pipeline", { force: true });
+              await loadModuleData("candidates", { force: true });
+            }}
+          />
+        </>
+      );
+    }
     if (active === "analytics") {
       return (
         <>
@@ -1913,29 +3526,54 @@ export default function App() {
       <>
         <ModuleHeader
           eyebrow="Executive overview"
-          title={`${role} Command Center`}
+          title={`${role === "Admin" ? "Super Admin" : role} Command Center`}
           description="A role-scoped operating dashboard for the work this user is assigned to handle."
         />
-        <RoleWorkspacePanel role={role} bootstrap={bootstrap} onNavigate={navigateForRole} />
-        <MetricsStrip metrics={bootstrap.metrics} bootstrap={bootstrap} onNavigate={navigateForRole} />
-        <PlannerSummaryPanel summary={bootstrap.plannerSummary} onNavigate={navigateForRole} />
-        <RecentRequisitionsPanel
+        <WorkspaceUxControls role={role} preferences={dashboardPreferences} onPreferencesChange={updateDashboardPreferences} savedViews={savedViews} onSaveView={saveCurrentView} onApplyView={applySavedView} onDeleteView={deleteSavedView} onOpenGuide={() => setOnboardingOpen(true)} />
+        {dashboardPreferences.roleWorkspace && <RoleWorkspacePanel role={role} bootstrap={bootstrap} onNavigate={navigateForRole} />}
+        {dashboardPreferences.metrics && <MetricsStrip metrics={bootstrap.metrics} bootstrap={bootstrap} onNavigate={navigateForRole} />}
+        {dashboardPreferences.planner && <PlannerSummaryPanel summary={bootstrap.plannerSummary} onNavigate={navigateForRole} />}
+        {dashboardPreferences.recent && <RecentRequisitionsPanel
           items={bootstrap.recentRequisitions || bootstrap.requisitions || []}
           pendingSummary={bootstrap.pendingApprovalRequisitions}
           onNavigate={navigateForRole}
-        />
+        />}
         {emptyWorkspace && (
           <section className="panel empty-state">
             <ShieldCheck size={24} />
             <div>
               <h2>Enterprise tenant is installed with no sample data</h2>
-              <p>Import master data, connect Entra ID, configure integration adapters, then create your first real requisition. The local database currently contains no seeded candidates, jobs, or offers.</p>
+              <p>Import master data, connect Amazon Cognito, configure AWS integration adapters, then create your first real requisition. The local database currently contains no seeded candidates, jobs, or offers.</p>
             </div>
           </section>
         )}
       </>
     );
-  }, [active, bootstrap, detail, detailLoading, filter, moduleData, moduleLoading, role, search, selectedId]);
+  }, [active, bootstrap, dashboardPreferences, detail, detailLoading, filter, moduleData, moduleLoading, role, routeState.detailId, routeState.detailType, savedViews, search, selectedId]);
+
+  if (isPublicClientPortal) {
+    return (
+      <Suspense fallback={<div className="page-loading"><Loader2 className="spin" /> Loading client portal</div>}>
+        <ClientPortal />
+      </Suspense>
+    );
+  }
+
+  if (isCandidateAiInterview) {
+    return (
+      <Suspense fallback={<div className="page-loading"><Loader2 className="spin" /> Loading AI interview</div>}>
+        <CandidateAiInterview />
+      </Suspense>
+    );
+  }
+
+  if (isCandidateAiScreening) {
+    return (
+      <Suspense fallback={<div className="page-loading"><Loader2 className="spin" /> Loading AI screening test</div>}>
+        <CandidateAiScreening />
+      </Suspense>
+    );
+  }
 
   if (!authChecked) {
     return <div className="page-loading"><Loader2 className="spin" /> Checking secure session</div>;
@@ -1948,36 +3586,78 @@ export default function App() {
     }} />;
   }
 
-  if (!auth?.authenticated) {
+  if (publicPath === "/" || publicPath === "/index.html") {
+    window.history.replaceState({}, "", "/login");
     return <LoginScreen setupStatus={setupStatus} onSetupComplete={(next) => {
+      window.history.pushState({}, "", modulePath(next.role === "Candidate" ? "applicant-portal" : roleProfile(displayRoleLabel(next.role || "Divisional Manager")).defaultModule));
       setSetupStatus({ configured: true, tenant: next.tenant, setup_token_required: false, setup_token_configured: true });
       setAuth(next);
-      setRole(next.role || "Admin");
+      setRole(displayRoleLabel(next.role || "Divisional Manager"));
       setError("");
     }} onLogin={(next) => {
+      const nextRole = displayRoleLabel(next.role || "Recruiter");
+      window.history.pushState({}, "", modulePath(roleProfile(nextRole).defaultModule));
       setAuth(next);
-      setRole(next.role || "Recruiter");
+      setRole(nextRole);
       setError("");
     }} />;
   }
 
-  const routeOnlyDetail = Boolean(routeState.detailType && routeState.detailType !== "requisition");
+  if (publicPath === "/login") {
+    return <LoginScreen setupStatus={setupStatus} onSetupComplete={(next) => {
+      window.history.pushState({}, "", modulePath(next.role === "Candidate" ? "applicant-portal" : roleProfile(displayRoleLabel(next.role || "Divisional Manager")).defaultModule));
+      setSetupStatus({ configured: true, tenant: next.tenant, setup_token_required: false, setup_token_configured: true });
+      setAuth(next);
+      setRole(displayRoleLabel(next.role || "Divisional Manager"));
+      setError("");
+    }} onLogin={(next) => {
+      const nextRole = displayRoleLabel(next.role || "Recruiter");
+      window.history.pushState({}, "", modulePath(roleProfile(nextRole).defaultModule));
+      setAuth(next);
+      setRole(nextRole);
+      setError("");
+    }} />;
+  }
+
+  if (!auth?.authenticated) {
+    return <LoginScreen setupStatus={setupStatus} onSetupComplete={(next) => {
+      setSetupStatus({ configured: true, tenant: next.tenant, setup_token_required: false, setup_token_configured: true });
+      setAuth(next);
+      setRole(displayRoleLabel(next.role || "Divisional Manager"));
+      setError("");
+    }} onLogin={(next) => {
+      setAuth(next);
+      setRole(displayRoleLabel(next.role || "Recruiter"));
+      setError("");
+    }} />;
+  }
+
+  const routeOnlyDetail = Boolean(routeState.detailType && !["requisition", "interview", "job_posting"].includes(routeState.detailType));
+  const shouldBlockForBootstrap = loading && !recruitmentServicesRouteKeys.has(active);
 
   return (
     <div className="app-shell" dir={locale === "ar" ? "rtl" : "ltr"}>
       <a className="skip-link" href="#main-content">Skip to content</a>
       {navOpen && <button className="mobile-nav-scrim" type="button" aria-label="Close navigation" onClick={() => setNavOpen(false)} />}
       <Sidebar active={active} setActive={navigateForRole} role={role} open={navOpen} onClose={() => setNavOpen(false)} />
-      <main className="main-shell" id="main-content" tabIndex={-1}>
+      <main
+        className="main-shell"
+        id="main-content"
+        tabIndex={-1}
+        onWheelCapture={relayWheelToMainScroll}
+        onKeyDownCapture={relayKeyboardToMainScroll}
+      >
         <CommandBar
           tenant={bootstrap?.tenant}
           role={role}
-          onRoleChange={changeRole}
+          identityOptions={bootstrap?.masterData?.users || []}
+          onIdentityChange={role === "Admin" && !auth?.impersonation?.active ? changeMaintenanceIdentity : undefined}
+          onReturnIdentity={auth?.impersonation?.active ? returnToSuperAdmin : undefined}
+          identitySwitching={identitySwitching}
           locale={locale}
           setLocale={setLocale}
           search={search}
           setSearch={setSearch}
-          roles={bootstrap?.masterData?.roles}
           onCreate={openCreateRequisitionDialog}
           auth={auth}
           onLogout={logout}
@@ -1986,11 +3666,11 @@ export default function App() {
           onToggleNav={() => setNavOpen(true)}
           navOpen={navOpen}
         />
-        <div className="main-content-scroll">
-          {error && <div className="error-banner">{error}</div>}
-          {notice && <div className="success-banner">{notice}</div>}
-          {loading ? (
-            <div className="page-loading"><Loader2 className="spin" /> Loading ACME recruitment workspace</div>
+        <div className="main-content-scroll" ref={mainContentScrollRef}>
+          {error && <div className="error-banner" role="alert">{error}</div>}
+          {notice && <div className="success-banner" role="status" aria-live="polite">{notice}</div>}
+          {shouldBlockForBootstrap ? (
+            <div className="page-loading"><Loader2 className="spin" /> Loading ACME Global Hub recruitment workspace</div>
           ) : (
             <div className={cx("focused-layout", `module-${active}`)}>
               <div className="focused-main">
@@ -1998,6 +3678,7 @@ export default function App() {
                   data={routeRecord}
                   loading={routeRecordLoading}
                   fullPage={routeOnlyDetail}
+                  role={role}
                   onNavigate={navigateForRole}
                   onApplicationTransition={advancePipelineApplication}
                   onOfferSignature={sendOfferSignature}
@@ -2007,7 +3688,9 @@ export default function App() {
                 />
                 {!routeOnlyDetail && (
                   <ModuleErrorBoundary moduleKey={active}>
-                    {focusedContent}
+                    <Suspense fallback={<div className="page-loading"><Loader2 className="spin" /> Loading module</div>}>
+                      {focusedContent}
+                    </Suspense>
                   </ModuleErrorBoundary>
                 )}
               </div>
@@ -2052,6 +3735,7 @@ export default function App() {
           navigateForRole(`/app/requisitions/${saved.id}`);
         }}
       />
+      <RoleOnboarding role={role} open={onboardingOpen} onClose={closeOnboarding} />
       <PipelineTransitionDialog
         request={pendingTransition}
         onCancel={() => setPendingTransition(null)}

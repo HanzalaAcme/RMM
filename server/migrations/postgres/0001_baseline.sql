@@ -1,0 +1,3 @@
+-- PostgreSQL / Amazon RDS baseline marker.
+-- Apply server/postgres-schema.sql for a new AWS RDS or Aurora PostgreSQL database.
+-- Local development continues to use server/schema.sql through SQLite.

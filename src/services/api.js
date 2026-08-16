@@ -1,9 +1,16 @@
 export const API_BASE = import.meta.env.VITE_API_BASE || (
   typeof window !== "undefined" && ["5173", "4173"].includes(window.location.port)
-    ? "http://127.0.0.1:4141"
+    ? `${window.location.protocol}//${window.location.hostname}:4141`
     : ""
 );
 let csrfToken = null;
+
+const workflowMutationPattern = /^\/api\/(?:applications(?:\/|$)|requisitions\/[^/]+\/applications(?:\/|$)|candidates(?:\/|$)|ai-insights\/(?:screening-tests|interview-calls)(?:\/|$)|interviews(?:\/|$)|offers(?:\/|$)|preboarding(?:\/|$)|service-(?:client-submissions|requirements|assignments|placements)(?:\/|$)|recruitment-services(?:\/|$))/;
+
+function announceWorkflowMutation(path, method) {
+  if (typeof window === "undefined" || !workflowMutationPattern.test(path)) return;
+  window.dispatchEvent(new CustomEvent("rmm:workflow-mutated", { detail: { path, method } }));
+}
 
 async function parseErrorBody(response) {
   const contentType = response.headers.get("content-type") || "";
@@ -66,24 +73,42 @@ export async function api(path, options = {}) {
     csrfToken = csrfToken || (await fetchCsrfToken());
     if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
   }
-  const response = await fetch(`${API_BASE}${path}`, {
+  let response = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers,
     credentials: "include",
     cache: "no-store"
   });
+  if (response.status === 403 && ["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+    const body = await parseErrorBody(response);
+    const code = typeof body?.error === "object" ? body.error.code : body?.code;
+    if (code === "CSRF_TOKEN_INVALID") {
+      csrfToken = await fetchCsrfToken(true);
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+      response = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        headers,
+        credentials: "include",
+        cache: "no-store"
+      });
+    } else {
+      throw new Error(errorMessage(body, response, path));
+    }
+  }
   if (!response.ok) {
     const body = await parseErrorBody(response);
     throw new Error(errorMessage(body, response, path));
   }
-  return normalizeApiBody(await response.json());
+  const result = normalizeApiBody(await response.json());
+  if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) announceWorkflowMutation(path, method);
+  return result;
 }
 
 export async function apiForm(path, formData, options = {}) {
   csrfToken = csrfToken || (await fetchCsrfToken());
   const headers = { ...(options.headers || {}) };
   if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
-  const response = await fetch(`${API_BASE}${path}`, {
+  let response = await fetch(`${API_BASE}${path}`, {
     ...options,
     credentials: "include",
     method: "POST",
@@ -91,14 +116,35 @@ export async function apiForm(path, formData, options = {}) {
     body: formData,
     cache: "no-store"
   });
+  if (response.status === 403) {
+    const body = await parseErrorBody(response);
+    const code = typeof body?.error === "object" ? body.error.code : body?.code;
+    if (code === "CSRF_TOKEN_INVALID") {
+      csrfToken = await fetchCsrfToken(true);
+      if (csrfToken) headers["X-CSRF-Token"] = csrfToken;
+      response = await fetch(`${API_BASE}${path}`, {
+        ...options,
+        credentials: "include",
+        method: "POST",
+        headers,
+        body: formData,
+        cache: "no-store"
+      });
+    } else {
+      throw new Error(errorMessage(body, response, path));
+    }
+  }
   if (!response.ok) {
     const body = await parseErrorBody(response);
     throw new Error(errorMessage(body, response, path));
   }
-  return normalizeApiBody(await response.json());
+  const result = normalizeApiBody(await response.json());
+  announceWorkflowMutation(path, "POST");
+  return result;
 }
 
-async function fetchCsrfToken() {
+async function fetchCsrfToken(force = false) {
+  if (force) csrfToken = null;
   const response = await fetch(`${API_BASE}/api/auth/csrf`, {
     credentials: "include",
     headers: { "Content-Type": "application/json" },

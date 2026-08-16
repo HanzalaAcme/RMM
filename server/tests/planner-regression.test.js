@@ -1,15 +1,26 @@
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { spawn } from "node:child_process";
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { plannerPermissionsForRole } from "../routes/planner-permissions.js";
+
+const salesPlannerPermissions = plannerPermissionsForRole("Sales - Business Development Manager");
+const divisionalManagerPlannerPermissions = plannerPermissionsForRole("Divisional Manager");
+assert.ok(divisionalManagerPlannerPermissions.includes("planner.read"), "Divisional Manager workspace should be allowed to load Planning Module");
+assert.ok(salesPlannerPermissions.includes("planner.read"), "Sales workspace should be allowed to load Planning Module");
+assert.ok(salesPlannerPermissions.includes("task.read"), "Sales workspace should be allowed to read planning tasks");
+assert.ok(salesPlannerPermissions.includes("calendar.read"), "Sales workspace should be allowed to read the planning calendar");
+assert.ok(salesPlannerPermissions.includes("meeting.read"), "Sales workspace should be allowed to read planning meetings");
+assert.ok(!salesPlannerPermissions.includes("planner.delete"), "Sales workspace should not receive planner administration permissions");
 
 const port = 4599;
-const dbPath = path.join(mkdtempSync(path.join(os.tmpdir(), "rmm-planner-")), "rmm.sqlite");
-process.env.RMM_DB_PATH = dbPath;
+const testSchemaIdentity = path.join(mkdtempSync(path.join(os.tmpdir(), "rmm-planner-")), "postgres");
+process.env.NODE_ENV = "test";
+process.env.RMM_TEST_SCHEMA = testSchemaIdentity;
 process.env.RMM_SEED_DEMO = "true";
+process.env.RMM_SUPPRESS_LISTEN = "true";
+process.env.RMM_OUTBOX_WORKER = "false";
 process.env.PORT = String(port);
 
 const { getDb, insert, nowIso } = await import("../db.js");
@@ -46,37 +57,29 @@ insert(db, "user_sessions", {
   last_seen_at: nowIso()
 });
 
-const child = spawn(process.execPath, ["--no-warnings", "server/index.js"], {
-  cwd: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", ".."),
-  env: { ...process.env, RMM_DB_PATH: dbPath, RMM_SEED_DEMO: "true", PORT: String(port) },
-  stdio: ["ignore", "pipe", "pipe"]
-});
+const { default: app } = await import("../index.js");
+const server = app.listen(port, "127.0.0.1");
 
 const headers = { cookie: `rmm_session=${encodeURIComponent(token)}`, "content-type": "application/json" };
 
 try {
   await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("API did not start for planner regression test")), 8000);
-    child.stdout.on("data", (chunk) => {
-      if (String(chunk).includes("ACME RMM API running")) {
-        clearTimeout(timer);
-        resolve();
-      }
+    const timer = setTimeout(() => reject(new Error("API did not start for planner regression test")), 15000);
+    server.once("listening", () => {
+      clearTimeout(timer);
+      resolve();
     });
-    child.stderr.on("data", (chunk) => {
-      const text = String(chunk);
-      if (text.includes("EADDRINUSE")) {
-        clearTimeout(timer);
-        reject(new Error(text));
-      }
-    });
+    server.once("error", reject);
   });
 
   const planner = await fetch(`http://127.0.0.1:${port}/api/planner`, { headers });
   assert.equal(planner.status, 200, "planner should load for admin");
   const plannerBody = await planner.json();
   assert.ok(plannerBody.tasks.length >= 1, "planner should include task rows");
-  assert.ok(plannerBody.events.some((event) => event.event_type === "Interview"), "calendar should derive interview events");
+  assert.ok(
+    plannerBody.events.some((event) => event.event_type === "Interview"),
+    `calendar should derive interview events (received: ${plannerBody.events.map((event) => event.event_type).join(", ")})`
+  );
   assert.ok(plannerBody.timeline.length >= 1, "planner should include timeline rows");
 
   const req = db.prepare("SELECT id FROM requisitions WHERE tenant_id = ? ORDER BY id LIMIT 1").get(tenant.id);
@@ -138,8 +141,11 @@ try {
   assert.ok(Array.isArray(optimizerBody.source_mix), "CV optimizer should include source mix");
   assert.ok(Array.isArray(optimizerBody.stage_mix), "CV optimizer should include stage mix");
   assert.ok(Array.isArray(optimizerBody.top_candidates), "CV optimizer should include ranked candidates");
+  const optimizedApplication = optimizerBody.top_candidates.find((candidate) => Number(candidate.application_id) === Number(application.id));
+  assert.ok(optimizedApplication, "optimizer must preserve the real application identity");
+  assert.equal(Number(optimizedApplication.candidate_id), Number(application.candidate_id), "optimizer must preserve the related candidate identity");
 
   console.log("Planner and CV optimizer regression checks passed");
 } finally {
-  child.kill();
+  await new Promise((resolve) => server.close(resolve));
 }

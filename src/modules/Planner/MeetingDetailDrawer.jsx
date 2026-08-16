@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { CalendarClock, ExternalLink } from "lucide-react";
 import StatusPill from "../../components/Common/StatusPill.jsx";
 
 function formatDateTime(value) {
@@ -9,10 +9,13 @@ function formatDateTime(value) {
 export default function MeetingDetailDrawer({ meeting, onReschedule, onNavigate }) {
   if (!meeting) {
     return (
-      <aside className="panel planner-detail-panel">
-        <span>Selected meeting</span>
-        <h2>No meeting selected</h2>
-        <p className="muted-copy">Choose a meeting to review participants, candidate context, and provider status.</p>
+      <aside className="panel planner-detail-panel planner-selection-empty">
+        <span className="planner-selection-icon" aria-hidden="true"><CalendarClock size={25} /></span>
+        <div className="planner-selection-copy">
+          <span>Selected meeting</span>
+          <h2>No meeting selected</h2>
+          <p className="muted-copy">Choose a meeting to review participants, candidate context, and provider status.</p>
+        </div>
       </aside>
     );
   }

@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import express from "express";
 import { createRecruitmentServicesRouter } from "../modules/recruitment-services/index.js";
 import { insert, update, json, parseJson, nowIso } from "../db.js";
+import { createPostgresTestDatabase } from "./postgres-test-db.js";
 
 const originalEnv = {
   RECRUITMENT_SERVICES_ENABLED: process.env.RECRUITMENT_SERVICES_ENABLED,
@@ -14,10 +11,6 @@ const originalEnv = {
   SERVICES_COMMERCIAL_ENABLED: process.env.SERVICES_COMMERCIAL_ENABLED,
   SERVICES_REQUIREMENT_INTELLIGENCE_ENABLED: process.env.SERVICES_REQUIREMENT_INTELLIGENCE_ENABLED
 };
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const schemaSql = readFileSync(path.resolve(__dirname, "../schema.sql"), "utf8");
 
 function apiSuccess(req, data) {
   return { success: true, data, correlation_id: req.correlationId || "test" };
@@ -36,8 +29,7 @@ function postJson(baseUrl, pathName, body) {
 }
 
 async function withServer(callback) {
-  const db = new DatabaseSync(":memory:");
-  db.exec(schemaSql);
+  const db = createPostgresTestDatabase("recruitment-services-foundation");
   const tenantIdValue = insert(db, "tenants", {
     code: "test",
     name: "Test Tenant",
@@ -120,7 +112,7 @@ try {
       primary_contact: { name: "Client Sponsor", email: "sponsor@example.com", phone: "+971500000001" },
       metadata: { segment: "enterprise" }
     });
-    assert.equal(clientResponse.status, 201);
+    assert.equal(clientResponse.status, 201, await clientResponse.clone().text());
     const clientPayload = await clientResponse.json();
     assert.equal(clientPayload.data.client.name, "ACME Banking Client");
     assert.equal(clientPayload.data.client.client_type, "Corporate Client");
@@ -134,21 +126,19 @@ try {
       replacement_days: 90,
       terms: { payment_trigger: "candidate start date" }
     });
-    assert.equal(contractResponse.status, 201);
+    assert.equal(contractResponse.status, 409);
     const contractPayload = await contractResponse.json();
-    assert.equal(contractPayload.data.contract.service_client_id, clientPayload.data.client.id);
-    assert.equal(contractPayload.data.contract.fee_percentage, 15);
+    assert.equal(contractPayload.error.code, "STANDALONE_SERVICE_CONTRACTS_DISABLED");
 
     const requirementResponse = await postJson(baseUrl, "/api/recruitment-services/requirements", {
       service_client_id: clientPayload.data.client.id,
-      service_contract_id: contractPayload.data.contract.id,
       title: "Senior Dynamics Consultant",
       department: "Technology",
       location: "Dubai, UAE",
       priority: "High",
       required_skills: ["Dynamics 365", "Finance operations", "GCC localization"],
       fulfillment_strategy: { sourcing_channels: ["LinkedIn", "Bayt"] },
-      risk_summary: { sla: "new requirement" }
+      risk_summary: { sla: "new requirement", fee_percentage: 15 }
     });
     assert.equal(requirementResponse.status, 201);
     const requirementPayload = await requirementResponse.json();
@@ -164,8 +154,11 @@ try {
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM service_clients WHERE tenant_id = ?").get(tenantIdValue).count, 1);
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM service_contracts WHERE tenant_id = ?").get(tenantIdValue).count, 1);
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM service_requirements WHERE tenant_id = ?").get(tenantIdValue).count, 1);
+    const linkedContract = db.prepare("SELECT * FROM service_contracts WHERE tenant_id = ? AND service_client_id = ?").get(tenantIdValue, clientPayload.data.client.id);
+    assert.equal(linkedContract.id, requirementPayload.data.requirement.service_contract_id);
+    assert.equal(linkedContract.fee_percentage, 15);
     assert.deepEqual(audits.map((entry) => entry.entity), ["service_client", "service_contract", "service_requirement"]);
-    assert.deepEqual(outbox.map((entry) => entry.eventType), ["service.client.created", "service.contract.created", "service.requirement.created"]);
+    assert.deepEqual(outbox.map((entry) => entry.eventType), ["service.client.created", "service.contract.created_for_requirement", "service.requirement.created"]);
 
     const verifyClientResponse = await postJson(baseUrl, `/api/recruitment-services/clients/${clientPayload.data.client.id}/verify`, {
       reason: "Enterprise prerequisites verified for service delivery."

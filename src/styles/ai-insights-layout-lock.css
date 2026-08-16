@@ -1,0 +1,349 @@
+/* AI Insights layout lock. Imported last so broad production/global rules cannot flatten this module. */
+body .focused-layout.module-ai-insights .focused-main {
+  display: block !important;
+  max-width: 1680px !important;
+  margin: 0 auto !important;
+  padding-inline: clamp(20px, 2.2vw, 40px) !important;
+}
+
+body .focused-layout.module-ai-insights .focused-main > .module-header,
+body .focused-layout.module-ai-insights .focused-main > .ai-module-feedback,
+body .focused-layout.module-ai-insights .focused-main > .ai-insights-command-strip,
+body .focused-layout.module-ai-insights .focused-main > .ai-insights-overview-grid,
+body .focused-layout.module-ai-insights .focused-main > .ai-section-heading,
+body .focused-layout.module-ai-insights .focused-main > .module-grid,
+body .focused-layout.module-ai-insights .focused-main > .ai-workbench-grid,
+body .focused-layout.module-ai-insights .focused-main > .panel {
+  width: 100% !important;
+  max-width: none !important;
+}
+
+body .focused-layout.module-ai-insights .panel {
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  border: 1px solid #dce7f6 !important;
+  border-radius: 20px !important;
+  background: #ffffff !important;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.065) !important;
+}
+
+body .focused-layout.module-ai-insights .ai-insights-command-strip {
+  position: static !important;
+  top: auto !important;
+  z-index: auto !important;
+  display: flex !important;
+  gap: 10px !important;
+  flex-wrap: wrap !important;
+  margin: 18px 0 24px !important;
+  padding: 12px !important;
+  border: 1px solid #dbe6f6 !important;
+  border-radius: 18px !important;
+  background: rgba(248, 251, 255, 0.96) !important;
+  box-shadow: 0 16px 34px rgba(15, 23, 42, 0.08) !important;
+  backdrop-filter: blur(12px) !important;
+}
+
+body .focused-layout.module-ai-insights .ai-insights-command-strip a {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  min-height: 42px !important;
+  padding: 0 14px !important;
+  border: 1px solid #d7e2f3 !important;
+  border-radius: 12px !important;
+  background: #ffffff !important;
+  color: #172033 !important;
+  font-weight: 800 !important;
+  text-decoration: none !important;
+}
+
+body .focused-layout.module-ai-insights .ai-insights-command-strip a:hover,
+body .focused-layout.module-ai-insights .ai-insights-command-strip a:focus-visible {
+  border-color: #8bb8ff !important;
+  background: #eef6ff !important;
+  color: #1556d1 !important;
+  outline: none !important;
+}
+
+body .focused-layout.module-ai-insights .ai-insights-overview-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 14px !important;
+  margin: 0 0 20px !important;
+}
+
+body .focused-layout.module-ai-insights .ai-insights-overview-grid > div {
+  min-width: 0 !important;
+  padding: 18px !important;
+  border: 1px solid #dbe6f6 !important;
+  border-radius: 18px !important;
+  background: linear-gradient(135deg, #ffffff, #f5f9ff) !important;
+  box-shadow: 0 16px 34px rgba(15, 23, 42, 0.06) !important;
+}
+
+body .focused-layout.module-ai-insights .ai-insights-overview-grid span,
+body .focused-layout.module-ai-insights .ai-section-heading span {
+  display: block !important;
+  color: #64748b !important;
+  font-size: 12px !important;
+  font-weight: 900 !important;
+  letter-spacing: 0 !important;
+  text-transform: uppercase !important;
+}
+
+body .focused-layout.module-ai-insights .ai-insights-overview-grid strong {
+  display: block !important;
+  margin-top: 8px !important;
+  color: #111827 !important;
+  font-size: 30px !important;
+  line-height: 1 !important;
+}
+
+body .focused-layout.module-ai-insights .ai-insights-overview-grid small {
+  display: block !important;
+  margin-top: 8px !important;
+  color: #607087 !important;
+  line-height: 1.4 !important;
+}
+
+body .focused-layout.module-ai-insights .ai-section-heading {
+  display: flex !important;
+  align-items: flex-end !important;
+  justify-content: space-between !important;
+  gap: 16px !important;
+  margin: 26px 0 12px !important;
+  padding: 0 4px !important;
+}
+
+body .focused-layout.module-ai-insights .ai-section-heading h2 {
+  margin: 4px 0 0 !important;
+  color: #121827 !important;
+  font-size: clamp(22px, 2vw, 30px) !important;
+  line-height: 1.12 !important;
+}
+
+/* Section-title authority: each major AI workspace heading sits in its own left-aligned header box. */
+body .focused-layout.module-ai-insights .focused-main > .ai-section-heading {
+  display: inline-grid !important;
+  justify-content: start !important;
+  align-items: start !important;
+  width: fit-content !important;
+  max-width: min(100%, 980px) !important;
+  gap: 4px !important;
+  margin: 28px 0 14px !important;
+  padding: 14px 20px 15px !important;
+  border: 1px solid #d8e5f5 !important;
+  border-left: 4px solid #3b82f6 !important;
+  border-radius: 0 18px 18px 0 !important;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.98), rgba(241, 247, 255, 0.94)) !important;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.07) !important;
+}
+
+body .focused-layout.module-ai-insights .focused-main > .ai-section-heading span {
+  color: #2563eb !important;
+  font-size: 11px !important;
+  letter-spacing: 0.08em !important;
+}
+
+body .focused-layout.module-ai-insights .focused-main > .ai-section-heading h2 {
+  margin: 2px 0 0 !important;
+  font-size: clamp(20px, 1.65vw, 27px) !important;
+  line-height: 1.18 !important;
+  text-align: left !important;
+}
+
+body .focused-layout.module-ai-insights .module-grid,
+body .focused-layout.module-ai-insights .ai-workbench-grid,
+body .focused-layout.module-ai-insights .prediction-grid,
+body .focused-layout.module-ai-insights .ai-agent-kpi-grid,
+body .focused-layout.module-ai-insights .ai-agent-target-grid {
+  display: grid !important;
+  gap: 16px !important;
+  align-items: stretch !important;
+}
+
+body .focused-layout.module-ai-insights .ai-workbench-grid {
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)) !important;
+}
+
+body .focused-layout.module-ai-insights .ai-agent-layout {
+  display: grid !important;
+  grid-template-columns: minmax(520px, 1.25fr) minmax(340px, 0.75fr) !important;
+  gap: 18px !important;
+  align-items: start !important;
+}
+
+body .focused-layout.module-ai-insights .ai-automation-layout {
+  display: grid !important;
+  grid-template-columns: minmax(460px, 1.1fr) minmax(320px, 0.9fr) !important;
+  gap: 16px !important;
+  align-items: start !important;
+}
+
+body .focused-layout.module-ai-insights .ai-send-action-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)) !important;
+  gap: 12px !important;
+}
+
+body .focused-layout.module-ai-insights :is(.ai-agent-status, .ai-agent-control, .ai-stack-form, .ai-send-card, .ai-status-box, .ai-output, .ai-workbench-card) {
+  min-width: 0 !important;
+}
+
+body .focused-layout.module-ai-insights .ai-agent-run-list {
+  max-height: 420px !important;
+  overflow: auto !important;
+  padding-right: 4px !important;
+}
+
+body .focused-layout.module-ai-insights :is(.prediction-row, .ai-result-row, .ai-send-options, .ai-qualifier-panel, .ai-send-card, .ai-status-box) {
+  border-radius: 14px !important;
+}
+
+body .focused-layout.module-ai-insights :is(.ai-automation-panel, .ai-agent-panel, .cv-optimizer-panel, .ai-copilot-panel, .ai-prediction-panel, .ai-delivery-panel) {
+  scroll-margin-top: 112px !important;
+}
+
+/* Keep Operations Intelligence cards visually separate instead of sharing touching borders. */
+body .focused-layout.module-ai-insights .ai-prediction-panel {
+  margin-bottom: 18px !important;
+}
+
+body .focused-layout.module-ai-insights .ai-prediction-panel + .ai-workbench-grid {
+  column-gap: 18px !important;
+  row-gap: 18px !important;
+  margin: 0 0 18px !important;
+}
+
+body .focused-layout.module-ai-insights .ai-copilot-panel + .ai-delivery-panel {
+  margin-top: 18px !important;
+}
+
+/* Keep the AI automation and recruitment-agent sections from visually crowding each other. */
+body .focused-layout.module-ai-insights .ai-automation-panel {
+  margin-bottom: clamp(26px, 2.4vw, 38px) !important;
+}
+
+body .focused-layout.module-ai-insights .ai-automation-panel + .ai-agent-panel {
+  margin-top: 0 !important;
+}
+
+body .focused-layout.module-ai-insights .ai-automation-panel .muted-copy {
+  margin-bottom: 18px !important;
+}
+
+body .focused-layout.module-ai-insights .ai-automation-form {
+  gap: 18px !important;
+}
+
+body .focused-layout.module-ai-insights .ai-automation-form .modal-actions {
+  margin-top: 2px !important;
+  gap: 12px !important;
+}
+
+body .focused-layout.module-ai-insights .ai-control-tags {
+  margin-top: 16px !important;
+  gap: 10px !important;
+}
+
+/* CV ranking needs stronger separation before the semantic/parsing cards below it. */
+body .focused-layout.module-ai-insights .cv-optimizer-panel {
+  margin-bottom: clamp(28px, 2.6vw, 42px) !important;
+}
+
+body .focused-layout.module-ai-insights .cv-optimizer-panel .optimizer-parameter-panel {
+  margin-bottom: 24px !important;
+}
+
+body .focused-layout.module-ai-insights .cv-optimizer-panel + .ai-workbench-grid {
+  margin-top: 0 !important;
+  row-gap: 24px !important;
+  column-gap: 24px !important;
+}
+
+body .focused-layout.module-ai-insights .cv-optimizer-panel + .ai-workbench-grid > .panel {
+  min-height: 250px !important;
+}
+
+@media (max-width: 1180px) {
+  body .focused-layout.module-ai-insights .ai-insights-command-strip {
+    position: static !important;
+  }
+
+  body .focused-layout.module-ai-insights .ai-insights-overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  body .focused-layout.module-ai-insights .ai-agent-layout,
+  body .focused-layout.module-ai-insights .ai-automation-layout {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+@media (max-width: 700px) {
+  body .focused-layout.module-ai-insights .ai-insights-command-strip,
+  body .focused-layout.module-ai-insights .ai-insights-overview-grid,
+  body .focused-layout.module-ai-insights .module-grid,
+  body .focused-layout.module-ai-insights .ai-workbench-grid,
+  body .focused-layout.module-ai-insights .prediction-grid,
+  body .focused-layout.module-ai-insights .ai-agent-kpi-grid,
+  body .focused-layout.module-ai-insights .ai-agent-target-grid {
+    grid-template-columns: 1fr !important;
+  }
+
+  body .focused-layout.module-ai-insights .ai-insights-command-strip {
+    display: grid !important;
+  }
+}
+
+/* Dedicated AI workflow pages: make cards use the full content lane, like AI Screening Tests. */
+body .focused-layout:is(.module-ai-screening-tests, .module-ai-interview-calls) .focused-main {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  align-content: start !important;
+  gap: 24px !important;
+  max-width: 1680px !important;
+  margin: 0 auto !important;
+  padding-inline: clamp(20px, 2.2vw, 40px) !important;
+}
+
+body .focused-layout:is(.module-ai-screening-tests, .module-ai-interview-calls) .focused-main > .module-header,
+body .focused-layout:is(.module-ai-screening-tests, .module-ai-interview-calls) .focused-main > .ai-module-feedback,
+body .focused-layout:is(.module-ai-screening-tests, .module-ai-interview-calls) .focused-main > .panel {
+  width: 100% !important;
+  max-width: none !important;
+}
+
+body .focused-layout:is(.module-ai-screening-tests, .module-ai-interview-calls) .panel {
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  border-radius: 20px !important;
+  border-color: #dce7f6 !important;
+  box-shadow: 0 18px 42px rgba(15, 23, 42, 0.065) !important;
+}
+
+body .focused-layout:is(.module-ai-screening-tests, .module-ai-interview-calls) :is(.ai-screening-setup-panel, .ai-call-setup-panel) {
+  width: 100% !important;
+  max-width: none !important;
+}
+
+body .focused-layout.module-ai-interview-calls .ai-call-setup-panel .ai-screening-layout,
+body .focused-layout.module-ai-screening-tests .ai-screening-setup-panel .ai-automation-layout {
+  display: grid !important;
+  grid-template-columns: minmax(620px, 1.25fr) minmax(420px, 0.75fr) !important;
+  gap: 18px !important;
+  align-items: start !important;
+}
+
+body .focused-layout:is(.module-ai-screening-tests, .module-ai-interview-calls) .ai-queue-table :is(.ai-call-queue-row, .ai-screening-queue-row) {
+  width: 100% !important;
+}
+
+@media (max-width: 1180px) {
+  body .focused-layout.module-ai-interview-calls .ai-call-setup-panel .ai-screening-layout,
+  body .focused-layout.module-ai-screening-tests .ai-screening-setup-panel .ai-automation-layout {
+    grid-template-columns: 1fr !important;
+  }
+}

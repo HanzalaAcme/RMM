@@ -1,8 +1,9 @@
-import { startTransition, useState } from "react";
-import { ArrowRight, Database, Globe2, Users } from "lucide-react";
+import { startTransition, useEffect, useState } from "react";
+import { ArrowRight, Database, Globe2, LogOut, ShieldCheck, Users } from "lucide-react";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
 import { adminActions, routeForActionTarget } from "../../config/actions.js";
+import { getMasterData, revokeStaffSessions, updateStaffAccess } from "../../services/adminApi.js";
 
 function cx(...values) {
   return values.filter(Boolean).join(" ");
@@ -55,7 +56,9 @@ function MasterDataButton({ icon: Icon, label, value, helper, active, onClick })
 export default function AdminModule({ data, loading, onNavigate }) {
   const departments = data?.master_data?.departments || [];
   const locations = data?.master_data?.locations || [];
-  const users = data?.master_data?.users || [];
+  const [users, setUsers] = useState(data?.master_data?.users || []);
+  const [accessAction, setAccessAction] = useState("");
+  const [accessMessage, setAccessMessage] = useState("");
   const flags = data?.flags || [];
   const [selectedMasterKey, setSelectedMasterKey] = useState("departments");
   const masterDataGroups = {
@@ -89,17 +92,115 @@ export default function AdminModule({ data, loading, onNavigate }) {
   };
   const selectedMasterData = masterDataGroups[selectedMasterKey] || masterDataGroups.departments;
   const SelectedMasterIcon = selectedMasterData.icon;
+  useEffect(() => {
+    setUsers(data?.master_data?.users || []);
+  }, [data?.master_data?.users]);
+
+  async function refreshUsers() {
+    const response = await getMasterData();
+    setUsers(response?.master_data?.users || []);
+  }
+
+  async function changeAccess(user, access) {
+    const actionKey = `access-${user.id}`;
+    const verb = access === "active" ? "restore" : "disable";
+    if (!window.confirm(`${verb === "disable" ? "Disable" : "Restore"} access for ${user.full_name}?${verb === "disable" ? " Their active sessions will be revoked immediately." : ""}`)) return;
+    setAccessAction(actionKey);
+    setAccessMessage("");
+    try {
+      const response = await updateStaffAccess(user.id, access);
+      await refreshUsers();
+      setAccessMessage(access === "active"
+        ? `${user.full_name}'s access was restored.`
+        : `${user.full_name}'s access was disabled and ${response.sessions_revoked || 0} session(s) were revoked.`);
+    } catch (error) {
+      setAccessMessage(error.message);
+    } finally {
+      setAccessAction("");
+    }
+  }
+
+  async function revokeSessions(user) {
+    if (!window.confirm(`Sign ${user.full_name} out of every active session?`)) return;
+    const actionKey = `sessions-${user.id}`;
+    setAccessAction(actionKey);
+    setAccessMessage("");
+    try {
+      const response = await revokeStaffSessions(user.id);
+      await refreshUsers();
+      setAccessMessage(`${response.sessions_revoked || 0} active session(s) revoked for ${user.full_name}.`);
+    } catch (error) {
+      setAccessMessage(error.message);
+    } finally {
+      setAccessAction("");
+    }
+  }
+
   return (
     <>
       <ModuleHeader
-        eyebrow="Configuration"
-        title="Admin Settings"
-        description="Configure master data, approval workflows, scoring weights, feature flags, and enterprise setup readiness."
+        eyebrow="Super Admin"
+        title="Super Admin Settings"
+        description="Manage staff access, master data, approval workflows, scoring weights, feature flags, and enterprise setup readiness."
       />
+      <section className="panel super-admin-access">
+        <div className="panel-heading">
+          <div>
+            <span>Identity and access</span>
+            <h2>Staff access management</h2>
+            <p className="panel-subcopy">Disable or restore tenant access and revoke active sessions. Every action is enforced by the API and recorded in the audit trail.</p>
+          </div>
+          <StatusPill value={`${users.filter((user) => user.status === "active" && user.tenant_status === "active").length} active`} />
+        </div>
+        {accessMessage && <div className="access-management-message" role="status">{accessMessage}</div>}
+        <div className="staff-access-list">
+          {users.map((user) => {
+            const active = user.status === "active" && user.tenant_status === "active";
+            const roleLabel = user.role === "Admin" ? "Super Admin" : user.role;
+            return (
+              <article className="staff-access-row" key={user.id}>
+                <div className="staff-access-identity">
+                  <span className="staff-access-avatar">{user.avatar_initials}</span>
+                  <div>
+                    <strong>{user.full_name}</strong>
+                    <small>{user.email}</small>
+                  </div>
+                </div>
+                <div className="staff-access-state">
+                  <span>{user.job_title || roleLabel}{user.job_title && user.job_title !== roleLabel ? ` · ${roleLabel}` : ""}</span>
+                  <StatusPill value={active ? "Active" : "Disabled"} />
+                  <small>{Number(user.active_sessions || 0)} active session(s)</small>
+                </div>
+                <div className="staff-access-actions">
+                  <button
+                    className="small-action"
+                    type="button"
+                    disabled={accessAction === `sessions-${user.id}` || Number(user.active_sessions || 0) === 0}
+                    onClick={() => revokeSessions(user)}
+                  >
+                    <LogOut size={15} />
+                    {accessAction === `sessions-${user.id}` ? "Revoking…" : "Revoke sessions"}
+                  </button>
+                  <button
+                    className={cx("small-action", active ? "danger-action" : "success-action")}
+                    type="button"
+                    disabled={accessAction === `access-${user.id}`}
+                    onClick={() => changeAccess(user, active ? "inactive" : "active")}
+                  >
+                    <ShieldCheck size={15} />
+                    {accessAction === `access-${user.id}` ? "Saving…" : active ? "Disable access" : "Restore access"}
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+          {!users.length && <p className="muted-copy">No staff identities are available.</p>}
+        </div>
+      </section>
       <section className="panel">
         <div className="panel-heading">
           <div>
-            <span>Administrative actions</span>
+            <span>System actions</span>
             <h2>Production readiness controls</h2>
           </div>
         </div>

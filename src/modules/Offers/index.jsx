@@ -4,6 +4,7 @@ import EmptyModule from "../../components/Common/EmptyModule.jsx";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import OperationalRecordPanel from "../../components/Common/OperationalRecordPanel.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
+import { displayRoleLabel } from "../../utils/roleLabels.js";
 
 function formatMoney(value, currency = "AED") {
   return new Intl.NumberFormat("en", {
@@ -68,12 +69,15 @@ function OfferLedgerCard({ offer, selected, pending, onSelect, onOpen, onPrepare
   );
 }
 
-export default function OffersModule({ data, loading, search, onSendSignature, onNavigate }) {
+export default function OffersModule({ data, loading, role, search, onSendSignature, onNavigate }) {
   const [selectedOfferId, setSelectedOfferId] = useState(null);
   const [signatureNotice, setSignatureNotice] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const offerStatuses = Array.from(new Set((data?.offers || []).map((offer) => offer.status).filter(Boolean))).sort((a, b) => a.localeCompare(b));
   const offers = (data?.offers || []).filter((offer) => {
     const haystack = `${offer.candidate_name} ${offer.req_code} ${offer.requisition_title} ${offer.status}`.toLowerCase();
-    return haystack.includes(search.toLowerCase());
+    const statusOk = statusFilter === "All" || offer.status === statusFilter;
+    return statusOk && haystack.includes(search.toLowerCase());
   });
   const selectedOffer = offers.find((offer) => offer.id === selectedOfferId) || offers[0] || null;
 
@@ -108,6 +112,21 @@ export default function OffersModule({ data, loading, search, onSendSignature, o
           </div>
           <StatusPill value={loading ? "Pending" : `${offers.length} offers`} />
         </div>
+        <div className="pipeline-filterbar compact-filterbar" aria-label="Offer filters">
+          <label>
+            <span>Status</span>
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}>
+              <option>All</option>
+              {offerStatuses.map((status) => <option key={status}>{status}</option>)}
+            </select>
+          </label>
+        </div>
+        {role === "Recruiter" && (
+          <div className="recruiter-scope-filter">
+            <span>Recruiter filter</span>
+            <strong>Offers for my assigned requisitions only</strong>
+          </div>
+        )}
         {offers.length === 0 ? (
           <EmptyModule
             icon={FileSignature}
@@ -145,7 +164,7 @@ export default function OffersModule({ data, loading, search, onSendSignature, o
             { label: "Expiry", value: formatDate(selectedOffer.expiry_date) }
           ]}
           sections={[
-            { title: "Approval route", badge: `${selectedOffer.approvals?.filter((approval) => approval.status === "Pending").length || 0} pending`, rows: (selectedOffer.approvals || []).map((approval) => ({ label: approval.approver_role, value: approval.status })) },
+            { title: "Approval route", badge: `${selectedOffer.approvals?.filter((approval) => approval.status === "Pending").length || 0} pending`, rows: (selectedOffer.approvals || []).map((approval) => ({ label: displayRoleLabel(approval.approver_role), value: approval.status })) },
             { title: "Package detail", rows: [
               { label: "Grade", value: selectedOffer.grade },
               { label: "Letter", value: selectedOffer.letter_blob_id },
@@ -165,8 +184,8 @@ export default function OffersModule({ data, loading, search, onSendSignature, o
       )}
       </div>
       <section className="panel module-note">
-        <h2>Offer policy</h2>
-        <p>Finance approval is required for variance-controlled packages. Leadership approval starts above {data?.compensation_policy?.leadership_threshold_percent || 5}% variance.</p>
+        <h2>Offer movement</h2>
+        <p>Offer records arrive after a candidate clears shortlist and interview review. Build the package here, resolve Sales approval for commercial fit, escalate to the Divisional Manager when variance crosses {data?.compensation_policy?.leadership_threshold_percent || 5}%, then send signature only after the approval route is clean. Accepted offers feed pre-boarding and placement finance.</p>
       </section>
     </>
   );

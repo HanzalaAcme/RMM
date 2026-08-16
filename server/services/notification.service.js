@@ -26,6 +26,9 @@ function twilioFromForChannel(env, channel) {
     const configured = envValue(env, "TWILIO_WHATSAPP_FROM");
     if (configured) return configured.startsWith("whatsapp:") ? configured : `whatsapp:${configured}`;
   }
+  if (channel === "voice") {
+    return envValue(env, "TWILIO_VOICE_FROM") || envValue(env, "TWILIO_FROM_NUMBER") || envValue(env, "TWILIO_SMS_FROM");
+  }
   return envValue(env, "TWILIO_FROM_NUMBER") || envValue(env, "TWILIO_SMS_FROM");
 }
 
@@ -41,6 +44,7 @@ export function twilioRuntimeStatus(env = process.env) {
   const authToken = hasValue(env, "TWILIO_AUTH_TOKEN");
   const smsFrom = Boolean(twilioFromForChannel(env, "sms"));
   const whatsappFrom = Boolean(twilioFromForChannel(env, "whatsapp"));
+  const voiceFrom = Boolean(twilioFromForChannel(env, "voice"));
   const configured = enabled && accountSid && authToken;
   return {
     enabled,
@@ -48,9 +52,12 @@ export function twilioRuntimeStatus(env = process.env) {
     configured,
     sms_configured: configured && smsFrom,
     whatsapp_configured: configured && whatsappFrom,
+    voice_configured: configured && voiceFrom,
     webhook_configured: hasValue(env, "TWILIO_WEBHOOK_SECRET"),
     from_number_configured: smsFrom,
-    whatsapp_sender_configured: whatsappFrom
+    whatsapp_sender_configured: whatsappFrom,
+    voice_sender_configured: voiceFrom,
+    voice_script_configured: hasValue(env, "TWILIO_VOICE_TWIML_BASE_URL") || hasValue(env, "APP_BASE_URL")
   };
 }
 

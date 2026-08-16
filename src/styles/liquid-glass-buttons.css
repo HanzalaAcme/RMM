@@ -1,0 +1,998 @@
+/* Liquid-glass finish for application buttons.
+   Sidebar navigation is deliberately excluded so its original design remains authoritative. */
+:root {
+  --button-glass-edge: rgba(255, 255, 255, 0.68);
+  --button-glass-edge-low: rgba(148, 163, 184, 0.2);
+  --button-glass-shadow: rgba(15, 23, 42, 0.1);
+  --button-glass-glow: rgba(96, 165, 250, 0.18);
+}
+
+/* Shared stationary liquid-glass body for white action controls. Semantic
+   coloured, destructive, selected, and sidebar controls retain their own
+   authoritative treatments. */
+body .app-shell :is(
+  .small-action,
+  .ghost-action,
+  .icon-button,
+  .text-action,
+  .secondary-button,
+  .module-tabs button,
+  .row-actions button,
+  .segment-actions button,
+  .posting-card-actions button,
+  .candidate-card-actions button,
+  .dialog-actions button,
+  .panel-heading button
+):not(.primary):not(.primary-button):not(.danger-action):not(.undo-decision-action):not(.candidate-stage-active):not(.active):not(.selected):not([aria-pressed="true"]):not(:disabled) {
+  border-color: rgba(203, 213, 225, 0.7) !important;
+  background:
+    radial-gradient(72% 48% at 18% -4%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.48) 46%, transparent 72%),
+    radial-gradient(52% 85% at 100% 115%, rgba(203, 213, 225, 0.11) 0%, transparent 70%),
+    linear-gradient(148deg, rgba(255, 255, 255, 0.9) 0%, rgba(250, 251, 253, 0.76) 52%, rgba(241, 245, 249, 0.68) 100%) !important;
+  color: #172033;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.98),
+    inset 0 -5px 10px rgba(100, 116, 139, 0.065),
+    inset 2px 0 5px rgba(255, 255, 255, 0.58),
+    inset -2px 0 5px rgba(148, 163, 184, 0.08),
+    0 8px 19px rgba(15, 23, 42, 0.1),
+    0 2px 4px rgba(15, 23, 42, 0.06) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(18px) saturate(165%);
+}
+
+body .app-shell :is(
+  .small-action,
+  .ghost-action,
+  .icon-button,
+  .text-action,
+  .secondary-button,
+  .module-tabs button,
+  .row-actions button,
+  .segment-actions button,
+  .posting-card-actions button,
+  .candidate-card-actions button,
+  .dialog-actions button,
+  .panel-heading button
+):not(.primary):not(.primary-button):not(.danger-action):not(.undo-decision-action):not(.candidate-stage-active):not(.active):not(.selected):not([aria-pressed="true"]):not(:disabled)::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  inset: 2px 13% auto 7%;
+  width: auto;
+  height: 42%;
+  border-radius: 999px 999px 58% 46%;
+  background: linear-gradient(104deg, rgba(255,255,255,.82), rgba(255,255,255,.3) 54%, transparent 82%);
+  filter: blur(.55px);
+  opacity: .62;
+  transform: none;
+}
+
+body .app-shell :is(
+  .small-action,
+  .ghost-action,
+  .icon-button,
+  .text-action,
+  .secondary-button,
+  .module-tabs button,
+  .row-actions button,
+  .segment-actions button,
+  .posting-card-actions button,
+  .candidate-card-actions button,
+  .dialog-actions button,
+  .panel-heading button
+):not(.primary):not(.primary-button):not(.danger-action):not(.undo-decision-action):not(.candidate-stage-active):not(.active):not(.selected):not([aria-pressed="true"]):hover:not(:disabled) {
+  border-color: rgba(148, 163, 184, 0.72) !important;
+  background:
+    radial-gradient(76% 52% at 22% -5%, rgba(255,255,255,1), rgba(255,255,255,.5) 45%, transparent 73%),
+    radial-gradient(54% 88% at 100% 115%, rgba(148,163,184,.13), transparent 70%),
+    linear-gradient(148deg, rgba(255,255,255,.96), rgba(248,250,252,.82) 52%, rgba(235,240,246,.74)) !important;
+  box-shadow: inset 0 2px 1px rgba(255,255,255,1), inset 0 -6px 11px rgba(100,116,139,.08), 0 11px 24px rgba(15,23,42,.13), 0 0 0 3px rgba(148,163,184,.1) !important;
+}
+
+button:not(.nav-item):not(.sidebar button) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  font-family: inherit;
+  font-style: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-decoration: none;
+  text-shadow: none;
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.74),
+    inset 0 -3px 5px rgba(71, 85, 105, 0.13),
+    inset 1px 0 0 rgba(255, 255, 255, 0.34),
+    inset -1px 0 0 rgba(148, 163, 184, 0.12),
+    0 7px 18px var(--button-glass-shadow),
+    0 2px 5px rgba(15, 23, 42, 0.08);
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  backdrop-filter: blur(18px) saturate(155%);
+  transition:
+    border-color 180ms ease,
+    box-shadow 180ms ease,
+    filter 180ms ease,
+    transform 180ms ease;
+}
+
+button:not(.nav-item):not(.sidebar button)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(
+    112deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.08) 32%,
+    rgba(255, 255, 255, 0.56) 46%,
+    rgba(255, 255, 255, 0.14) 61%,
+    transparent 80%
+  );
+  transform: translateX(76%);
+  opacity: 0.4;
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+
+button:not(.nav-item):not(.sidebar button) > * {
+  position: relative;
+  z-index: 1;
+}
+
+button:not(.nav-item):not(.sidebar button):hover:not(:disabled),
+button:not(.nav-item):not(.sidebar button):focus-visible:not(:disabled) {
+  border-color: color-mix(in srgb, #60a5fa 44%, currentColor 12%);
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.9),
+    inset 0 -4px 6px rgba(59, 130, 246, 0.15),
+    inset 1px 0 0 rgba(255, 255, 255, 0.44),
+    inset -1px 0 0 rgba(96, 165, 250, 0.16),
+    0 10px 24px rgba(15, 23, 42, 0.14),
+    0 0 0 3px var(--button-glass-glow);
+  filter: brightness(1.025) saturate(1.05);
+}
+
+button:not(.nav-item):not(.sidebar button):hover:not(:disabled)::after,
+button:not(.nav-item):not(.sidebar button):focus-visible:not(:disabled)::after {
+  transform: translateX(-76%);
+  opacity: 0.86;
+}
+
+button:not(.nav-item):not(.sidebar button):active:not(:disabled),
+button:not(.nav-item):not(.sidebar button).active:not(:disabled),
+button:not(.nav-item):not(.sidebar button).selected:not(:disabled),
+button:not(.nav-item):not(.sidebar button)[aria-pressed="true"]:not(:disabled),
+button:not(.nav-item):not(.sidebar button)[aria-current]:not(:disabled) {
+  box-shadow:
+    inset 0 2px 1px rgba(255, 255, 255, 0.92),
+    inset 0 -4px 7px rgba(15, 23, 42, 0.14),
+    inset 1px 0 0 rgba(255, 255, 255, 0.42),
+    inset -1px 0 0 rgba(96, 165, 250, 0.16),
+    0 9px 22px rgba(15, 23, 42, 0.15),
+    0 0 0 2px rgba(96, 165, 250, 0.18);
+}
+
+button:not(.nav-item):not(.sidebar button):active:not(:disabled)::after,
+button:not(.nav-item):not(.sidebar button).active:not(:disabled)::after,
+button:not(.nav-item):not(.sidebar button).selected:not(:disabled)::after,
+button:not(.nav-item):not(.sidebar button)[aria-pressed="true"]:not(:disabled)::after,
+button:not(.nav-item):not(.sidebar button)[aria-current]:not(:disabled)::after {
+  transform: translateX(-12%);
+  opacity: 0.62;
+}
+
+button:not(.nav-item):not(.sidebar button):disabled,
+button:not(.nav-item):not(.sidebar button)[aria-disabled="true"] {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.36), 0 2px 6px rgba(15, 23, 42, 0.05);
+}
+
+button:not(.nav-item):not(.sidebar button):disabled::after,
+button:not(.nav-item):not(.sidebar button)[aria-disabled="true"]::after {
+  display: none;
+}
+
+/* Notification controls have one visual authority: the tile is always white.
+   This intentionally overrides generic primary, selected, active and glass
+   button states without changing the red unread badge. */
+body button.icon-button.notification-button,
+body button.icon-button.notification-button:hover,
+body button.icon-button.notification-button:focus,
+body button.icon-button.notification-button:focus-visible,
+body button.icon-button.notification-button:active,
+body button.icon-button.notification-button[aria-expanded="true"],
+body .client-site-header nav button.client-site-notification-button,
+body .client-site-header nav button.client-site-notification-button:hover,
+body .client-site-header nav button.client-site-notification-button:focus,
+body .client-site-header nav button.client-site-notification-button:focus-visible,
+body .client-site-header nav button.client-site-notification-button:active {
+  overflow: visible !important;
+  z-index: 4;
+  border: 1px solid #d7e3f2 !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #2563eb !important;
+  filter: none !important;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 7px 16px rgba(15, 23, 42, 0.1),
+    0 2px 4px rgba(15, 23, 42, 0.06) !important;
+}
+
+button.icon-button.notification-button > span {
+  position: absolute !important;
+  top: 3px !important;
+  right: 3px !important;
+  bottom: auto !important;
+  left: auto !important;
+  transform: none !important;
+  z-index: 8;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border: 1.5px solid #fff;
+  font-size: 10px;
+  line-height: 14px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.24);
+}
+
+/* Single authority for the larger client-dashboard bell. The badge stays
+   inside the control so it remains visible without touching adjacent actions. */
+.client-site-header nav button.client-site-notification-button > span {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  bottom: auto;
+  left: auto;
+  transform: none;
+  z-index: 8;
+}
+
+/* Keep the client workflow dialog close control out of its title flow.
+   The shared glass-button rule intentionally makes buttons relative, so this
+   modal-specific control must restore absolute positioning explicitly. */
+.client-portal-modal > button.client-portal-modal-close {
+  position: absolute !important;
+  top: 18px !important;
+  right: 18px !important;
+  bottom: auto !important;
+  left: auto !important;
+  z-index: 6;
+  margin: 0 !important;
+}
+
+.client-portal-modal > span:first-of-type {
+  display: block;
+  min-height: 38px;
+  padding-right: 56px;
+}
+
+[dir="rtl"] .client-portal-modal > button.client-portal-modal-close {
+  right: auto !important;
+  left: 18px !important;
+}
+
+[dir="rtl"] .client-portal-modal > span:first-of-type {
+  padding-right: 0;
+  padding-left: 56px;
+}
+
+/* Coloured controls use a denser, refractive glass body. The layered radial
+   highlights keep the colour saturated while making the surface feel fluid. */
+:is(.primary-button, .small-action.primary):not(:disabled) {
+  border-color: rgba(219, 234, 254, 0.78);
+  background:
+    radial-gradient(38% 24% at 18% 2%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.18) 54%, transparent 100%),
+    radial-gradient(48% 72% at 96% 100%, rgba(15, 52, 160, 0.72) 0%, transparent 72%),
+    linear-gradient(145deg, rgba(67, 137, 255, 0.76) 0%, rgba(31, 94, 232, 0.78) 48%, rgba(18, 62, 186, 0.86) 100%);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.9),
+    inset 0 4px 8px rgba(255, 255, 255, 0.13),
+    inset 0 -4px 8px rgba(7, 35, 122, 0.34),
+    inset 3px 0 6px rgba(191, 219, 254, 0.2),
+    inset -3px 0 6px rgba(7, 35, 122, 0.18),
+    0 10px 22px rgba(30, 64, 175, 0.25),
+    0 2px 4px rgba(15, 23, 42, 0.14);
+  color: #fff;
+  -webkit-backdrop-filter: saturate(190%) contrast(112%);
+  backdrop-filter: saturate(190%) contrast(112%);
+}
+
+:is(.primary-button, .small-action.primary, button.active, button.selected, button[aria-pressed="true"], button[aria-current]):not(.nav-item):not(.sidebar button)::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  inset: 2px;
+  width: auto;
+  height: auto;
+  border-radius: max(7px, calc(100% / 2));
+  background:
+    radial-gradient(28% 18% at 16% 3%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.2) 56%, transparent 100%),
+    radial-gradient(18% 30% at 82% 94%, rgba(147, 197, 253, 0.24), transparent 100%);
+  filter: none;
+  opacity: 0.74;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 280ms ease, transform 520ms cubic-bezier(0.22, 1, 0.36, 1), filter 280ms ease;
+}
+
+:is(.primary-button, .small-action.primary):hover:not(:disabled),
+:is(.primary-button, .small-action.primary):focus-visible:not(:disabled) {
+  border-color: rgba(219, 234, 254, 0.9);
+  background:
+    radial-gradient(42% 27% at 24% 1%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.2) 54%, transparent 100%),
+    radial-gradient(52% 76% at 94% 104%, rgba(15, 52, 160, 0.78) 0%, transparent 72%),
+    linear-gradient(145deg, rgba(80, 150, 255, 0.78) 0%, rgba(31, 94, 232, 0.8) 48%, rgba(18, 62, 186, 0.9) 100%);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.94),
+    inset 0 -7px 12px rgba(15, 42, 115, 0.4),
+    inset 2px 0 4px rgba(219, 234, 254, 0.34),
+    0 12px 27px rgba(30, 64, 175, 0.34),
+    0 0 0 3px rgba(96, 165, 250, 0.2);
+}
+
+:is(.primary-button, .small-action.primary):not(:disabled)::after {
+  background: linear-gradient(
+    108deg,
+    transparent 12%,
+    rgba(255, 255, 255, 0.04) 29%,
+    rgba(255, 255, 255, 0.28) 43%,
+    rgba(255, 255, 255, 0.08) 58%,
+    transparent 78%
+  );
+  filter: blur(0.45px);
+  opacity: 0.38;
+}
+
+:is(.primary-button, .small-action.primary):hover:not(:disabled)::after,
+:is(.primary-button, .small-action.primary):focus-visible:not(:disabled)::after {
+  opacity: 0.58;
+}
+
+:is(.primary-button, .small-action.primary, button.active, button.selected, button[aria-pressed="true"], button[aria-current]):not(.nav-item):not(.sidebar button):hover::before {
+  width: auto;
+  opacity: 0.86;
+  filter: blur(0);
+  transform: translate3d(2.5%, 1px, 0) scale(1.015);
+}
+
+/* Approval undo controls are semantic state actions, not white secondary
+   buttons. This file loads after the module styles, so keep the final cascade
+   authoritative for normal, hover, focus and short busy/disabled states. */
+body .app-shell .dm-approval-inline-actions button.undo-decision-action,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:hover,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:focus-visible,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:disabled {
+  color: #fff !important;
+  background:
+    radial-gradient(72% 48% at 18% -5%, rgba(255,255,255,.62), rgba(255,255,255,.12) 48%, transparent 72%),
+    linear-gradient(145deg, #4ade80 0%, #16a368 52%, #087248 100%) !important;
+  border-color: rgba(52, 211, 153, .76) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255,255,255,.56),
+    inset 0 -5px 10px rgba(4,86,55,.2),
+    0 8px 18px rgba(5,150,105,.22) !important;
+  opacity: 1 !important;
+  text-shadow: 0 1px 1px rgba(4,78,50,.22) !important;
+}
+
+body .app-shell .dm-approval-inline-actions button.undo-decision-action.danger,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action.danger:hover,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action.danger:focus-visible,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action.danger:disabled {
+  background:
+    radial-gradient(72% 48% at 18% -5%, rgba(255,255,255,.58), rgba(255,255,255,.1) 48%, transparent 72%),
+    linear-gradient(145deg, #fb7185 0%, #dc2626 54%, #991b1b 100%) !important;
+  border-color: rgba(248, 113, 113, .76) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255,255,255,.5),
+    inset 0 -5px 10px rgba(127,29,29,.2),
+    0 8px 18px rgba(220,38,38,.2) !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(.nav-item):not(.sidebar button),
+  button:not(.nav-item):not(.sidebar button)::after {
+    transition-duration: 120ms;
+  }
+}
+
+/* Candidate directory is the full-width queue; record selection opens the
+   dedicated route profile instead of maintaining a compressed side card. */
+.focused-layout.module-candidates .candidate-workspace.candidate-directory-workspace {
+  grid-template-columns: minmax(0, 1fr) !important;
+  width: 100%;
+}
+
+.focused-layout.module-candidates .candidate-directory-workspace > .candidate-directory-panel {
+  width: 100%;
+  max-width: none;
+  grid-column: 1 / -1;
+}
+
+/* Desktop directory viewport: filters plus six full candidate cards. */
+@media (min-width: 900px) {
+  .focused-layout.module-candidates .candidate-workspace.candidate-directory-workspace {
+    grid-auto-rows: minmax(2580px, auto) !important;
+  }
+
+  .focused-layout.module-candidates .candidate-directory-workspace > #candidate-directory.candidate-directory-panel {
+    min-block-size: 2580px !important;
+    min-height: 2580px !important;
+  }
+
+  .focused-layout.module-candidates .candidate-directory-workspace .candidate-directory-list {
+    min-block-size: 2160px !important;
+    min-height: 2160px !important;
+  }
+}
+
+/* Soften the nested surfaces inside full-width candidate queue cards. */
+.focused-layout.module-candidates .candidate-directory-card {
+  border-radius: 22px;
+  padding: 10px;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.96), rgba(248, 251, 255, 0.9));
+  box-shadow: 0 8px 22px rgba(15, 23, 42, 0.06);
+}
+
+.focused-layout.module-candidates button.candidate-directory-main {
+  border-radius: 17px;
+  padding: 14px;
+  overflow: hidden;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.92), rgba(246, 250, 255, 0.78));
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.94),
+    inset 0 -4px 10px rgba(148, 163, 184, 0.07),
+    0 3px 10px rgba(15, 23, 42, 0.04);
+}
+
+.focused-layout.module-candidates .candidate-card-meta > div {
+  border: 1px solid rgba(226, 232, 240, 0.72);
+  border-radius: 16px;
+  background: rgba(248, 250, 252, 0.78);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.9),
+    0 3px 9px rgba(15, 23, 42, 0.035);
+}
+
+.focused-layout.module-candidates .ai-cv-ranker-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.focused-layout.module-candidates .ai-cv-ranker-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.focused-layout.module-candidates .ai-cv-ranker-form label {
+  display: grid;
+  gap: 7px;
+  color: #64748b;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.focused-layout.module-candidates .ai-cv-ranker-form select {
+  min-height: 44px;
+}
+
+.focused-layout.module-candidates .ai-cv-ranker-results {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+}
+
+.focused-layout.module-candidates .ai-cv-ranker-results > button:not(.small-action) {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  align-items: center;
+  padding: 11px 12px;
+  border: 1px solid rgba(191, 219, 254, 0.8);
+  border-radius: 14px;
+  background: rgba(248, 251, 255, 0.9);
+  color: #172033;
+  text-align: left;
+}
+
+.focused-layout.module-candidates .ai-cv-ranker-results > button > span {
+  color: #2563eb;
+  font-weight: 800;
+}
+
+.focused-layout.module-candidates .ai-cv-ranker-results > button > em {
+  color: #2563eb;
+  font-style: normal;
+  font-weight: 800;
+}
+
+.focused-layout.module-candidates .ai-cv-ranker-results > button > small {
+  grid-column: 2 / -1;
+  color: #64748b;
+  text-transform: capitalize;
+}
+
+.focused-layout.module-candidates .ai-cv-ranker-results > .small-action {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 899px) {
+  .focused-layout.module-candidates .ai-cv-ranker-form,
+  .focused-layout.module-candidates .ai-cv-ranker-results {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* AI Insights controls use the same stationary refractive glass treatment as
+   buttons, including the command links and optimizer inputs. */
+.focused-layout.module-ai-insights .ai-insights-command-strip a {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-color: rgba(191, 219, 254, 0.78) !important;
+  background:
+    radial-gradient(70% 55% at 18% 0%, rgba(255, 255, 255, 0.96), transparent 68%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.82), rgba(230, 240, 255, 0.62)) !important;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.94),
+    inset 0 -5px 9px rgba(96, 165, 250, 0.12),
+    inset 2px 0 4px rgba(255, 255, 255, 0.46),
+    0 7px 18px rgba(15, 23, 42, 0.1) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(18px) saturate(165%);
+}
+
+.focused-layout.module-ai-insights .ai-insights-command-strip a::after {
+  content: "";
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: linear-gradient(110deg, transparent 8%, rgba(255, 255, 255, 0.18) 28%, rgba(255, 255, 255, 0.72) 45%, rgba(255, 255, 255, 0.12) 62%, transparent 82%);
+  opacity: 0.52;
+  transform: translateX(58%);
+  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+}
+
+.focused-layout.module-ai-insights .ai-insights-command-strip a:hover::after,
+.focused-layout.module-ai-insights .ai-insights-command-strip a:focus-visible::after {
+  opacity: 0.9;
+  transform: translateX(-58%);
+}
+
+.focused-layout.module-ai-insights :is(.optimizer-parameter-panel, .optimizer-slider) {
+  border-color: rgba(191, 219, 254, 0.68) !important;
+  background:
+    radial-gradient(65% 50% at 16% 0%, rgba(255, 255, 255, 0.94), transparent 72%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.8), rgba(235, 244, 255, 0.6)) !important;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -5px 12px rgba(96, 165, 250, 0.09),
+    0 8px 20px rgba(15, 23, 42, 0.07);
+  -webkit-backdrop-filter: blur(16px) saturate(160%);
+  backdrop-filter: blur(16px) saturate(160%);
+}
+
+.focused-layout.module-ai-insights :is(.cv-optimizer-controls select, .optimizer-rule-grid input, .optimizer-rule-grid select) {
+  border-color: rgba(191, 219, 254, 0.72) !important;
+  background:
+    linear-gradient(112deg, rgba(255, 255, 255, 0.92), rgba(239, 246, 255, 0.7) 56%, rgba(219, 234, 254, 0.62)) !important;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.96),
+    inset 0 -3px 7px rgba(59, 130, 246, 0.1),
+    0 5px 13px rgba(15, 23, 42, 0.07) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(155%);
+  backdrop-filter: blur(14px) saturate(155%);
+}
+
+.focused-layout.module-ai-insights .optimizer-slider input[type="range"] {
+  appearance: none;
+  height: 12px;
+  border: 1px solid rgba(147, 197, 253, 0.7);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(219, 234, 254, 0.9), rgba(241, 245, 249, 0.68));
+  box-shadow:
+    inset 0 2px 4px rgba(15, 23, 42, 0.12),
+    inset 0 -1px 1px rgba(255, 255, 255, 0.9),
+    0 3px 8px rgba(37, 99, 235, 0.1);
+}
+
+.focused-layout.module-ai-insights .optimizer-slider input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(219, 234, 254, 0.94);
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 30% 20%, #ffffff 0 13%, rgba(147, 197, 253, 0.72) 28%, transparent 48%),
+    linear-gradient(145deg, #5fa2ff, #1555d8);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.75),
+    inset 0 -3px 5px rgba(15, 52, 160, 0.35),
+    0 4px 10px rgba(30, 64, 175, 0.28);
+}
+
+.focused-layout.module-ai-insights .optimizer-slider input[type="range"]::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 1px solid rgba(219, 234, 254, 0.94);
+  border-radius: 50%;
+  background: linear-gradient(145deg, #5fa2ff, #1555d8);
+  box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.75), inset 0 -3px 5px rgba(15, 52, 160, 0.35), 0 4px 10px rgba(30, 64, 175, 0.28);
+}
+
+/* Completed setup checks become a final, non-interactive success state. */
+button.rs-readiness-action.is-verified,
+button.rs-readiness-action.is-verified:disabled {
+  border-color: rgba(134, 239, 172, 0.9) !important;
+  background:
+    radial-gradient(70% 55% at 20% 0%, rgba(255, 255, 255, 0.82), transparent 66%),
+    linear-gradient(145deg, rgba(52, 211, 153, 0.88), rgba(5, 150, 105, 0.94)) !important;
+  color: #ffffff !important;
+  opacity: 1 !important;
+  cursor: default !important;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.72),
+    inset 0 -4px 8px rgba(4, 120, 87, 0.3),
+    0 7px 16px rgba(5, 150, 105, 0.22) !important;
+  filter: none !important;
+}
+
+.focused-layout.module-ai-screening-tests .ai-candidate-search {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  white-space: normal !important;
+}
+
+.focused-layout.module-ai-screening-tests .ai-candidate-search-field {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  padding: 0 13px;
+  border: 1px solid rgba(191, 219, 254, 0.76);
+  border-radius: 13px;
+  background:
+    radial-gradient(70% 60% at 18% 0%, rgba(255, 255, 255, 0.96), transparent 68%),
+    linear-gradient(145deg, rgba(255, 255, 255, 0.86), rgba(231, 241, 255, 0.66));
+  box-shadow: inset 0 2px 2px rgba(255, 255, 255, 0.94), inset 0 -4px 8px rgba(96, 165, 250, 0.1), 0 6px 15px rgba(15, 23, 42, 0.07);
+}
+
+.focused-layout.module-ai-screening-tests .ai-candidate-search-field input {
+  min-width: 0;
+  min-height: 42px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--ink);
+  box-shadow: none;
+}
+
+.focused-layout.module-ai-screening-tests .ai-stack-form label > small {
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.45;
+}
+
+.focused-layout.module-candidates .candidate-card-tags em {
+  border-radius: 999px;
+  padding-inline: 10px;
+}
+
+.focused-layout.module-candidates .candidate-card-actions {
+  margin: 0 6px 4px;
+  padding: 12px 6px 0;
+  border-color: rgba(226, 232, 240, 0.72);
+}
+
+/* Shared queue-card geometry across recruitment and client-service modules. */
+:is(
+  .requisition-queue-row,
+  .posting-queue-card,
+  .rs-foundation-record,
+  .rs-summary-record,
+  .rs-workstream-card,
+  .client-dashboard-row,
+  .pipeline-card,
+  .kanban-card,
+  .offer-card,
+  .requirement-card,
+  .queue-card
+) {
+  border-radius: 22px !important;
+}
+
+:is(
+  button.queue-row-open,
+  button.posting-queue-main,
+  button.candidate-directory-main,
+  button.rs-summary-record,
+  button.rs-workstream-card,
+  button.client-dashboard-row
+) {
+  border-radius: 17px !important;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -4px 10px rgba(148, 163, 184, 0.065),
+    0 3px 10px rgba(15, 23, 42, 0.035);
+}
+
+/* Workstream cards are large navigation surfaces, not compact glass buttons.
+   Do not stretch the global button reflection into a card-sized oval. */
+button.rs-workstream-card::after {
+  content: none !important;
+  display: none !important;
+}
+
+button.rs-workstream-card::before {
+  content: none !important;
+}
+
+button.rs-workstream-card.is-selected::before {
+  content: "" !important;
+  position: absolute !important;
+  inset: 17px auto 17px 0 !important;
+  width: 4px !important;
+  height: auto !important;
+  border-radius: 999px !important;
+  background: #2563eb !important;
+  filter: none !important;
+  opacity: 1 !important;
+  transform: none !important;
+}
+
+/* Priority planner rows behave as selectable candidate cards. Keep the table
+   alignment while giving each result a soft, continuous rounded outline. */
+.focused-layout.module-interviews #interview-priority-queue .priority-grid-table {
+  border-collapse: separate !important;
+  border-spacing: 0 10px !important;
+}
+
+.focused-layout.module-interviews #interview-priority-queue .priority-table-wrap {
+  padding-inline: 10px !important;
+  box-sizing: border-box !important;
+}
+
+.focused-layout.module-interviews #interview-priority-queue .priority-grid-table tbody td {
+  border: 0 !important;
+  background: rgba(248, 251, 255, 0.92) !important;
+  background-clip: padding-box !important;
+}
+
+.focused-layout.module-interviews #interview-priority-queue .priority-grid-table tbody tr.selected td {
+  background: rgba(235, 244, 255, 0.96) !important;
+}
+
+.focused-layout.module-interviews #interview-priority-queue .priority-grid-table tbody td:first-child {
+  border-start-start-radius: 14px !important;
+  border-end-start-radius: 14px !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-interviews #interview-priority-queue .priority-grid-table tbody td:last-child {
+  border-start-end-radius: 14px !important;
+  border-end-end-radius: 14px !important;
+  overflow: hidden !important;
+}
+
+:is(
+  .requisition-queue-row,
+  .posting-queue-card,
+  .rs-foundation-record,
+  .client-dashboard-row,
+  .offer-card,
+  .requirement-card,
+  .queue-card
+) :is(.queue-meta, .queue-owner, .rs-chip, .status-pill, .record-meta, .card-meta) {
+  border-radius: 14px;
+}
+
+/* Analytics source bars belong to one visual plot, not six button boxes. */
+.focused-layout.module-analytics .source-chart-plot {
+  padding: 18px 18px 12px !important;
+  border: 1px solid rgba(203, 213, 225, 0.68);
+  border-radius: 24px;
+  background:
+    linear-gradient(180deg, rgba(248, 251, 255, 0.82), rgba(255, 255, 255, 0.94)),
+    #fff;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    0 10px 28px rgba(15, 23, 42, 0.055);
+}
+
+.focused-layout.module-analytics button.source-chart-column {
+  border: 0 !important;
+  border-radius: 18px !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  overflow: visible !important;
+  transition: background-color 180ms ease, transform 180ms ease !important;
+}
+
+.focused-layout.module-analytics button.source-chart-column::before,
+.focused-layout.module-analytics button.source-chart-column::after {
+  display: none !important;
+}
+
+.focused-layout.module-analytics button.source-chart-column:hover,
+.focused-layout.module-analytics button.source-chart-column:focus-visible,
+.focused-layout.module-analytics button.source-chart-column.active {
+  background: rgba(219, 234, 254, 0.42) !important;
+  box-shadow: inset 0 0 0 1px rgba(147, 197, 253, 0.32) !important;
+  transform: translateY(-2px);
+}
+
+.focused-layout.module-analytics .source-chart-track {
+  border: 1px solid rgba(147, 197, 253, 0.4);
+  background: linear-gradient(180deg, rgba(219, 234, 254, 0.72), rgba(239, 246, 255, 0.9));
+  box-shadow:
+    inset 0 2px 5px rgba(59, 130, 246, 0.08),
+    0 4px 12px rgba(37, 99, 235, 0.06);
+}
+
+.focused-layout.module-analytics .source-chart-columns {
+  gap: 8px !important;
+}
+
+/* Independent columns prevent unequal card heights from creating empty grid rows. */
+.focused-layout.module-analytics .analytics-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  align-items: start !important;
+}
+
+.focused-layout.module-analytics .analytics-column {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  min-width: 0;
+}
+
+.focused-layout.module-analytics .analytics-wide-card {
+  grid-column: 1 / -1 !important;
+}
+
+@media (max-width: 1100px) {
+  .focused-layout.module-analytics .analytics-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .focused-layout.module-analytics .analytics-wide-card {
+    grid-column: 1 !important;
+  }
+}
+
+/* Remove legacy forced card heights and keep analytics content intrinsically sized. */
+.focused-layout.module-analytics .analytics-column > .analytics-card,
+.focused-layout.module-analytics .analytics-card.analytics-compact-card,
+.focused-layout.module-analytics .analytics-card.source-chart-card,
+.focused-layout.module-analytics .analytics-card.pipeline-chart-card {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+}
+
+.focused-layout.module-analytics .analytics-selectable-list {
+  display: grid;
+  gap: 8px;
+}
+
+.focused-layout.module-analytics button.analytics-selectable-row {
+  min-height: 58px !important;
+  padding: 10px 14px !important;
+  border: 1px solid rgba(226, 232, 240, 0.82) !important;
+  border-radius: 14px !important;
+  background: rgba(248, 250, 252, 0.76) !important;
+  box-shadow: none !important;
+}
+
+.focused-layout.module-analytics button.analytics-selectable-row::before,
+.focused-layout.module-analytics button.analytics-selectable-row::after {
+  display: none !important;
+}
+
+.focused-layout.module-analytics button.analytics-selectable-row:hover,
+.focused-layout.module-analytics button.analytics-selectable-row.active {
+  border-color: rgba(96, 165, 250, 0.58) !important;
+  background: rgba(239, 246, 255, 0.92) !important;
+  box-shadow: 0 5px 14px rgba(37, 99, 235, 0.07) !important;
+  transform: none !important;
+}
+
+.focused-layout.module-analytics .analytics-empty-state {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+  padding: 18px;
+  border: 1px dashed rgba(148, 163, 184, 0.48);
+  border-radius: 16px;
+  background: rgba(248, 250, 252, 0.72);
+}
+
+.focused-layout.module-analytics .analytics-empty-state strong {
+  color: var(--ink);
+}
+
+.focused-layout.module-analytics .analytics-empty-state span {
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+/* Liquid glass belongs on the chart geometry, not around every category. */
+.focused-layout.module-analytics :is(.source-chart-track, .pipeline-track) {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(147, 197, 253, 0.54) !important;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.62), rgba(219, 234, 254, 0.46) 48%, rgba(191, 219, 254, 0.58)),
+    rgba(219, 234, 254, 0.5) !important;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.88),
+    inset 0 -4px 9px rgba(59, 130, 246, 0.09),
+    0 4px 12px rgba(37, 99, 235, 0.065) !important;
+  -webkit-backdrop-filter: saturate(170%) contrast(106%);
+  backdrop-filter: saturate(170%) contrast(106%);
+}
+
+.focused-layout.module-analytics :is(.source-chart-track, .pipeline-track)::after {
+  content: "";
+  position: absolute;
+  inset: 2px 8% auto;
+  height: 28%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.68), transparent);
+  opacity: 0.65;
+  pointer-events: none;
+}
+
+.focused-layout.module-analytics .source-chart-bar,
+.focused-layout.module-analytics .pipeline-track > i {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(191, 219, 254, 0.72);
+  background:
+    radial-gradient(70% 42% at 24% 4%, rgba(255, 255, 255, 0.82), transparent 68%),
+    linear-gradient(145deg, rgba(96, 165, 250, 0.92), rgba(37, 99, 235, 0.94) 52%, rgba(29, 78, 216, 0.98)) !important;
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.88),
+    inset 0 -4px 7px rgba(30, 64, 175, 0.3),
+    0 4px 10px rgba(37, 99, 235, 0.22) !important;
+}
+
+.focused-layout.module-analytics .pipeline-track > i.success {
+  border-color: rgba(167, 243, 208, 0.8);
+  background:
+    radial-gradient(70% 42% at 24% 4%, rgba(255, 255, 255, 0.82), transparent 68%),
+    linear-gradient(145deg, rgba(52, 211, 153, 0.92), rgba(16, 185, 129, 0.96) 52%, rgba(5, 150, 105, 0.98)) !important;
+  box-shadow:
+    inset 0 1px 2px rgba(255, 255, 255, 0.86),
+    inset 0 -4px 7px rgba(4, 120, 87, 0.3),
+    0 4px 10px rgba(5, 150, 105, 0.2) !important;
+}
+
+.focused-layout.module-analytics :is(.source-chart-column.active, .pipeline-bar-row.active) :is(.source-chart-track, .pipeline-track) {
+  border-color: rgba(59, 130, 246, 0.74) !important;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.92),
+    inset 0 -4px 9px rgba(59, 130, 246, 0.12),
+    0 0 0 3px rgba(96, 165, 250, 0.14),
+    0 6px 16px rgba(37, 99, 235, 0.11) !important;
+}

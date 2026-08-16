@@ -59,7 +59,8 @@ export function maskAuditPayload(value) {
   if (Array.isArray(value)) return value.map(maskAuditPayload);
   const clone = {};
   for (const [key, nested] of Object.entries(value)) {
-    if (["email", "email_normalized", "candidate_email", "phone", "phone_normalized", "current_ctc", "expected_ctc", "base_amount", "allowances", "benefits", "resume_blob_id", "letter_blob_id"].includes(key)) {
+    const normalizedKey = key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+    if (["email", "email_normalized", "candidate_email", "signer_email", "actor_email", "phone", "phone_normalized", "candidate_phone", "signer_phone", "current_ctc", "expected_ctc", "base_amount", "allowances", "benefits", "resume_blob_id", "letter_blob_id"].includes(normalizedKey)) {
       clone[key] = "[redacted]";
     } else if (nested && typeof nested === "object") {
       clone[key] = maskAuditPayload(nested);

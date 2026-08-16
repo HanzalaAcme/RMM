@@ -799,16 +799,6 @@ body {
   display: none;
 }
 
-.demo-role-preview {
-  flex: 0 1 320px;
-  width: min(320px, 100%);
-  min-width: 250px;
-}
-
-.demo-role-preview select {
-  min-width: 118px;
-}
-
 .quick-create-button {
   flex: 0 0 auto;
   min-width: 156px;
@@ -863,7 +853,6 @@ body {
     width: 100%;
   }
 
-  .demo-role-preview,
   .quick-create-button {
     grid-column: 1 / -1;
     width: 100%;

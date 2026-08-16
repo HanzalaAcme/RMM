@@ -22,7 +22,257 @@ export function createPlannerTimelineService({
   calendarService,
   meetingService
 }) {
+  const useFastPlannerReads = process.env.RMM_LOCAL_NODE_RUNTIME !== "true"
+    && (process.env.VERCEL === "1" || process.env.RMM_DB_DRIVER === "postgres");
+  const limitNumber = (value, fallback = 50, max = 100) => Math.max(1, Math.min(max, Number(value || fallback)));
+
+  function openTaskPredicate(alias = "rt") {
+    return `${alias}.status NOT IN ('Completed', 'Done', 'Cancelled')`;
+  }
+
+  function fastTaskDto(row) {
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description || "",
+      task_type: row.task_type || "General",
+      priority: row.priority || "Normal",
+      status: row.status || "Not started",
+      assigned_user_id: row.assigned_user_id || null,
+      assigned_to: row.assigned_to || null,
+      due_at: row.due_at || null,
+      completed_at: row.completed_at || null,
+      related_entity_type: row.related_entity_type || null,
+      related_entity_id: row.related_entity_id || null,
+      created_at: row.created_at,
+      updated_at: row.updated_at,
+      is_overdue: Boolean(row.due_at && row.due_at < new Date().toISOString() && !["Completed", "Done", "Cancelled"].includes(row.status)),
+      route: "/app/planner"
+    };
+  }
+
+  function fastEventDto(row) {
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description || "",
+      event_type: row.event_type || "General",
+      start_at: row.start_at,
+      end_at: row.end_at,
+      all_day: Boolean(row.all_day),
+      timezone: row.timezone || "Asia/Dubai",
+      assigned_user_id: row.assigned_user_id || null,
+      assigned_to: row.assigned_to || null,
+      related_entity_type: row.related_entity_type || null,
+      related_entity_id: row.related_entity_id || null,
+      status: row.status || "Scheduled",
+      location: row.location || null,
+      meeting_url: row.meeting_url || null,
+      route: "/app/planner"
+    };
+  }
+
+  function fastMeetingDto(row) {
+    return {
+      id: row.id,
+      title: row.title,
+      description: row.description || "",
+      meeting_type: row.meeting_type || "Interview",
+      status: row.status || "Scheduled",
+      start_at: row.start_at,
+      end_at: row.end_at,
+      timezone: row.timezone || "Asia/Dubai",
+      provider_mode: row.provider_mode || "manual",
+      meeting_url: row.meeting_url || null,
+      organizer_user_id: row.organizer_user_id || null,
+      organizer_name: row.organizer_name || null,
+      candidate_id: row.candidate_id || null,
+      candidate_name: row.candidate_name || null,
+      requisition_id: row.requisition_id || null,
+      req_code: row.req_code || null,
+      requisition_title: row.requisition_title || null,
+      participants: [],
+      route: "/app/planner"
+    };
+  }
+
+  function fastTasks(query = {}) {
+    const params = [tenantId()];
+    const clauses = ["rt.tenant_id = ?"];
+    if (query.status && query.status !== "All") {
+      clauses.push("rt.status = ?");
+      params.push(query.status);
+    }
+    const limit = limitNumber(query.page_size || query.limit, 50, 100);
+    return all(`
+      SELECT rt.*, assignee.full_name AS assigned_to
+      FROM recruitment_tasks rt
+      LEFT JOIN users assignee ON assignee.id = rt.assigned_user_id
+      WHERE ${clauses.join(" AND ")}
+      ORDER BY COALESCE(rt.due_at, rt.updated_at, rt.created_at) ASC, rt.id ASC
+      LIMIT ?
+    `, ...params, limit).map(fastTaskDto);
+  }
+
+  function fastEvents(query = {}) {
+    const params = [tenantId()];
+    const clauses = ["pe.tenant_id = ?"];
+    if (query.start) {
+      clauses.push("pe.end_at >= ?");
+      params.push(query.start);
+    }
+    if (query.end) {
+      clauses.push("pe.start_at <= ?");
+      params.push(query.end);
+    }
+    const limit = limitNumber(query.limit, 50, 100);
+    return all(`
+      SELECT pe.*, u.full_name AS assigned_to
+      FROM planner_events pe
+      LEFT JOIN users u ON u.id = pe.assigned_user_id
+      WHERE ${clauses.join(" AND ")}
+      ORDER BY COALESCE(pe.start_at, pe.created_at) ASC, pe.id ASC
+      LIMIT ?
+    `, ...params, limit).map(fastEventDto);
+  }
+
+  function fastMeetings(query = {}) {
+    const params = [tenantId()];
+    const clauses = ["pm.tenant_id = ?"];
+    if (query.start) {
+      clauses.push("pm.end_at >= ?");
+      params.push(query.start);
+    }
+    if (query.end) {
+      clauses.push("pm.start_at <= ?");
+      params.push(query.end);
+    }
+    const limit = limitNumber(query.limit, 50, 100);
+    return all(`
+      SELECT pm.*,
+             organizer.full_name AS organizer_name,
+             c.full_name AS candidate_name,
+             r.req_code,
+             p.title AS requisition_title
+      FROM planner_meetings pm
+      LEFT JOIN users organizer ON organizer.id = pm.organizer_user_id
+      LEFT JOIN candidates c ON c.id = pm.candidate_id
+      LEFT JOIN requisitions r ON r.id = pm.requisition_id
+      LEFT JOIN positions p ON p.id = r.position_id
+      WHERE ${clauses.join(" AND ")}
+      ORDER BY COALESCE(pm.start_at, pm.created_at) ASC, pm.id ASC
+      LIMIT ?
+    `, ...params, limit).map(fastMeetingDto);
+  }
+
+  function fastSummary() {
+    const today = new Date().toISOString().slice(0, 10);
+    const now = new Date().toISOString();
+    const tenant = tenantId();
+    const total = one("SELECT COUNT(*) AS count FROM recruitment_tasks WHERE tenant_id = ?", tenant)?.count || 0;
+    const open = one(`SELECT COUNT(*) AS count FROM recruitment_tasks rt WHERE rt.tenant_id = ? AND ${openTaskPredicate("rt")}`, tenant)?.count || 0;
+    const completed = one("SELECT COUNT(*) AS count FROM recruitment_tasks WHERE tenant_id = ? AND status IN ('Completed','Done')", tenant)?.count || 0;
+    const overdue = one(`SELECT COUNT(*) AS count FROM recruitment_tasks rt WHERE rt.tenant_id = ? AND rt.due_at IS NOT NULL AND rt.due_at < ? AND ${openTaskPredicate("rt")}`, tenant, now)?.count || 0;
+    const dueToday = one(`SELECT COUNT(*) AS count FROM recruitment_tasks rt WHERE rt.tenant_id = ? AND rt.due_at >= ? AND rt.due_at < ? AND ${openTaskPredicate("rt")}`, tenant, `${today}T00:00:00.000Z`, `${today}T23:59:59.999Z`)?.count || 0;
+    const meetingsToday = one("SELECT COUNT(*) AS count FROM planner_meetings WHERE tenant_id = ? AND status <> 'Cancelled' AND start_at >= ? AND start_at < ?", tenant, `${today}T00:00:00.000Z`, `${today}T23:59:59.999Z`)?.count || 0;
+    const upcomingMeetings = one("SELECT COUNT(*) AS count FROM planner_meetings WHERE tenant_id = ? AND status <> 'Cancelled' AND start_at >= ?", tenant, now)?.count || 0;
+    const upcomingOfferExpiries = one("SELECT COUNT(*) AS count FROM offers o JOIN applications a ON a.id = o.application_id WHERE a.tenant_id = ? AND o.status NOT IN ('Accepted', 'Declined') AND o.expiry_date >= ? AND o.expiry_date <= ?", tenant, today, new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10))?.count || 0;
+    const taskMix = all("SELECT status, COUNT(*) AS count FROM recruitment_tasks WHERE tenant_id = ? GROUP BY status ORDER BY status", tenant).map((row) => ({ status: row.status, count: Number(row.count || 0) }));
+    const eventMix = all("SELECT event_type, COUNT(*) AS count FROM planner_events WHERE tenant_id = ? GROUP BY event_type ORDER BY event_type", tenant).map((row) => ({ event_type: row.event_type, count: Number(row.count || 0) }));
+
+    return {
+      tasks_due_today: Number(dueToday),
+      overdue_tasks: Number(overdue),
+      open_tasks: Number(open),
+      meetings_today: Number(meetingsToday),
+      upcoming_meetings: Number(upcomingMeetings),
+      interviews_awaiting_scheduling: fastRecommendedInterviews().length,
+      upcoming_offer_expiries: Number(upcomingOfferExpiries),
+      event_mix: eventMix,
+      task_mix: taskMix,
+      total_tasks: Number(total),
+      completed_tasks: Number(completed)
+    };
+  }
+
+  function fastRecommendedInterviews() {
+    return all(`
+      SELECT a.id AS application_id, a.candidate_id, c.full_name AS candidate_name,
+             a.requisition_id, r.req_code, p.title AS requisition_title,
+             a.score AS priority_score, a.stage,
+             CASE WHEN a.score >= 85 THEN 'High' WHEN a.score >= 70 THEN 'Standard' ELSE 'Review required' END AS priority_category
+      FROM applications a
+      JOIN candidates c ON c.id = a.candidate_id
+      JOIN requisitions r ON r.id = a.requisition_id
+      JOIN positions p ON p.id = r.position_id
+      WHERE a.tenant_id = ?
+        AND a.status = 'Active'
+        AND a.stage IN ('Screening', 'HM Review', 'Interview')
+      ORDER BY a.score DESC, a.updated_at DESC
+      LIMIT 8
+    `, tenantId()).map((row) => ({
+      ...row,
+      recommended_time_window: Number(row.priority_score || 0) >= 85 ? "Schedule within 48 hours" : "Schedule this week",
+      recommended_action: "Schedule interview",
+      route: `/app/pipeline/applications/${row.application_id}`
+    }));
+  }
+
+  function fastTimeline(query = {}) {
+    const limit = limitNumber(query.limit, 50, 100);
+    const tasks = fastTasks({ limit }).map((task) => ({
+      id: `planner_task:${task.id}`,
+      occurred_at: task.due_at || task.updated_at || task.created_at,
+      label: `Task: ${task.title}`,
+      entity_type: "planner_task",
+      entity_id: task.id,
+      status: task.status,
+      actor: task.assigned_to,
+      description: task.description,
+      route: "/app/planner"
+    }));
+    const meetings = fastMeetings({ limit }).map((meeting) => ({
+      id: `meeting:${meeting.id}`,
+      occurred_at: meeting.start_at,
+      label: `Meeting: ${meeting.title}`,
+      entity_type: "meeting",
+      entity_id: meeting.id,
+      status: meeting.status,
+      actor: meeting.organizer_name,
+      description: [meeting.candidate_name, meeting.req_code].filter(Boolean).join(" - "),
+      route: "/app/planner"
+    }));
+    const timelineItems = [...tasks, ...meetings]
+      .filter((item) => item.occurred_at)
+      .sort((a, b) => new Date(b.occurred_at) - new Date(a.occurred_at))
+      .slice(0, limit);
+    return { timeline: timelineItems, total: timelineItems.length };
+  }
+
+  function fastPlanner(query = {}, req = null) {
+    // Keep the optimized PostgreSQL read path consistent with the canonical
+    // calendar API. Interviews, tasks, offers, and other source records must be
+    // synchronized before planner_events is read.
+    calendarService.materializeDerivedEvents(req);
+    return {
+      summary: fastSummary(),
+      tasks: fastTasks({ status: query.task_status || undefined, limit: 60 }),
+      events: fastEvents({ start: query.start, end: query.end, limit: 60 }),
+      meetings: fastMeetings({ start: query.start, end: query.end, limit: 60 }),
+      timeline: fastTimeline({ limit: query.limit || 80 }).timeline,
+      recommended_interviews: fastRecommendedInterviews(),
+      permissions: [
+        "planner.read",
+        "planner.task.create",
+        "planner.task.update",
+        "planner.meeting.create",
+        "planner.calendar.create"
+      ]
+    };
+  }
+
   function timeline(query = {}) {
+    if (useFastPlannerReads) return fastTimeline(query);
     const items = [];
     const push = (item) => {
       const occurredAt = safeDate(item.occurred_at);
@@ -119,6 +369,7 @@ export function createPlannerTimelineService({
   }
 
   function recommendedInterviews() {
+    if (useFastPlannerReads) return fastRecommendedInterviews();
     const latestScores = all(`
       SELECT s.*, c.full_name AS candidate_name, c.notice_period_days, r.req_code, p.title AS requisition_title
       FROM interview_priority_scores s
@@ -174,6 +425,7 @@ export function createPlannerTimelineService({
   }
 
   function summary(req) {
+    if (useFastPlannerReads) return fastSummary();
     calendarService.materializeDerivedEvents(req);
     const tasks = taskService.summary();
     const meetings = meetingService.listMeetings();
@@ -200,6 +452,7 @@ export function createPlannerTimelineService({
   }
 
   function planner(req, query = {}) {
+    if (useFastPlannerReads) return fastPlanner(query, req);
     return {
       summary: summary(req),
       tasks: taskService.listTasks({ status: query.task_status || undefined }),

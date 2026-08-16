@@ -38,6 +38,7 @@ export function createInterviewPriorityRouter({
   nowIso,
   tenantId,
   actorId,
+  roleFromReq,
   requireStaff,
   requireRole,
   audit,
@@ -45,13 +46,50 @@ export function createInterviewPriorityRouter({
   recordAiUsage
 }) {
   const router = express.Router();
-  const readRole = requireRole("Admin", "TA Lead", "Recruiter", "Hiring Manager", "Interviewer");
-  const runRole = requireRole("Admin", "TA Lead", "Recruiter");
-  const overrideRole = requireRole("Admin", "TA Lead", "Recruiter");
+  const salesRole = "Sales - Business Development Manager";
+  const readRole = requireRole("Admin", "TA Lead", "Recruiter", salesRole, "Hiring Manager", "Interviewer");
+  const runRole = requireRole("Admin", "TA Lead", "Recruiter", salesRole);
+  const overrideRole = requireRole("Admin", "TA Lead", "Recruiter", salesRole);
 
-  function applicationRows(filters = {}) {
+  function salesScope(req, requisitionAlias) {
+    if (roleFromReq?.(req) !== salesRole) return { sql: "", params: [] };
+    const userId = actorId(req);
+    if (!userId) return { sql: " AND 1 = 0", params: [] };
+    const actor = one("SELECT email FROM users WHERE id = ? AND tenant_id = ?", userId, tenantId());
+    const email = String(actor?.email || "").trim().toLowerCase();
+    return {
+      sql: `
+        AND EXISTS (
+          SELECT 1
+          FROM service_requirements sr_priority_scope
+          JOIN service_clients sc_priority_scope
+            ON sc_priority_scope.id = sr_priority_scope.service_client_id
+           AND sc_priority_scope.tenant_id = sr_priority_scope.tenant_id
+          WHERE sr_priority_scope.tenant_id = ${requisitionAlias}.tenant_id
+            AND sr_priority_scope.requisition_id = ${requisitionAlias}.id
+            AND (
+              CAST(json_extract(sc_priority_scope.metadata_json, '$.account_owner_user_id') AS TEXT) = CAST(? AS TEXT)
+              OR CAST(json_extract(sc_priority_scope.metadata_json, '$.sales_owner_user_id') AS TEXT) = CAST(? AS TEXT)
+              OR lower(COALESCE(json_extract(sc_priority_scope.metadata_json, '$.account_owner_email'), '')) = ?
+              OR lower(COALESCE(json_extract(sc_priority_scope.metadata_json, '$.sales_owner_email'), '')) = ?
+              OR EXISTS (
+                SELECT 1
+                FROM service_client_submissions scsub_priority_scope
+                WHERE scsub_priority_scope.tenant_id = sr_priority_scope.tenant_id
+                  AND scsub_priority_scope.service_requirement_id = sr_priority_scope.id
+                  AND scsub_priority_scope.submitted_by = ?
+              )
+            )
+        )
+      `,
+      params: [userId, userId, email, email, userId]
+    };
+  }
+
+  function applicationRows(req, filters = {}) {
     const params = [tenantId()];
     const clauses = ["a.tenant_id = ?"];
+    const scope = salesScope(req, "r");
     if (filters.requisition_id) {
       clauses.push("r.id = ?");
       params.push(filters.requisition_id);
@@ -68,7 +106,7 @@ export function createInterviewPriorityRouter({
       clauses.push("(LOWER(l.city) LIKE ? OR LOWER(l.country) LIKE ?)");
       params.push(`%${filters.location.toLowerCase()}%`, `%${filters.location.toLowerCase()}%`);
     }
-    params.push(filters.maximum_candidates || 100);
+    params.push(...scope.params, filters.maximum_candidates || 100);
     return all(`
       SELECT a.*, c.full_name, c.notice_period_days, c.consent_flag, c.skills_json AS candidate_skills_json,
              c.profile_json AS candidate_profile_json, c.last_activity_at, c.work_auth,
@@ -82,6 +120,7 @@ export function createInterviewPriorityRouter({
       JOIN positions p ON p.id = r.position_id
       JOIN locations l ON l.id = p.location_id
       WHERE ${clauses.join(" AND ")}
+        ${scope.sql}
       ORDER BY a.updated_at DESC
       LIMIT ?
     `, ...params);
@@ -129,7 +168,8 @@ export function createInterviewPriorityRouter({
     });
   }
 
-  function prioritySelect(whereSql = "", params = []) {
+  function prioritySelect(req, whereSql = "", params = []) {
+    const scope = salesScope(req, "req");
     return all(`
       SELECT s.*, r.provider_mode, r.formula_version, r.weight_config_json,
              c.full_name AS candidate_name,
@@ -162,14 +202,15 @@ export function createInterviewPriorityRouter({
           WHERE tenant_id = ?
           GROUP BY application_id
         )
+        ${scope.sql}
         ${whereSql}
-    `, tenantId(), tenantId(), ...params).map(rowToPriority);
+    `, tenantId(), tenantId(), ...scope.params, ...params).map(rowToPriority);
   }
 
   router.post("/ai/interviews/prioritize", requireStaff, runRole, (req, res) => {
     const filters = prioritizeSchema.parse(req.body || {});
     const generatedAt = nowIso();
-    const rows = applicationRows(filters);
+    const rows = applicationRows(req, filters);
     const runId = insert("interview_priority_runs", {
       tenant_id: tenantId(),
       requisition_id: filters.requisition_id || null,
@@ -246,7 +287,7 @@ export function createInterviewPriorityRouter({
         ? "generated_at DESC"
         : "priority_score DESC";
     const offset = (query.page - 1) * query.page_size;
-    const results = prioritySelect(`${clauses.join(" ")} ORDER BY ${sortSql} LIMIT ? OFFSET ?`, [...params, query.page_size, offset]);
+    const results = prioritySelect(req, `${clauses.join(" ")} ORDER BY ${sortSql} LIMIT ? OFFSET ?`, [...params, query.page_size, offset]);
     res.json({
       provider_mode: "local",
       formula_version: INTERVIEW_PRIORITY_FORMULA_VERSION,
@@ -259,7 +300,7 @@ export function createInterviewPriorityRouter({
 
   router.get("/ai/interviews/priorities/:applicationId", requireStaff, readRole, (req, res) => {
     const applicationId = z.coerce.number().parse(req.params.applicationId);
-    const result = prioritySelect("AND s.application_id = ? ORDER BY s.generated_at DESC LIMIT 1", [applicationId])[0];
+    const result = prioritySelect(req, "AND s.application_id = ? ORDER BY s.generated_at DESC LIMIT 1", [applicationId])[0];
     if (!result) return res.status(404).json({ error: "Interview priority score not found" });
     res.json({ result });
   });
@@ -267,7 +308,7 @@ export function createInterviewPriorityRouter({
   router.post("/ai/interviews/priorities/:applicationId/override", requireStaff, overrideRole, (req, res) => {
     const applicationId = z.coerce.number().parse(req.params.applicationId);
     const body = overrideSchema.parse(req.body || {});
-    const current = prioritySelect("AND s.application_id = ? ORDER BY s.generated_at DESC LIMIT 1", [applicationId])[0];
+    const current = prioritySelect(req, "AND s.application_id = ? ORDER BY s.generated_at DESC LIMIT 1", [applicationId])[0];
     if (!current) return res.status(404).json({ error: "Interview priority score not found" });
     const overrideId = insert("interview_priority_overrides", {
       tenant_id: tenantId(),
@@ -280,7 +321,7 @@ export function createInterviewPriorityRouter({
       overridden_at: nowIso()
     });
     audit(req, "InterviewPriority", current.id, "override.created", current, { override_id: overrideId, ...body });
-    res.status(201).json({ override_id: overrideId, result: prioritySelect("AND s.application_id = ? ORDER BY s.generated_at DESC LIMIT 1", [applicationId])[0] });
+    res.status(201).json({ override_id: overrideId, result: prioritySelect(req, "AND s.application_id = ? ORDER BY s.generated_at DESC LIMIT 1", [applicationId])[0] });
   });
 
   return router;

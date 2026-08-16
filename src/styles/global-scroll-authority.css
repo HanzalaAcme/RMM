@@ -1,0 +1,411 @@
+/* Final scroll authority: all app pages use the shell scroller, not card focus. */
+html,
+body,
+#root {
+  height: 100%;
+  max-width: 100%;
+  overflow: hidden !important;
+}
+
+html.public-client-page,
+html.public-client-page body.public-client-page,
+html.public-client-page body.public-client-page #root {
+  min-height: 100dvh !important;
+  height: auto !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior-y: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  touch-action: pan-y !important;
+}
+
+html.public-client-page body.public-client-page :is(
+  .client-site-shell,
+  .client-portal-shell,
+  .client-dashboard-shell,
+  .client-request-shell,
+  .client-account-auth-page,
+  .client-pending-approval-page
+) {
+  min-height: 100dvh !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow-y: visible !important;
+  overflow-x: hidden !important;
+  touch-action: pan-y !important;
+}
+
+.app-shell {
+  height: 100dvh !important;
+  min-height: 100dvh !important;
+  overflow: hidden !important;
+}
+
+.main-shell {
+  height: 100dvh !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+}
+
+.main-content-scroll {
+  min-width: 0 !important;
+  min-height: 0 !important;
+  height: 100% !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  overscroll-behavior-y: auto !important;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  scroll-behavior: smooth;
+  scrollbar-gutter: stable;
+}
+
+.focused-layout,
+.focused-main {
+  min-height: 0 !important;
+  overflow: visible !important;
+}
+
+.focused-layout :is(
+  .module-header,
+  .page-header,
+  .panel,
+  .dashboard-section,
+  .module-note,
+  .candidate-workspace,
+  .workspace-grid,
+  .job-postings-workspace,
+  .priority-workspace,
+  .client-workspace-grid
+) {
+  min-width: 0 !important;
+  touch-action: pan-y;
+}
+
+.focused-layout :is(
+  .table-wrap,
+  .scroll-table,
+  .table-scroll,
+  .pipeline-board-scroll,
+  .candidate-directory-list,
+  .posting-list,
+  .requirements-list,
+  .offer-ledger-list,
+  .agency-ledger-list,
+  .pool-list,
+  .planner-scroll-list,
+  .priority-table-wrap,
+  .candidate-profile-panel,
+  .detail-panel,
+  .posting-detail-panel,
+  .pipeline-detail-panel,
+  .interview-detail-stack
+) {
+  scrollbar-gutter: stable;
+}
+
+.focused-layout.module-pipeline #pipeline-board {
+  min-height: min(900px, calc(100dvh - 120px)) !important;
+  overflow: hidden !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board > .pipeline-board-scroll {
+  width: 100% !important;
+  height: clamp(640px, calc(100dvh - 260px), 840px) !important;
+  min-height: 640px !important;
+  max-height: none !important;
+  overflow: auto !important;
+  overscroll-behavior: contain !important;
+  touch-action: pan-x pan-y !important;
+  scroll-behavior: smooth;
+  padding: 0 18px 18px 18px !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board .pipeline-board.kanban-board {
+  align-items: start !important;
+  min-height: max-content !important;
+  padding-bottom: 16px !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board .kanban-column {
+  min-height: 560px !important;
+}
+
+.focused-layout.module-pipeline #pipeline-board :is(
+  .kanban-card,
+  .kanban-card *,
+  .transition-actions,
+  .transition-actions *
+) {
+  touch-action: pan-x pan-y !important;
+}
+
+/* Absolute Pipeline scroll owner.
+   Older module polish files repeatedly set hidden/visible overflow on the same
+   Kanban pieces. This block is imported last and intentionally overrides them:
+   one large board owns both vertical and horizontal scrolling, while cards and
+   columns stay visible content instead of becoming separate scroll traps. */
+body .focused-layout.module-pipeline .candidate-workspace > #pipeline-board.panel,
+body .focused-layout[class*="module-pipeline"] .candidate-workspace > #pipeline-board.panel {
+  display: flex !important;
+  flex-direction: column !important;
+  block-size: calc(100dvh - 110px) !important;
+  min-block-size: 760px !important;
+  max-block-size: none !important;
+  overflow: hidden !important;
+}
+
+body .focused-layout.module-pipeline #pipeline-board > .panel-heading,
+body .focused-layout[class*="module-pipeline"] #pipeline-board > .panel-heading,
+body .focused-layout.module-pipeline #pipeline-board > .pipeline-filterbar,
+body .focused-layout[class*="module-pipeline"] #pipeline-board > .pipeline-filterbar,
+body .focused-layout.module-pipeline #pipeline-board > .recruiter-scope-filter,
+body .focused-layout[class*="module-pipeline"] #pipeline-board > .recruiter-scope-filter {
+  flex: 0 0 auto !important;
+}
+
+body .focused-layout.module-pipeline #pipeline-board > .pipeline-board-scroll,
+body .focused-layout[class*="module-pipeline"] #pipeline-board > .pipeline-board-scroll {
+  flex: 1 1 auto !important;
+  block-size: auto !important;
+  min-block-size: 620px !important;
+  max-block-size: none !important;
+  inline-size: 100% !important;
+  max-inline-size: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: auto !important;
+  overscroll-behavior: contain !important;
+  scrollbar-gutter: stable both-edges !important;
+  padding: 0 18px 18px 18px !important;
+}
+
+body .focused-layout.module-pipeline #pipeline-board .pipeline-board.kanban-board,
+body .focused-layout[class*="module-pipeline"] #pipeline-board .pipeline-board.kanban-board {
+  display: grid !important;
+  grid-auto-flow: column !important;
+  grid-auto-columns: clamp(320px, 22vw, 390px) !important;
+  grid-template-columns: none !important;
+  align-items: start !important;
+  gap: 18px !important;
+  block-size: auto !important;
+  min-block-size: max-content !important;
+  inline-size: max-content !important;
+  min-inline-size: max-content !important;
+  max-inline-size: none !important;
+  overflow: visible !important;
+}
+
+body .focused-layout.module-pipeline #pipeline-board .kanban-column,
+body .focused-layout[class*="module-pipeline"] #pipeline-board .kanban-column {
+  display: flex !important;
+  flex-direction: column !important;
+  block-size: auto !important;
+  min-block-size: 560px !important;
+  max-block-size: none !important;
+  inline-size: clamp(320px, 22vw, 390px) !important;
+  min-inline-size: clamp(320px, 22vw, 390px) !important;
+  max-inline-size: clamp(320px, 22vw, 390px) !important;
+  overflow: visible !important;
+  padding-block-end: 16px !important;
+}
+
+body .focused-layout.module-pipeline #pipeline-board .kanban-card,
+body .focused-layout[class*="module-pipeline"] #pipeline-board .kanban-card {
+  flex: 0 0 auto !important;
+  inline-size: 100% !important;
+  min-inline-size: 0 !important;
+  max-inline-size: 100% !important;
+  block-size: auto !important;
+  min-block-size: 0 !important;
+  max-block-size: none !important;
+  overflow: visible !important;
+}
+
+body .focused-layout.module-pipeline #pipeline-board .kanban-card :is(button, select, input, textarea),
+body .focused-layout[class*="module-pipeline"] #pipeline-board .kanban-card :is(button, select, input, textarea) {
+  overscroll-behavior: auto !important;
+}
+
+body .focused-layout.module-requisitions .workspace-grid.requisition-list-layout,
+body .focused-layout[class*="module-requisitions"] .workspace-grid.requisition-list-layout {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  overflow: visible !important;
+}
+
+body .focused-layout.module-requisitions .workspace-grid.requisition-list-layout > .workspace-main,
+body .focused-layout[class*="module-requisitions"] .workspace-grid.requisition-list-layout > .workspace-main {
+  width: 100% !important;
+  max-width: 100% !important;
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 24px !important;
+  align-items: start !important;
+}
+
+body .focused-layout.module-requisitions .workspace-grid.requisition-list-layout .requisition-queue-panel,
+body .focused-layout[class*="module-requisitions"] .workspace-grid.requisition-list-layout .requisition-queue-panel,
+body .focused-layout.module-requisitions .workspace-grid.requisition-list-layout .requisition-workbench-panel,
+body .focused-layout[class*="module-requisitions"] .workspace-grid.requisition-list-layout .requisition-workbench-panel {
+  width: 100% !important;
+  min-width: 0 !important;
+}
+
+body .focused-layout.module-requisitions .requisition-detail-page,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page {
+  width: 100% !important;
+  max-width: none !important;
+  min-height: calc(100dvh - 190px) !important;
+  margin: 0 !important;
+  display: flex !important;
+  align-items: stretch !important;
+}
+
+body .focused-layout.module-requisitions .requisition-detail-page > .detail-panel,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page > .detail-panel {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: none !important;
+  min-height: calc(100dvh - 190px) !important;
+  height: auto !important;
+  max-height: none !important;
+  overflow: visible !important;
+  margin: 0 !important;
+  padding: clamp(24px, 2.4vw, 36px) !important;
+}
+
+body .focused-layout.module-requisitions .requisition-detail-page .detail-title,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .detail-title,
+body .focused-layout.module-requisitions .requisition-detail-page .detail-grid,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .detail-grid,
+body .focused-layout.module-requisitions .requisition-detail-page .mini-section,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .mini-section,
+body .focused-layout.module-requisitions .requisition-detail-page .workflow-summary-grid,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .workflow-summary-grid,
+body .focused-layout.module-requisitions .requisition-detail-page .candidate-attach-panel,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .candidate-attach-panel {
+  width: 100% !important;
+  max-width: none !important;
+}
+
+body .focused-layout.module-requisitions .requisition-detail-page .candidate-attach-panel,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .candidate-attach-panel {
+  position: relative !important;
+  margin-top: 14px !important;
+  padding: clamp(18px, 2vw, 24px) !important;
+  border: 1.5px dashed #7db2ff !important;
+  border-left: 6px solid #2563eb !important;
+  border-radius: 22px !important;
+  background:
+    linear-gradient(135deg, rgba(37, 99, 235, 0.1), rgba(239, 246, 255, 0.92) 42%, #ffffff 100%) !important;
+  box-shadow: 0 20px 48px rgba(37, 99, 235, 0.12) !important;
+}
+
+body .focused-layout.module-requisitions .requisition-detail-page .candidate-attach-panel::before,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .candidate-attach-panel::before {
+  content: "Candidate intake" !important;
+  position: absolute !important;
+  top: -12px !important;
+  left: 24px !important;
+  padding: 4px 10px !important;
+  border: 1px solid #bfdbfe !important;
+  border-radius: 999px !important;
+  background: #ffffff !important;
+  color: #1d4ed8 !important;
+  font-size: 11px !important;
+  font-weight: 900 !important;
+  letter-spacing: 0.06em !important;
+  text-transform: uppercase !important;
+}
+
+body .focused-layout.module-requisitions .requisition-detail-page .candidate-attach-header strong,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .candidate-attach-header strong {
+  display: block !important;
+  color: #0f172a !important;
+  font-size: clamp(19px, 1.35vw, 24px) !important;
+  line-height: 1.15 !important;
+}
+
+body .focused-layout.module-requisitions .requisition-detail-page .candidate-attach-header span,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .candidate-attach-header span {
+  display: block !important;
+  margin-top: 6px !important;
+  max-width: 720px !important;
+  color: #475569 !important;
+  font-size: 15px !important;
+  line-height: 1.45 !important;
+}
+
+body .focused-layout.module-requisitions .requisition-detail-page .candidate-attach-controls,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .candidate-attach-controls {
+  margin-top: 18px !important;
+}
+
+body .focused-layout.module-requisitions .requisition-detail-page .recommendation-feedback,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .recommendation-feedback {
+  margin: 10px 0 12px !important;
+  padding: 12px 14px !important;
+  border-radius: 14px !important;
+  font-weight: 800 !important;
+  line-height: 1.35 !important;
+}
+
+body .focused-layout.module-requisitions .requisition-detail-page .recommendation-feedback.success,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .recommendation-feedback.success {
+  border: 1px solid #bfdbfe !important;
+  background: #eff6ff !important;
+  color: #1d4ed8 !important;
+}
+
+body .focused-layout.module-requisitions .requisition-detail-page .recommendation-feedback.warning,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .recommendation-feedback.warning {
+  border: 1px solid #fed7aa !important;
+  background: #fff7ed !important;
+  color: #9a3412 !important;
+}
+
+body .focused-layout.module-requisitions .requisition-detail-page .mini-heading-copy,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .mini-heading-copy {
+  margin: 4px 0 0 !important;
+  color: #64748b !important;
+  font-size: 13px !important;
+  line-height: 1.35 !important;
+}
+
+body .focused-layout.module-requisitions .requisition-detail-page .rank-action:disabled,
+body .focused-layout[class*="module-requisitions"] .requisition-detail-page .rank-action:disabled {
+  cursor: not-allowed !important;
+  opacity: 0.62 !important;
+}
+
+@media (max-width: 1180px) {
+  body .focused-layout.module-requisitions .workspace-grid.requisition-list-layout > .workspace-main,
+  body .focused-layout[class*="module-requisitions"] .workspace-grid.requisition-list-layout > .workspace-main {
+    grid-template-columns: 1fr !important;
+  }
+}
+
+.client-portal-shell,
+.client-site-shell,
+.client-dashboard-shell,
+.client-request-shell {
+  min-height: 100dvh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+}
+
+@media (max-width: 1180px) {
+  .app-shell {
+    min-height: 100dvh !important;
+  }
+
+  .main-content-scroll {
+    padding-bottom: max(28px, env(safe-area-inset-bottom)) !important;
+  }
+}

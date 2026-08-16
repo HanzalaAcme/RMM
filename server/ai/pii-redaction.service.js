@@ -15,7 +15,15 @@ const PROTECTED_KEYS = new Set([
   "photo",
   "national_id",
   "passport",
-  "address"
+  "address",
+  "location",
+  "work_auth",
+  "nationality",
+  "current_company",
+  "current_designation",
+  "current_ctc",
+  "expected_ctc",
+  "resume_text"
 ]);
 
 function redactString(value) {
@@ -28,7 +36,10 @@ export function redactForAi(value) {
   if (Array.isArray(value)) return value.map(redactForAi);
   if (typeof value === "object") {
     return Object.fromEntries(Object.entries(value)
-      .filter(([key]) => !PROTECTED_KEYS.has(key))
+      .filter(([key]) => {
+        const normalizedKey = key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
+        return !PROTECTED_KEYS.has(normalizedKey);
+      })
       .map(([key, item]) => [key, redactForAi(item)]));
   }
   return value;

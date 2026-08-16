@@ -1,6 +1,7 @@
 import express from "express";
 import { z } from "zod";
 import { allowedTransitionsFor, validateTransition } from "../services/pipeline-workflow.service.js";
+import { sendEmail } from "../integrations.js";
 
 export function createApplicationsRouter({
   STAGES,
@@ -16,6 +17,8 @@ export function createApplicationsRouter({
   requireStaff,
   requisitionDetail,
   roleFromReq,
+  recruiterCanAccessRequisition,
+  apiError,
   incrementFilledOpenings,
   decrementFilledOpenings
 }) {
@@ -28,6 +31,92 @@ export function createApplicationsRouter({
     } catch {
       return fallback;
     }
+  }
+
+  function normalizeSkill(value) {
+    return String(value || "").trim().toLowerCase();
+  }
+
+  function htmlEscape(value) {
+    return String(value ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function nextScopedCode(table, column, prefix) {
+    const result = one(`SELECT COUNT(*) AS count FROM ${table} WHERE tenant_id = ?`, tenantId());
+    return `${prefix}-${String(Number(result?.count || 0) + 1).padStart(4, "0")}`;
+  }
+
+  function candidateFitForRequisition(candidate, requisition) {
+    const requiredSkills = parseJson(requisition.required_skills_json, []).map(normalizeSkill).filter(Boolean);
+    const candidateSkills = parseJson(candidate.skills_json, []).map(normalizeSkill).filter(Boolean);
+    const matchedSkills = requiredSkills.filter((skill) => candidateSkills.some((candidateSkill) => candidateSkill.includes(skill) || skill.includes(candidateSkill)));
+    const missingSkills = requiredSkills.filter((skill) => !matchedSkills.includes(skill));
+    const skillScore = requiredSkills.length ? Math.round((matchedSkills.length / requiredSkills.length) * 100) : 70;
+    const budgetPenalty = candidate.expected_ctc && requisition.budget_max && Number(candidate.expected_ctc) > Number(requisition.budget_max) ? 8 : 0;
+    const noticePenalty = Number(candidate.notice_period_days || 0) > 45 ? 5 : 0;
+    const score = Math.max(35, Math.min(98, skillScore + 10 - budgetPenalty - noticePenalty));
+    return {
+      score,
+      matchedSkills: matchedSkills.map((skill) => skill.replace(/\b\w/g, (letter) => letter.toUpperCase())),
+      missingSkills: missingSkills.map((skill) => skill.replace(/\b\w/g, (letter) => letter.toUpperCase())),
+      knockoutFlags: budgetPenalty ? ["Budget review"] : []
+    };
+  }
+
+  async function sendClientSubmissionEmail(req, { client, requirement, application, submissionId }) {
+    const to = client?.primary_contact_email;
+    if (!to) return { sent: false, skipped: true, reason: "missing_client_email" };
+    const portalUrl = `${req.protocol}://${req.get("host")}/client-register?view=login`;
+    const subject = `${requirement?.requirement_code || application.req_code || "Requirement"} shortlist packet ready`;
+    const text = [
+      `Hi ${client.primary_contact_name || client.name || "there"},`,
+      "",
+      `A candidate profile has been submitted for your review by ACME Global Hub.`,
+      `Requirement: ${requirement?.title || application.title}`,
+      `Candidate: ${application.full_name}`,
+      `Submission ID: ${submissionId}`,
+      "",
+      `Open the client portal to review, shortlist, reject, hold, request interview, or request more profiles: ${portalUrl}`,
+      "",
+      "ACME Global Hub"
+    ].join("\n");
+    const html = [
+      `<p>Hi ${htmlEscape(client.primary_contact_name || client.name || "there")},</p>`,
+      "<p>A candidate profile has been submitted for your review by ACME Global Hub.</p>",
+      `<p><strong>Requirement:</strong> ${htmlEscape(requirement?.title || application.title)}</p>`,
+      `<p><strong>Candidate:</strong> ${htmlEscape(application.full_name)}</p>`,
+      `<p><strong>Submission ID:</strong> ${htmlEscape(submissionId)}</p>`,
+      `<p><a href="${htmlEscape(portalUrl)}">Open the client portal</a> to review, shortlist, reject, hold, request interview, or request more profiles.</p>`,
+      "<p>ACME Global Hub</p>"
+    ].join("");
+    try {
+      return await sendEmail({ to, subject, text, html });
+    } catch (error) {
+      return { sent: false, skipped: false, error: error.message || "email_failed" };
+    }
+  }
+
+  function parseCandidateOptionQuery(rawQuery) {
+    const raw = String(rawQuery || "").trim();
+    if (!raw) return { text: "", minFit: null };
+
+    const fitMatch = raw.match(/(?:^|\s)(\d{1,3})\s*%(?:\s*(?:fit|match|score)\b)?|\b(?:fit|match|score)\s*(?:>=|above|over|at\s+least)?\s*(\d{1,3})\b/i);
+    const fitValue = fitMatch ? Number(fitMatch[1] || fitMatch[2]) : null;
+    const minFit = Number.isFinite(fitValue) ? Math.max(0, Math.min(100, fitValue)) : null;
+    const text = minFit === null
+      ? raw
+      : raw
+        .replace(/\b\d{1,3}\s*%\s*(?:fit|match|score)?\b/gi, " ")
+        .replace(/\b(?:fit|match|score)\s*(?:>=|above|over|at\s+least)?\s*\d{1,3}\b/gi, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+
+    return { text: text.toLowerCase(), minFit };
   }
 
   function applicationDetail(applicationId) {
@@ -102,6 +191,12 @@ export function createApplicationsRouter({
     }).parse(req.body);
     const before = one("SELECT * FROM applications WHERE id = ? AND tenant_id = ?", req.params.id, tenantId());
     if (!before) return res.status(404).json({ error: "Application not found" });
+    if (!recruiterCanAccessRequisition(before.requisition_id, roleFromReq(req))) {
+      return res.status(403).json(apiError(req, "RECRUITER_REQUISITION_SCOPE_REQUIRED", "This candidate is assigned to another recruiter."));
+    }
+    if (before.stage === "Hired" || ["Hired", "Joined", "Client Submitted", "Submitted to Client", "Client Review"].includes(before.status)) {
+      return res.status(409).json({ error: "This candidate is already in a locked final workflow state.", code: "CANDIDATE_WORKFLOW_LOCKED" });
+    }
     const validation = validateTransition(before, body);
     if (!validation.ok) {
       return res.status(409).json({
@@ -148,6 +243,12 @@ export function createApplicationsRouter({
     }).parse(req.body);
     const before = one("SELECT * FROM applications WHERE id = ? AND tenant_id = ?", req.params.id, tenantId());
     if (!before) return res.status(404).json({ error: "Application not found" });
+    if (!recruiterCanAccessRequisition(before.requisition_id, roleFromReq(req))) {
+      return res.status(403).json(apiError(req, "RECRUITER_REQUISITION_SCOPE_REQUIRED", "This candidate is assigned to another recruiter."));
+    }
+    if (before.stage === "Hired" || ["Hired", "Joined", "Client Submitted", "Submitted to Client", "Client Review"].includes(before.status)) {
+      return res.status(409).json({ error: "This candidate is already in a locked final workflow state.", code: "CANDIDATE_WORKFLOW_LOCKED" });
+    }
     if (before.stage === body.stage) {
       return res.status(409).json({ error: `Application is already in ${body.stage}` });
     }
@@ -182,6 +283,513 @@ export function createApplicationsRouter({
     const application = one("SELECT * FROM applications WHERE id = ? AND tenant_id = ?", req.params.id, tenantId());
     if (!application) return res.status(404).json({ error: "Application not found" });
     res.json({ application_id: application.id, current_stage: application.stage, allowed_transitions: allowedTransitionsFor(application) });
+  });
+
+  router.post("/applications/:id/dm-review", requireStaff, (req, res) => {
+    const role = roleFromReq(req);
+    if (!["Admin", "Divisional Manager", "DM (Divisional Manager)"].includes(role)) {
+      return res.status(403).json({ error: "Only the Divisional Manager can decide recruiter approval requests.", code: "DM_REVIEW_ROLE_REQUIRED" });
+    }
+    const body = z.object({
+      decision: z.enum(["approve", "reject", "undo"]),
+      notes: z.string().trim().max(1000).optional()
+    }).parse(req.body || {});
+    const before = one("SELECT * FROM applications WHERE id = ? AND tenant_id = ?", req.params.id, tenantId());
+    if (!before) return res.status(404).json({ error: "Application not found" });
+    if (body.decision === "undo") {
+      const decisionAudit = one(`
+        SELECT * FROM audit_logs
+        WHERE tenant_id = ? AND entity = 'Application' AND entity_id = ?
+          AND action IN ('dm.review.approved', 'dm.review.rejected', 'dm.review.rejectd')
+        ORDER BY created_at DESC, id DESC
+        LIMIT 1
+      `, tenantId(), before.id);
+      const decidedAt = Date.parse(decisionAudit?.created_at || "");
+      if (!decisionAudit || !Number.isFinite(decidedAt) || Date.now() - decidedAt > 5 * 60 * 1000) {
+        return res.status(409).json({ error: "This decision can only be undone within five minutes.", code: "DM_REVIEW_UNDO_WINDOW_EXPIRED" });
+      }
+      const previous = parseJson(decisionAudit.before_json, {});
+      const restoredStatus = previous.status || "Active";
+      const timestamp = nowIso();
+      update("applications", { status: restoredStatus, updated_at: timestamp }, "id = ?", [before.id]);
+      insert("application_events", {
+        application_id: before.id,
+        event_type: "dm.review.undone",
+        from_stage: before.stage,
+        to_stage: before.stage,
+        actor_user_id: actorId(req),
+        notes: body.notes || `Divisional Manager undid the ${before.status === "Rejected" ? "rejection" : "approval"}.`,
+        created_at: timestamp
+      });
+      audit(req, "Application", before.id, "dm.review.undone", before, { status: restoredStatus, stage: before.stage });
+      enqueue("application", before.id, "application.dm_review.undone", { applicationId: before.id, status: restoredStatus, stage: before.stage });
+      return res.json({ application_id: before.id, stage: before.stage, status: restoredStatus, undone_at: timestamp });
+    }
+    const nextStatus = body.decision === "approve" ? "DM Approved" : "Rejected";
+    const timestamp = nowIso();
+    update("applications", { status: nextStatus, updated_at: timestamp }, "id = ?", [before.id]);
+    insert("application_events", {
+      application_id: before.id,
+      event_type: body.decision === "approve" ? "dm.review.approved" : "dm.review.rejected",
+      from_stage: before.stage,
+      to_stage: before.stage,
+      actor_user_id: actorId(req),
+      notes: body.notes || (body.decision === "approve" ? "Divisional Manager approved the recruiter request." : "Divisional Manager rejected the recruiter request."),
+      created_at: timestamp
+    });
+    audit(req, "Application", before.id, body.decision === "approve" ? "dm.review.approved" : "dm.review.rejected", before, { status: nextStatus, stage: before.stage });
+    enqueue("application", before.id, `application.dm_review.${body.decision}d`, { applicationId: before.id, status: nextStatus, stage: before.stage });
+    res.json({ application_id: before.id, stage: before.stage, status: nextStatus, decided_at: timestamp });
+  });
+
+  router.get("/requisitions/:id/candidate-options", requireStaff, (req, res) => {
+    const requisition = one("SELECT * FROM requisitions WHERE id = ? AND tenant_id = ?", req.params.id, tenantId());
+    if (!requisition) return res.status(404).json({ error: "Requisition not found" });
+    if (!recruiterCanAccessRequisition(requisition.id, roleFromReq(req))) {
+      return res.status(403).json(apiError(req, "RECRUITER_REQUISITION_SCOPE_REQUIRED", "You can only attach candidates to requisitions assigned to you."));
+    }
+    const { text: q, minFit } = parseCandidateOptionQuery(req.query.q);
+    const candidates = all(`
+      SELECT c.*
+      FROM candidates c
+      WHERE c.tenant_id = ?
+        AND c.id NOT IN (
+          SELECT candidate_id
+          FROM applications
+          WHERE requisition_id = ? AND tenant_id = ? AND status != 'Removed'
+        )
+      ORDER BY c.last_activity_at DESC, c.full_name ASC
+      LIMIT 250
+    `, tenantId(), requisition.id, tenantId())
+      .filter((candidate) => {
+        const fit = candidateFitForRequisition(candidate, requisition);
+        if (minFit !== null && fit.score < minFit) return false;
+        if (!q) return true;
+        const haystack = [
+          candidate.full_name,
+          candidate.email_normalized,
+          candidate.phone_e164,
+          candidate.phone,
+          candidate.location,
+          candidate.work_auth,
+          candidate.source,
+          candidate.current_company,
+          candidate.current_designation,
+          parseJson(candidate.skills_json, []).join(" ")
+        ].join(" ").toLowerCase();
+        return haystack.includes(q);
+      })
+      .slice(0, 25)
+      .map((candidate) => {
+        const fit = candidateFitForRequisition(candidate, requisition);
+        return {
+          id: candidate.id,
+          full_name: candidate.full_name,
+          email: candidate.email_normalized,
+          location: candidate.location,
+          work_auth: candidate.work_auth,
+          source: candidate.source,
+          expected_ctc: candidate.expected_ctc,
+          notice_period_days: candidate.notice_period_days,
+          skills: parseJson(candidate.skills_json, []),
+          languages: parseJson(candidate.languages_json, []),
+          fit_score: fit.score,
+          matched_skills: fit.matchedSkills,
+          missing_skills: fit.missingSkills
+        };
+      });
+    res.json({ requisition_id: Number(requisition.id), candidates });
+  });
+
+  router.post("/requisitions/:id/applications", requireStaff, (req, res) => {
+    const body = z.object({
+      candidate_id: z.coerce.number().int().positive(),
+      stage: z.enum(STAGES).optional().default("Applied"),
+      source: z.string().trim().min(1).max(80).optional()
+    }).parse(req.body);
+    const requisition = one("SELECT * FROM requisitions WHERE id = ? AND tenant_id = ?", req.params.id, tenantId());
+    if (!requisition) return res.status(404).json({ error: "Requisition not found" });
+    if (!["Open", "Approved", "Approved for Recruitment"].includes(requisition.status)) {
+      return res.status(409).json({ error: "Candidate profiles can be added after the requisition is approved and open." });
+    }
+    const candidate = one("SELECT * FROM candidates WHERE id = ? AND tenant_id = ?", body.candidate_id, tenantId());
+    if (!candidate) return res.status(404).json({ error: "Candidate profile not found" });
+    update("applications", {
+      status: "Rejected",
+      updated_at: nowIso()
+    }, `candidate_id = ? AND tenant_id = ?
+      AND status NOT IN ('Rejected', 'Closed', 'Withdrawn', 'Client Rejected', 'Removed', 'Hired', 'Joined')
+      AND (
+        SELECT i.outcome
+        FROM interviews i
+        WHERE i.application_id = applications.id
+        ORDER BY i.scheduled_start DESC, i.id DESC
+        LIMIT 1
+      ) = 'Rejected'`, [candidate.id, tenantId()]);
+    const activeAssignment = one(`
+      SELECT a.id, a.requisition_id, a.stage, a.status, r.req_code, u.full_name AS assigned_recruiter
+      FROM applications a
+      JOIN requisitions r ON r.id = a.requisition_id
+      LEFT JOIN users u ON u.id = r.recruiter_id
+      WHERE a.candidate_id = ? AND a.tenant_id = ?
+        AND a.status NOT IN ('Removed', 'Rejected', 'Closed', 'Withdrawn', 'Client Rejected')
+      ORDER BY a.updated_at DESC, a.id DESC
+      LIMIT 1
+    `, candidate.id, tenantId());
+    if (activeAssignment && Number(activeAssignment.requisition_id) !== Number(requisition.id)) {
+      return res.status(409).json({
+        error: `${candidate.full_name} is already assigned to ${activeAssignment.req_code} under ${activeAssignment.assigned_recruiter || "another recruiter"}. Remove that requisition assignment before attaching the candidate again.`,
+        code: "CANDIDATE_ALREADY_ASSIGNED"
+      });
+    }
+    const existing = one("SELECT * FROM applications WHERE candidate_id = ? AND requisition_id = ? AND tenant_id = ?", candidate.id, requisition.id, tenantId());
+    if (existing && !["Removed", "Rejected", "Closed", "Withdrawn", "Client Rejected"].includes(existing.status)) {
+      return res.status(409).json({ error: "This candidate is already attached to the requisition." });
+    }
+    const fit = candidateFitForRequisition(candidate, requisition);
+    const applicationValues = {
+      stage: body.stage,
+      score: fit.score,
+      status: "Active",
+      knockout_flags_json: JSON.stringify(fit.knockoutFlags),
+      matched_skills_json: JSON.stringify(fit.matchedSkills),
+      missing_skills_json: JSON.stringify(fit.missingSkills),
+      source: body.source || candidate.source || "Talent Pool",
+      referred_by_user_id: actorId(req),
+      submitted_at: nowIso(),
+      updated_at: nowIso()
+    };
+    const applicationId = existing?.id || insert("applications", {
+      tenant_id: tenantId(),
+      candidate_id: candidate.id,
+      requisition_id: requisition.id,
+      ...applicationValues
+    });
+    if (existing) {
+      update("applications", applicationValues, "id = ? AND requisition_id = ? AND tenant_id = ?", [existing.id, requisition.id, tenantId()]);
+    }
+    insert("application_events", {
+      application_id: applicationId,
+      event_type: existing ? "candidate.reattached" : "candidate.attached",
+      from_stage: null,
+      to_stage: body.stage,
+      actor_user_id: actorId(req),
+      notes: `${candidate.full_name} added to ${requisition.req_code} from requisition workspace.`,
+      created_at: nowIso()
+    });
+    audit(req, "Application", applicationId, "candidate.attached", null, {
+      requisition_id: requisition.id,
+      candidate_id: candidate.id,
+      stage: body.stage,
+      score: fit.score
+    });
+    enqueue("application", applicationId, "application.candidate.attached", { applicationId, requisitionId: requisition.id, candidateId: candidate.id });
+    res.status(201).json(requisitionDetail(requisition.id, roleFromReq(req)));
+  });
+
+  router.delete("/requisitions/:id/applications/:applicationId", requireStaff, (req, res) => {
+    const application = one(`
+      SELECT a.*, c.full_name, r.req_code
+      FROM applications a
+      JOIN candidates c ON c.id = a.candidate_id
+      JOIN requisitions r ON r.id = a.requisition_id
+      WHERE a.id = ? AND a.requisition_id = ? AND a.tenant_id = ?
+    `, req.params.applicationId, req.params.id, tenantId());
+    if (!application) return res.status(404).json({ error: "Application not found for this requisition" });
+    if (!recruiterCanAccessRequisition(application.requisition_id, roleFromReq(req))) {
+      return res.status(403).json(apiError(req, "RECRUITER_REQUISITION_SCOPE_REQUIRED", "Only the recruiter assigned to this requisition can remove the candidate."));
+    }
+    const linkedSubmission = one("SELECT id FROM service_submission_candidates WHERE application_id = ? AND tenant_id = ? LIMIT 1", application.id, tenantId());
+    if (linkedSubmission) {
+      return res.status(409).json({ error: "This candidate has already been sent to a client. Close or decide the client submission before removing the requisition link." });
+    }
+    insert("application_events", {
+      application_id: application.id,
+      event_type: "candidate.removed_from_requisition",
+      from_stage: application.stage,
+      to_stage: null,
+      actor_user_id: actorId(req),
+      notes: `${application.full_name} removed from ${application.req_code}. Candidate profile remains in talent pool.`,
+      created_at: nowIso()
+    });
+    audit(req, "Application", application.id, "candidate.removed_from_requisition", application, {
+      requisition_id: application.requisition_id,
+      candidate_id: application.candidate_id
+    });
+    const removal = update(
+      "applications",
+      { status: "Removed", updated_at: nowIso() },
+      "id = ? AND requisition_id = ? AND tenant_id = ? AND status != ?",
+      [application.id, application.requisition_id, tenantId(), "Removed"]
+    );
+    if (!Number(removal?.changes || 0)) {
+      return res.status(409).json({ error: "The candidate was not detached from this requisition. Refresh and try again." });
+    }
+    const detail = requisitionDetail(application.requisition_id, roleFromReq(req));
+    res.json({ ...detail, detached_application_id: application.id });
+  });
+
+  router.post("/requisitions/:id/applications/:applicationId/send-to-client", requireStaff, async (req, res) => {
+    const clientSubmissionRoles = new Set(["Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager"]);
+    if (!clientSubmissionRoles.has(roleFromReq(req))) {
+      return res.status(403).json({
+        error: "Your role is not permitted to submit candidate profiles directly to clients."
+      });
+    }
+    const body = z.object({
+      recruiter_comments: z.string().trim().max(1000).optional(),
+      client_id: z.coerce.number().int().positive().optional()
+    }).parse(req.body || {});
+    const application = one(`
+      SELECT a.*, c.full_name, c.email_normalized, c.phone_normalized, c.location AS candidate_location,
+             c.work_auth, c.notice_period_days, c.expected_ctc, c.skills_json, c.languages_json,
+             r.req_code, r.status AS requisition_status, r.budget_min, r.budget_max, r.currency,
+             r.priority, r.target_start_date, r.required_skills_json,
+             p.title, p.grade, p.band, d.name AS department, l.city, l.country
+      FROM applications a
+      JOIN candidates c ON c.id = a.candidate_id
+      JOIN requisitions r ON r.id = a.requisition_id
+      JOIN positions p ON p.id = r.position_id
+      JOIN departments d ON d.id = p.department_id
+      JOIN locations l ON l.id = p.location_id
+      WHERE a.id = ? AND a.requisition_id = ? AND a.tenant_id = ?
+    `, req.params.applicationId, req.params.id, tenantId());
+    if (!application) return res.status(404).json({ error: "Application not found for this requisition" });
+
+    const timestamp = nowIso();
+    let client = null;
+    if (body.client_id) {
+      client = one("SELECT * FROM service_clients WHERE id = ? AND tenant_id = ?", body.client_id, tenantId());
+      if (!client) return res.status(404).json({ error: "Selected client was not found" });
+    }
+
+    let requirement = one(`
+      SELECT sr.*, sc.name AS service_client_name
+      FROM service_requirements sr
+      JOIN service_clients sc ON sc.id = sr.service_client_id
+      WHERE sr.requisition_id = ? AND sr.tenant_id = ?
+        ${client ? "AND sr.service_client_id = ?" : ""}
+      ORDER BY sr.updated_at DESC, sr.id DESC
+      LIMIT 1
+    `, ...(client ? [application.requisition_id, tenantId(), client.id] : [application.requisition_id, tenantId()]));
+
+    client = requirement
+      ? one("SELECT * FROM service_clients WHERE id = ? AND tenant_id = ?", requirement.service_client_id, tenantId())
+      : client;
+    if (!client) {
+      client = one("SELECT * FROM service_clients WHERE tenant_id = ? AND status = 'Active' ORDER BY updated_at DESC, id DESC LIMIT 1", tenantId());
+    }
+    if (!client) {
+      const clientId = insert("service_clients", {
+        tenant_id: tenantId(),
+        client_code: nextScopedCode("service_clients", "client_code", "SVC-CLI"),
+        name: "Client Review Workspace",
+        industry: application.department || "Recruitment",
+        region: application.country || "GCC / MEA",
+        client_type: "Corporate Client",
+        primary_contact_name: "Client Hiring Team",
+        primary_contact_email: "client.review@example.com",
+        primary_contact_phone: "",
+        status: "Active",
+        notes: "Auto-created from requisition candidate submission.",
+        metadata_json: JSON.stringify({ source: "requisition_send_to_client", requisition_id: application.requisition_id }),
+        created_by: actorId(req),
+        created_at: timestamp,
+        updated_at: timestamp
+      });
+      client = one("SELECT * FROM service_clients WHERE id = ? AND tenant_id = ?", clientId, tenantId());
+    }
+
+    if (!requirement) {
+      const requirementCode = nextScopedCode("service_requirements", "requirement_code", "SVC-REQ");
+      const contractId = insert("service_contracts", {
+        tenant_id: tenantId(),
+        service_client_id: client.id,
+        contract_code: nextScopedCode("service_contracts", "contract_code", "SVC-CON"),
+        fee_model: "contingency",
+        fee_percentage: 12,
+        currency: application.currency || "AED",
+        replacement_days: 60,
+        payment_terms_days: 30,
+        start_date: timestamp.slice(0, 10),
+        end_date: null,
+        status: "Draft",
+        rate_card_json: JSON.stringify({
+          source: "requisition_send_to_client",
+          requirement_specific: true,
+          source_requisition_id: application.requisition_id,
+          source_requisition_code: application.req_code
+        }),
+        terms_json: JSON.stringify({
+          approval_required: true,
+          invoice_trigger: "placement_joined",
+          billing_contact_ready: false,
+          sla_ready: false,
+          requirement_specific: true,
+          linked_requirement_code: requirementCode
+        }),
+        created_by: actorId(req),
+        created_at: timestamp,
+        updated_at: timestamp
+      });
+      const requirementId = insert("service_requirements", {
+        tenant_id: tenantId(),
+        service_client_id: client.id,
+        service_contract_id: contractId,
+        requisition_id: application.requisition_id,
+        requirement_code: requirementCode,
+        title: application.title,
+        department: application.department,
+        location: `${application.city}, ${application.country}`,
+        headcount: 1,
+        priority: application.priority || "Medium",
+        status: "Delivery",
+        required_skills_json: application.required_skills_json || "[]",
+        experience_level: application.grade || application.band || "Professional",
+        work_mode: "Hybrid",
+        budget_min: application.budget_min,
+        budget_max: application.budget_max,
+        currency: application.currency || "AED",
+        target_start_date: application.target_start_date,
+        fulfillment_strategy_json: JSON.stringify({ source: "requisition_send_to_client", recruiter_ready: true }),
+        risk_summary_json: JSON.stringify({ status: "Client review", notes: "Created directly from requisition candidate submission." }),
+        created_by: actorId(req),
+        created_at: timestamp,
+        updated_at: timestamp
+      });
+      update("service_contracts", {
+        terms_json: JSON.stringify({
+          approval_required: true,
+          invoice_trigger: "placement_joined",
+          billing_contact_ready: false,
+          sla_ready: false,
+          requirement_specific: true,
+          linked_service_requirement_id: requirementId,
+          linked_requirement_code: requirementCode
+        }),
+        updated_at: timestamp
+      }, "id = ?", [contractId]);
+      insert("service_requirement_events", {
+        tenant_id: tenantId(),
+        service_requirement_id: requirementId,
+        previous_status: null,
+        new_status: "Delivery",
+        event_type: "created_from_requisition_submission",
+        reason: `${application.req_code} candidate sent to client review.`,
+        actor_user_id: actorId(req),
+        correlation_id: req.correlationId || null,
+        metadata_json: JSON.stringify({ requisition_id: application.requisition_id, application_id: application.id }),
+        created_at: timestamp
+      });
+      requirement = one("SELECT sr.*, sc.name AS service_client_name FROM service_requirements sr JOIN service_clients sc ON sc.id = sr.service_client_id WHERE sr.id = ? AND sr.tenant_id = ?", requirementId, tenantId());
+    }
+
+    const submissionId = insert("service_client_submissions", {
+      tenant_id: tenantId(),
+      service_requirement_id: requirement.id,
+      service_client_id: requirement.service_client_id,
+      submission_code: nextScopedCode("service_client_submissions", "submission_code", "SVC-SUB"),
+      title: `${application.title} shortlist packet`,
+      status: "Client Review",
+      recruiter_comments: body.recruiter_comments || "Submitted directly from the requisition workspace.",
+      masking_policy_json: JSON.stringify({ hide_contact: true, expose_resume: true, source: "requisition_workspace" }),
+      submitted_by: actorId(req),
+      submitted_at: timestamp,
+      created_at: timestamp,
+      updated_at: timestamp
+    });
+
+    insert("service_submission_candidates", {
+      tenant_id: tenantId(),
+      service_client_submission_id: submissionId,
+      application_id: application.id,
+      candidate_id: application.candidate_id,
+      suitability_score: application.score,
+      status: "Submitted",
+      profile_snapshot_json: JSON.stringify({
+        candidate_name: application.full_name,
+        location: application.candidate_location,
+        work_auth: application.work_auth,
+        skills: parseJson(application.skills_json, []),
+        languages: parseJson(application.languages_json, []),
+        notice_period_days: application.notice_period_days,
+        expected_ctc: application.expected_ctc,
+        match_score: application.score,
+        matched_skills: parseJson(application.matched_skills_json, []),
+        missing_skills: parseJson(application.missing_skills_json, [])
+      }),
+      recruiter_comments: body.recruiter_comments || null,
+      submitted_at: timestamp,
+      decision_at: null,
+      updated_at: timestamp
+    });
+
+    update("applications", { status: "Client Submitted", updated_at: timestamp }, "id = ?", [application.id]);
+    insert("application_events", {
+      application_id: application.id,
+      event_type: "client_submitted",
+      from_stage: application.stage,
+      to_stage: application.stage,
+      actor_user_id: actorId(req),
+      notes: `${application.full_name} sent to ${requirement.service_client_name || client.name} client portal review.`,
+      created_at: timestamp
+    });
+    audit(req, "Application", application.id, "client_submitted", application, {
+      submission_id: submissionId,
+      requirement_id: requirement.id,
+      client_id: requirement.service_client_id
+    });
+    enqueue("service_client_submission", submissionId, "service.client_submission.created", {
+      submission_id: submissionId,
+      requisition_id: application.requisition_id,
+      application_id: application.id,
+      candidate_id: application.candidate_id
+    });
+    const emailDelivery = await sendClientSubmissionEmail(req, {
+      client,
+      requirement,
+      application,
+      submissionId
+    });
+    const portalUrl = `${req.protocol}://${req.get("host")}/client-register?view=login`;
+    const clientEmailSubject = `${requirement?.requirement_code || application.req_code || "Requirement"} shortlist packet ready`;
+    const clientEmailText = [
+      `Hi ${client.primary_contact_name || client.name || "there"},`,
+      "",
+      "A candidate profile has been submitted for your review by ACME Global Hub.",
+      `Requirement: ${requirement?.title || application.title}`,
+      `Candidate: ${application.full_name}`,
+      `Submission ID: ${submissionId}`,
+      "",
+      `Open the client portal to review: ${portalUrl}`,
+      "",
+      "ACME Global Hub"
+    ].join("\n");
+    enqueue(
+      "service_client_submission",
+      submissionId,
+      emailDelivery.sent ? "service.client_submission.client_email_sent" : "service.client_submission.client_email_queued",
+      {
+        submission_id: submissionId,
+        requisition_id: application.requisition_id,
+        application_id: application.id,
+        candidate_id: application.candidate_id,
+        to: client.primary_contact_email || null,
+        subject: clientEmailSubject,
+        text: clientEmailText,
+        html: `<p>Hi ${htmlEscape(client.primary_contact_name || client.name || "there")},</p><p>A candidate profile has been submitted for your review by ACME Global Hub.</p><p><strong>Requirement:</strong> ${htmlEscape(requirement?.title || application.title)}</p><p><strong>Candidate:</strong> ${htmlEscape(application.full_name)}</p><p><strong>Submission ID:</strong> ${htmlEscape(submissionId)}</p><p><a href="${htmlEscape(portalUrl)}">Open the client portal to review</a>.</p><p>ACME Global Hub</p>`,
+        delivery: emailDelivery
+      }
+    );
+    res.status(201).json({
+      ...requisitionDetail(application.requisition_id, roleFromReq(req)),
+      client_submission: {
+        id: submissionId,
+        status: "Client Review",
+        client_name: requirement.service_client_name || client.name,
+        email_delivery: emailDelivery
+      }
+    });
   });
 
   router.post("/applications/:id/transition", requireStaff, transitionApplication);

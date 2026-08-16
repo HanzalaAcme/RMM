@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import express from "express";
 import { createRecruitmentServicesRouter } from "../modules/recruitment-services/index.js";
 import { insert, update, json, parseJson, nowIso } from "../db.js";
+import { createPostgresTestDatabase } from "./postgres-test-db.js";
 
 const originalEnv = {
   RECRUITMENT_SERVICES_ENABLED: process.env.RECRUITMENT_SERVICES_ENABLED,
@@ -14,10 +11,6 @@ const originalEnv = {
   SERVICES_COMMERCIAL_ENABLED: process.env.SERVICES_COMMERCIAL_ENABLED,
   SERVICES_REQUIREMENT_INTELLIGENCE_ENABLED: process.env.SERVICES_REQUIREMENT_INTELLIGENCE_ENABLED
 };
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const schemaSql = readFileSync(path.resolve(__dirname, "../schema.sql"), "utf8");
 
 function apiSuccess(req, data) {
   return { success: true, data, correlation_id: req.correlationId || "test" };
@@ -101,8 +94,7 @@ function seedInternalRequisition(db, tenantIdValue, adminId, recruiterId) {
 }
 
 async function withServer(callback) {
-  const db = new DatabaseSync(":memory:");
-  db.exec(schemaSql);
+  const db = createPostgresTestDatabase("recruitment-services-assignment");
   const tenantIdValue = insert(db, "tenants", {
     code: "test",
     name: "Test Tenant",
@@ -196,21 +188,11 @@ try {
       region: "UAE",
       primary_contact: { name: "Client Sponsor", email: "sponsor@example.com", phone: "+971500000001" }
     });
-    assert.equal(clientResponse.status, 201);
+    assert.equal(clientResponse.status, 201, await clientResponse.clone().text());
     const clientPayload = await clientResponse.json();
-
-    const contractResponse = await postJson(baseUrl, "/api/recruitment-services/contracts", {
-      service_client_id: clientPayload.data.client.id,
-      fee_model: "contingency",
-      fee_percentage: 15,
-      replacement_days: 90
-    });
-    assert.equal(contractResponse.status, 201);
-    const contractPayload = await contractResponse.json();
 
     const unlinkedRequirementResponse = await postJson(baseUrl, "/api/recruitment-services/requirements", {
       service_client_id: clientPayload.data.client.id,
-      service_contract_id: contractPayload.data.contract.id,
       title: "Unlinked Client Requirement",
       priority: "Medium"
     });
@@ -224,11 +206,10 @@ try {
     );
     assert.equal(unlinkedAssignResponse.status, 409);
     const unlinkedAssignPayload = await unlinkedAssignResponse.json();
-    assert.equal(unlinkedAssignPayload.error.code, "REQUISITION_LINK_REQUIRED");
+    assert.equal(unlinkedAssignPayload.error.code, "INTERNAL_REQUISITION_CREATION_REQUIRED");
 
     const requirementResponse = await postJson(baseUrl, "/api/recruitment-services/requirements", {
       service_client_id: clientPayload.data.client.id,
-      service_contract_id: contractPayload.data.contract.id,
       requisition_id: requisitionId,
       title: "Senior Dynamics Consultant",
       department: "Technology",
@@ -278,7 +259,11 @@ try {
 
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM service_recruiter_assignments WHERE tenant_id = ? AND status = 'Active'").get(tenantIdValue).count, 1);
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM service_requirement_events WHERE tenant_id = ? AND event_type = 'recruiter_assigned'").get(tenantIdValue).count, 1);
-    assert.equal(db.prepare("SELECT COUNT(*) AS count FROM service_requirement_events WHERE tenant_id = ? AND event_type = 'sales_review.approve'").get(tenantIdValue).count, 1);
+    assert.equal(
+      db.prepare("SELECT COUNT(*) AS count FROM service_requirement_events WHERE tenant_id = ? AND service_requirement_id = ? AND event_type = 'dm_review.approve'")
+        .get(tenantIdValue, requirementPayload.data.requirement.id).count,
+      1
+    );
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM recruitment_tasks WHERE tenant_id = ? AND related_entity_type = 'service_requirement'").get(tenantIdValue).count, 1);
     assert.equal(db.prepare("SELECT COUNT(*) AS count FROM planner_events WHERE tenant_id = ? AND source_type = 'service_assignment'").get(tenantIdValue).count, 1);
 
@@ -294,6 +279,24 @@ try {
     assert.equal(assignmentsPayload.data.assignments.length, 1);
     assert.equal(assignmentsPayload.data.assignments[0].requisition_code, "TRIAL-SVC-001");
 
+    const acceptResponse = await postJson(
+      baseUrl,
+      `/api/recruitment-services/assignments/${assignPayload.data.assignment.id}/workflow/accept`,
+      {
+        reason: "Recruiter acknowledged ownership and is ready to begin delivery.",
+        notes: "Acceptance is an open working state, not completion."
+      }
+    );
+    assert.equal(acceptResponse.status, 200);
+    const acceptPayload = await acceptResponse.json();
+    assert.equal(acceptPayload.data.assignment.status, "Accepted");
+
+    const assignmentsAfterAcceptResponse = await fetch(`${baseUrl}/api/recruitment-services/assignments`);
+    assert.equal(assignmentsAfterAcceptResponse.status, 200);
+    const assignmentsAfterAccept = await assignmentsAfterAcceptResponse.json();
+    assert.equal(assignmentsAfterAccept.data.assignments.length, 1);
+    assert.equal(assignmentsAfterAccept.data.assignments[0].status, "Accepted");
+
     const queueAfterResponse = await fetch(`${baseUrl}/api/recruitment-services/assignments/queue`);
     assert.equal(queueAfterResponse.status, 200);
     const queueAfter = await queueAfterResponse.json();
@@ -308,10 +311,33 @@ try {
     assert.ok(audits.some((entry) => entry.entity === "service_recruiter_assignment" && entry.action === "created"));
     assert.ok(audits.some((entry) => entry.entity === "service_requirement" && entry.action === "status.changed"));
     assert.ok(audits.some((entry) => entry.entity === "service_requirement_event" && entry.action === "created"));
-    assert.ok(outbox.some((entry) => entry.eventType === "service.requirement.sales_review"));
+    assert.ok(outbox.some((entry) => entry.eventType === "service.requirement.dm_review"));
     assert.ok(outbox.some((entry) => entry.eventType === "service.requirement.assigned"));
     assert.ok(outbox.some((entry) => entry.eventType === "planner.task.created"));
     assert.ok(outbox.some((entry) => entry.eventType === "planner.event.created"));
+
+    const returnResponse = await postJson(
+      baseUrl,
+      `/api/recruitment-services/assignments/${assignPayload.data.assignment.id}/return-to-queue`,
+      {
+        reason: "Delivery ownership is being reset for manager reassignment.",
+        metadata: { source: "assignment-regression" }
+      }
+    );
+    assert.equal(returnResponse.status, 200);
+    const returnPayload = await returnResponse.json();
+    assert.equal(returnPayload.data.assignment.status, "Returned to Queue");
+    assert.equal(returnPayload.data.requirement.status, "Approved for Recruitment");
+    assert.equal(db.prepare("SELECT status FROM recruitment_tasks WHERE tenant_id = ? AND related_entity_type = 'service_requirement' AND related_entity_id = ?").get(tenantIdValue, requirementPayload.data.requirement.id).status, "Cancelled");
+    assert.equal(db.prepare("SELECT status FROM planner_events WHERE tenant_id = ? AND source_type = 'service_assignment' AND source_id = ?").get(tenantIdValue, `assignment:${assignPayload.data.assignment.id}`).status, "Cancelled");
+
+    const restoredQueueResponse = await fetch(`${baseUrl}/api/recruitment-services/assignments/queue`);
+    assert.equal(restoredQueueResponse.status, 200);
+    const restoredQueue = await restoredQueueResponse.json();
+    assert.equal(restoredQueue.data.requirements.some((item) => item.id === requirementPayload.data.requirement.id), true);
+    assert.ok(audits.some((entry) => entry.entity === "service_recruiter_assignment" && entry.action === "returned_to_queue"));
+    assert.ok(outbox.some((entry) => entry.eventType === "service.assignment.returned_to_queue"));
+    assert.ok(outbox.some((entry) => entry.eventType === "service.requirement.assignment_queue.restored"));
   });
 
   console.log("Recruitment Services assignment checks passed");

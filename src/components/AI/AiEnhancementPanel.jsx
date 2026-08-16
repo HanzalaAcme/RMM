@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { BrainCircuit, Info, Loader2, Sparkles } from "lucide-react";
+import { BrainCircuit, Info, Loader2, Search, Sparkles } from "lucide-react";
 import StructuredAiResult from "./StructuredAiResult.jsx";
 import { api } from "../../services/api.js";
 import { runModuleAi } from "../../services/staffApi.js";
@@ -10,6 +10,18 @@ function cx(...values) {
 
 function slug(value) {
   return String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
+}
+
+function bestActionForQuestion(actions, question) {
+  const terms = new Set(String(question).toLowerCase().match(/[a-z0-9]+/g) || []);
+  return (actions || []).reduce((best, action) => {
+    if (action.navigate || action.queueResumes) return best;
+    const actionTerms = String(`${action.key || ""} ${action.label || ""} ${action.description || ""}`)
+      .toLowerCase()
+      .match(/[a-z0-9]+/g) || [];
+    const score = actionTerms.reduce((total, term) => total + (terms.has(term) ? 1 : 0), 0);
+    return score > best.score ? { action, score } : best;
+  }, { action: null, score: -1 }).action;
 }
 
 function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
@@ -37,8 +49,8 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
         "Use analytics copilot for hiring, SLA, source, and compliance summaries."
       ],
       actions: [
-        { label: "Generate hiring brief", description: "Creates a leadership-ready summary of current hiring demand, risks, and next actions.", question: "Create an executive hiring operations brief from the current recruitment dashboard." },
-        { label: "Find urgent risks", description: "Scans SLA, offer, compliance, and pipeline risk to show what HR should handle first.", question: "Which hiring risks need HR action first today?" }
+        { key: "daily-brief", label: "Generate hiring brief", description: "Creates a leadership-ready summary of current hiring demand, risks, and next actions.", question: "Create an executive hiring operations brief from the current recruitment dashboard." },
+        { key: "critical-risks", label: "Find urgent risks", description: "Scans SLA, offer, compliance, and pipeline risk to show what the owner should handle first.", question: "Which hiring risks need owner action first today?" }
       ]
     },
     requisitions: {
@@ -56,7 +68,7 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
         "Check approval-route friction near target-start dates."
       ],
       actions: [
-        { label: "Analyze req risk", description: "Reviews selected requisition pressure, applications, approval state, and SLA risk.", question: detail ? `Analyze hiring risk and next actions for requisition ${detail.req_code}.` : "Which requisitions are at SLA or approval risk?" },
+        { key: "risk", label: "Analyze req risk", description: "Reviews selected requisition pressure, applications, approval state, and SLA risk.", question: detail ? `Analyze hiring risk and next actions for requisition ${detail.req_code}.` : "Which requisitions are at SLA or approval risk?" },
         { label: "Improve JD", description: "Opens the JD optimizer to improve clarity, required skills, and bias-safe wording.", navigate: "/app/ai-insights#jd-optimizer", hint: "Opened the JD optimizer workspace." }
       ]
     },
@@ -75,7 +87,7 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
         "Keep portal, referral, agency, LinkedIn, Bayt, and SharePoint tags clean."
       ],
       actions: [
-        { label: "Recommend channels", description: "Compares source quality and suggests where to publish or spend next.", question: "Which source channels should HR prioritize for current job postings?" },
+        { key: "channel-recommendations", label: "Recommend channels", description: "Compares source quality and suggests where to publish or spend next.", question: "Which source channels should recruiters prioritize for current job postings?" },
         { label: "Optimize copy", description: "Opens the JD optimizer to rewrite posting copy for clarity and compliance.", navigate: "/app/ai-insights#jd-optimizer", hint: "Opened JD optimizer workspace." }
       ]
     },
@@ -95,7 +107,7 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
       ],
       actions: [
         { label: "Queue resumes", description: "Queues uploaded CV documents for resume parsing and extraction.", queueResumes: true },
-        { label: "Review intake", description: "Checks applicant intake quality, duplicate controls, consent, and parsing readiness.", question: "Summarize applicant intake quality, duplicate controls, and resume parsing readiness." }
+        { key: "completeness", label: "Review intake", description: "Checks applicant intake quality, duplicate controls, consent, and parsing readiness.", question: "Summarize applicant intake quality, duplicate controls, and resume parsing readiness." }
       ]
     },
     candidates: {
@@ -132,7 +144,7 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
         "Look for candidates stuck before interview scheduling."
       ],
       actions: [
-        { label: "Find bottlenecks", description: "Identifies the slowest or most crowded hiring stages and suggests actions.", question: "Where is the hiring pipeline bottleneck and what should recruiters do next?" },
+        { key: "bottlenecks", label: "Find bottlenecks", description: "Identifies the slowest or most crowded hiring stages and suggests actions.", question: "Where is the hiring pipeline bottleneck and what should recruiters do next?" },
         { label: "Open ranking", description: "Moves to requisitions where recruiters can run explainable candidate ranking.", navigate: "/app/requisitions#requisition-workbench", hint: "Select a requisition and run Rank." }
       ]
     },
@@ -151,8 +163,8 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
         "Use offer expiry and pre-boarding deadlines to protect joining readiness."
       ],
       actions: [
-        { label: "Plan the week", description: "Summarizes task pressure, meetings, interviews awaiting scheduling, and offer expiry risk.", question: "Create a recruitment planner brief for this week." },
-        { label: "Find scheduling risks", description: "Highlights unscheduled high-priority interviews, overdue tasks, and calendar conflicts.", question: "Which planner items create the biggest hiring scheduling risk?" }
+        { key: "weekly-plan", label: "Plan the week", description: "Summarizes task pressure, meetings, interviews awaiting scheduling, and offer expiry risk.", question: "Create a recruitment planner brief for this week." },
+        { key: "scheduling-risks", label: "Find scheduling risks", description: "Highlights unscheduled high-priority interviews, overdue tasks, and calendar conflicts.", question: "Which planner items create the biggest hiring scheduling risk?" }
       ]
     }
   };
@@ -166,7 +178,11 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
         { label: "Provider", value: "Graph" }
       ],
       suggestions: ["Prioritize scorecards with missing feedback.", "Draft interview reminders and panel nudges.", "Keep criteria tied to role skills, not protected attributes."],
-      question: "Which interview feedback gaps or scheduling risks need action?"
+      actions: [
+        { key: "feedback-quality", label: "Find feedback gaps", description: "Lists interviews with missing or incomplete panel feedback.", question: "Which interview feedback gaps need recruiter action?" },
+        { key: "slot-recommendations", label: "Check scheduling risk", description: "Finds interviews waiting for scheduling or at risk of delay.", question: "Which interviews need scheduling action first?" },
+        { key: "scorecard-review", label: "Review scorecards", description: "Checks scorecard completeness and inconsistent panel decisions.", question: "Which scorecards need quality review?" }
+      ]
     },
     offers: {
       title: "AI Offer Decision Support",
@@ -177,7 +193,11 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
         { label: "Acceptance", value: `${bootstrap?.metrics?.offer_acceptance || 0}%` }
       ],
       suggestions: ["Review variance before sending signature envelopes.", "Draft offer expiry and follow-up messages.", "Escalate pending finance approvals on high-fit candidates."],
-      question: "Which offers are at acceptance or approval risk?"
+      actions: [
+        { key: "acceptance-risk", label: "Predict acceptance risk", description: "Prioritizes offers with visible acceptance risk signals.", question: "Which offers have the highest acceptance risk?" },
+        { key: "approval-friction", label: "Find approval holds", description: "Finds offers delayed by finance or management approval.", question: "Which offers are blocked by approvals?" },
+        { key: "expiry-risk", label: "Check expiry risk", description: "Identifies offers needing immediate follow-up before expiry.", question: "Which offers are closest to expiry without a decision?" }
+      ]
     },
     preboarding: {
       title: "AI Joining Readiness Coordinator",
@@ -188,7 +208,11 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
         { label: "Owners", value: moduleData?.preboarding?.onboarding_policy?.owner_matrix?.length || 0 }
       ],
       suggestions: ["Prioritize visa, background, payroll, and IT tasks near due date.", "Draft reminders for owners with overdue tasks.", "Keep document evidence attached for audit readiness."],
-      question: "Which pre-boarding blockers need HR action first?"
+      actions: [
+        { key: "readiness", label: "Check joining readiness", description: "Summarizes completion and ownership across joining tasks.", question: "Who is not ready to join and why?" },
+        { key: "missing-documents", label: "Find missing documents", description: "Identifies candidates whose required evidence is incomplete.", question: "Which joining documents are missing?" },
+        { key: "delay-prediction", label: "Predict delays", description: "Finds overdue or near-due tasks that threaten joining dates.", question: "Which pre-boarding cases are most likely to be delayed?" }
+      ]
     },
     agencies: {
       title: "AI Agency Performance Analyst",
@@ -199,7 +223,11 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
         { label: "Top source", value: sourceLeader?.source || "Pending" }
       ],
       suggestions: ["Compare agency shortlist rates before opening new supplier demand.", "Trigger SLA follow-ups when submissions age.", "Review fee exposure before duplicate agency submissions."],
-      question: "Which agencies need performance review and why?"
+      actions: [
+        { key: "quality", label: "Compare agency quality", description: "Ranks agencies by visible submission and shortlist quality.", question: "Which agencies provide the strongest candidate quality?" },
+        { key: "sla-breach", label: "Find SLA breaches", description: "Finds partner submissions and follow-ups outside expected SLA.", question: "Which agencies need an SLA follow-up?" },
+        { key: "fee-efficiency", label: "Review fee efficiency", description: "Compares visible partner output with fee exposure.", question: "Where is agency spend least efficient?" }
+      ]
     },
     "talent-pools": {
       title: "AI Talent Rediscovery Engine",
@@ -210,7 +238,11 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
         { label: "Candidates", value: bootstrap?.metrics?.active_candidates || 0 }
       ],
       suggestions: ["Create pools from skill density, not protected data.", "Use semantic search to rediscover warm candidates.", "Check consent before outreach campaigns."],
-      question: "What skill-based talent pools should HR create?"
+      actions: [
+        { key: "suggested-pools", label: "Suggest talent pools", description: "Builds consent-safe pool ideas from current skill density.", question: "What skill-based talent pools should recruiters create?" },
+        { key: "rediscovery", label: "Find rediscovery candidates", description: "Surfaces existing profiles suitable for renewed recruiter review.", question: "Which existing candidates should be rediscovered?" },
+        { key: "consent-eligibility", label: "Check outreach consent", description: "Checks whether pool members are eligible for outreach.", question: "Which talent-pool profiles need consent review?" }
+      ]
     },
     analytics: {
       title: "AI Recruitment Analytics Copilot",
@@ -221,18 +253,26 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
         { label: "SLA risks", value: highSla }
       ],
       suggestions: ["Ask for weekly funnel summaries and next actions.", "Separate source volume from source quality.", "Compare interview rate and average score before channel spend."],
-      question: "Summarize current funnel, source quality, agency quality, and SLA risks."
+      actions: [
+        { key: "funnel-root-cause", label: "Explain funnel losses", description: "Finds the stages contributing most to pipeline loss or delay.", question: "What is driving current funnel loss?" },
+        { key: "source-roi", label: "Compare source quality", description: "Compares sources using interview reach rather than volume alone.", question: "Which candidate sources produce the best quality?" },
+        { key: "executive-narrative", label: "Create analytics brief", description: "Creates a concise leadership narrative from current KPIs.", question: "Summarize current recruitment performance for leadership." }
+      ]
     },
     integrations: {
       title: "AI Integration Readiness Advisor",
       description: "Maps provider readiness to feature impact across parsing, email, signatures, database, and job boards.",
       metrics: [
         { label: "Providers", value: moduleData?.integrations?.providers?.length || 0 },
-        { label: "OpenAI", value: moduleData?.integrations?.runtime?.openai?.configured ? "On" : "Setup" },
+        { label: "Bedrock", value: moduleData?.integrations?.runtime?.bedrock?.configured ? "On" : "Setup" },
         { label: "Email", value: moduleData?.integrations?.runtime?.email?.configured ? "On" : "Setup" }
       ],
       suggestions: ["Connect production providers before enterprise installation.", "Keep flags disabled until adapters are tested.", "Monitor provider call logs for failed AI, email, and signature workflows."],
-      question: "What integrations should be completed before enterprise go-live?"
+      actions: [
+        { key: "provider-health", label: "Check provider health", description: "Separates connected, sandbox, mock, degraded and unconfigured providers.", question: "Which provider integrations are unhealthy?" },
+        { key: "failure-impact", label: "Map failure impact", description: "Shows which recruitment workflows are affected by provider gaps.", question: "What business workflows are affected by integration failures?" },
+        { key: "configuration-readiness", label: "Review go-live readiness", description: "Checks configuration readiness without claiming unavailable capabilities.", question: "What integrations remain before enterprise go-live?" }
+      ]
     },
     admin: {
       title: "AI Governance and Configuration Advisor",
@@ -243,7 +283,11 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
         { label: "Users", value: moduleData?.admin?.master_data?.users?.length || 0 }
       ],
       suggestions: ["Review scoring weights before production hiring decisions.", "Keep auto-rejection disabled.", "Validate role access and audit trails before real applicant data."],
-      question: "Review AI governance, scoring, role access, and audit readiness."
+      actions: [
+        { key: "permission-risk", label: "Audit role access", description: "Reviews role scope and highlights access-governance risks.", question: "Which role or permission settings need review?" },
+        { key: "scoring-simulation", label: "Review scoring policy", description: "Checks scoring configuration and human-review safeguards.", question: "Are scoring weights and safeguards production ready?" },
+        { key: "feature-flags", label: "Check feature flags", description: "Finds enabled features whose providers or controls are not ready.", question: "Which feature flags conflict with provider readiness?" }
+      ]
     },
     audit: {
       title: "AI Compliance Evidence Analyst",
@@ -254,7 +298,11 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
         { label: "PII controls", value: "On" }
       ],
       suggestions: ["Review AI actions with provider logs and audit entries.", "Confirm consent before communication and document processing.", "Export evidence before compliance reviews."],
-      question: "Summarize compliance and audit risks in the current recruitment system."
+      actions: [
+        { key: "audit-anomalies", label: "Find audit anomalies", description: "Finds unusual or incomplete activity evidence for review.", question: "Which audit events require investigation?" },
+        { key: "evidence-completeness", label: "Check evidence coverage", description: "Checks whether key recruitment decisions have traceable evidence.", question: "Which workflow decisions lack complete audit evidence?" },
+        { key: "consent-retention-risk", label: "Review consent risk", description: "Surfaces consent and retention controls needing review.", question: "Where are consent or retention risks visible?" }
+      ]
     }
   };
   if (shared[moduleKey]) {
@@ -265,10 +313,7 @@ function moduleAiConfig(moduleKey, { bootstrap, moduleData, detail }) {
       description: config.description,
       metrics: config.metrics,
       suggestions: config.suggestions,
-      actions: [
-        { label: "Run AI brief", description: "Runs a focused AI summary for this module using the current SQL snapshot.", question: config.question },
-        { label: "Open AI workbench", description: "Opens the full AI Insights center for deeper analysis and optimizer tools.", navigate: "ai-insights", hint: "Opened the full AI Insights workspace." }
-      ]
+      actions: config.actions
     };
   }
   return configs[moduleKey] || configs.command;
@@ -287,7 +332,7 @@ function sidecarActionPreview(action, { moduleKey, config, bootstrap, moduleData
   if (action.label === "Generate hiring brief") {
     return {
       title: "Hiring brief generated",
-      answer: `Current hiring demand has ${bootstrap?.metrics?.open_requisitions || 0} open requisitions, ${bootstrap?.metrics?.pending_approvals || 0} pending approvals, and ${bootstrap?.metrics?.active_candidates || 0} active candidates. HR should focus first on approval holds, SLA pressure, and source quality.`,
+      answer: `Current hiring demand has ${bootstrap?.metrics?.open_requisitions || 0} open requisitions, ${bootstrap?.metrics?.pending_approvals || 0} pending approvals, and ${bootstrap?.metrics?.active_candidates || 0} active candidates. Owners should focus first on approval holds, SLA pressure, and source quality.`,
       highlights: [
         `${highSla.length} high SLA risks need review`,
         topSource ? `${topSource.source} is leading by interview reach at ${topSource.interview_rate}%` : "Source quality will appear once applications are active",
@@ -344,7 +389,7 @@ function recommendationActionDetail(item) {
     return "Open the requisition list, filter by SLA risk, and handle roles closest to SLA breach before healthy demand.";
   }
   if (normalized.includes("cv optimizer")) {
-    return "Open AI Insights, choose the high-volume job role, adjust HR scoring parameters, then analyze best CVs.";
+    return "Open AI Insights, choose the high-volume job role, adjust recruitment scoring parameters, then analyze best CVs.";
   }
   if (normalized.includes("approval nudge") || normalized.includes("pending")) {
     return "Review pending requisition and offer approvals, then send the relevant manager or finance follow-up.";
@@ -355,7 +400,7 @@ function recommendationActionDetail(item) {
   if (normalized.includes("consent")) {
     return "Confirm consent and document-processing status before sending outreach or queueing resume parsing.";
   }
-  return "Use this as the next HR action for the selected AI brief.";
+  return "Use this as the next recruitment action for the selected AI brief.";
 }
 
 function formatActionDate(value) {
@@ -603,7 +648,7 @@ async function resolveAiResultRowDetail(item, row, actionResult, { detail }) {
     return buildGenericModuleWorkspace({
       title: `${row.title} offer deep-dive`,
       badge: row.status?.split(" - ")?.[0] || "Offer",
-      summary: `${row.title} was surfaced because offer status, approval friction, or compensation variance needs a closer HR review.`,
+      summary: `${row.title} was surfaced because offer status, approval friction, or compensation variance needs closer owner review.`,
       metrics: [
         { label: "Offer state", value: row.status?.split(" - ")?.[0] || "Pending" },
         { label: "Variance / risk", value: row.status?.split(" - ")?.slice(1).join(" - ") || "Not set" },
@@ -926,7 +971,7 @@ async function resolveAiRecommendationAction(item, structured, route, { moduleKe
       metrics: [
         { label: "Ready roles", value: roleRows.length },
         { label: "Active candidates", value: bootstrap?.metrics?.active_candidates || 0 },
-        { label: "Minimum score", value: "HR-selected" }
+        { label: "Minimum score", value: "Recruiter-selected" }
       ],
       rows: resultRows(roleRows, (req) => ({
         key: `optimizer-req-${req.id}`,
@@ -1338,6 +1383,7 @@ export default function AiEnhancementPanel({ moduleKey, bootstrap, moduleData, d
   const [copilotResult, setCopilotResult] = useState(null);
   const [busy, setBusy] = useState("");
   const [activeAction, setActiveAction] = useState("");
+  const [question, setQuestion] = useState("");
   const config = moduleAiConfig(moduleKey, { bootstrap, moduleData, detail });
 
   async function runAction(action) {
@@ -1418,6 +1464,19 @@ export default function AiEnhancementPanel({ moduleKey, bootstrap, moduleData, d
     }
   }
 
+  async function askModule(event) {
+    event.preventDefault();
+    const prompt = question.trim();
+    if (!prompt || busy) return;
+    const matchedAction = bestActionForQuestion(config.actions, prompt);
+    await runAction({
+      key: matchedAction?.key || "custom-analysis",
+      label: "Ask module",
+      description: matchedAction?.description || "Analyzes a specific operational question using the current module snapshot.",
+      question: prompt
+    });
+  }
+
   return (
     <aside className="ai-sidecar" aria-label={`${config.title} side panel`}>
       <div className="ai-sidecar-top">
@@ -1453,6 +1512,21 @@ export default function AiEnhancementPanel({ moduleKey, bootstrap, moduleData, d
         onResolveAction={(item, structured, route) => resolveAiRecommendationAction(item, structured, route, { moduleKey, bootstrap, moduleData, detail })}
         onResolveRowAction={(item, row, actionResult) => resolveAiResultRowDetail(item, row, actionResult, { detail })}
       />
+      <form className="ai-sidecar-query" onSubmit={askModule}>
+        <label htmlFor={`ai-query-${moduleKey}`}>Ask this module</label>
+        <div>
+          <input
+            id={`ai-query-${moduleKey}`}
+            value={question}
+            onChange={(event) => setQuestion(event.target.value)}
+            placeholder={`Ask about ${config.title.replace(/^AI\s+/i, "").toLowerCase()}...`}
+          />
+          <button type="submit" disabled={!question.trim() || Boolean(busy)} aria-label="Run module question">
+            {busy === "Ask module" ? <Loader2 className="spin" size={16} /> : <Search size={16} />}
+          </button>
+        </div>
+        <small>Uses live tenant-scoped module data. Results are advisory and require human review.</small>
+      </form>
       <div className="ai-sidecar-actions">
         {config.actions.map((action) => (
           <div className="ai-action-block" key={action.label}>

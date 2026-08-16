@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarClock, KanbanSquare, Loader2 } from "lucide-react";
 import EmptyModule from "../../components/Common/EmptyModule.jsx";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
@@ -7,6 +7,11 @@ import StatusPill from "../../components/Common/StatusPill.jsx";
 import { getRecordDetail, scheduleInterview } from "../../services/staffApi.js";
 
 const stageOrder = ["Applied", "Screening", "HM Review", "Interview", "Offer", "Pre-boarding", "Hired"];
+const stageLabels = {
+  Screening: "AI Screening Test",
+  "HM Review": "HR Review",
+  Interview: "L1 Interview"
+};
 
 function cx(...values) {
   return values.filter(Boolean).join(" ");
@@ -17,7 +22,8 @@ function formatDate(value) {
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
 }
 
-export default function PipelineModule({ data, loading, search, onAdvance, onNavigate, onScheduled }) {
+export default function PipelineModule({ data, loading, role, search, onAdvance, onNavigate, onScheduled }) {
+  const boardScrollRef = useRef(null);
   const [selectedCardId, setSelectedCardId] = useState(null);
   const [detailCard, setDetailCard] = useState(null);
   const [detailData, setDetailData] = useState(null);
@@ -51,7 +57,7 @@ export default function PipelineModule({ data, loading, search, onAdvance, onNav
   const columns = (data?.columns || []).map((column) => ({
     ...column,
     cards: column.cards.filter((card) => {
-      const haystack = `${card.candidate.full_name} ${card.requisition.req_code} ${card.requisition.title} ${card.source} ${card.matched_skills.join(" ")}`.toLowerCase();
+      const haystack = `${card.candidate.full_name} ${card.requisition.req_code} ${card.requisition.title} ${card.source} ${card.screening_status || ""} ${card.matched_skills.join(" ")}`.toLowerCase();
       const stageOk = filters.stage === "All" || column.stage === filters.stage;
       const sourceOk = filters.source === "All" || card.source === filters.source;
       const scoreOk = Number(card.score || 0) >= Number(filters.minScore || 0);
@@ -103,6 +109,68 @@ export default function PipelineModule({ data, loading, search, onAdvance, onNav
     await onScheduled?.(result?.created_interview_id);
   }
 
+  function moveBoardFromWheel(event, board) {
+    if (!board) return false;
+    const horizontalIntent = event.shiftKey || Math.abs(event.deltaX) > Math.abs(event.deltaY);
+    const leftBefore = board.scrollLeft;
+    const topBefore = board.scrollTop;
+
+    if (horizontalIntent) {
+      board.scrollLeft += event.deltaX || event.deltaY;
+    } else {
+      board.scrollTop += event.deltaY;
+    }
+
+    if (board.scrollLeft !== leftBefore || board.scrollTop !== topBefore) {
+      event.preventDefault();
+      event.stopPropagation();
+      return true;
+    }
+    return false;
+  }
+
+  function handleBoardWheel(event) {
+    moveBoardFromWheel(event, event.currentTarget);
+  }
+
+  function handleCardWheel(event) {
+    moveBoardFromWheel(event, boardScrollRef.current);
+  }
+
+  useEffect(() => {
+    const board = boardScrollRef.current;
+    if (!board) return undefined;
+
+    const handleNativeWheel = (event) => {
+      moveBoardFromWheel(event, board);
+    };
+
+    board.addEventListener("wheel", handleNativeWheel, { passive: false, capture: true });
+    return () => board.removeEventListener("wheel", handleNativeWheel, { capture: true });
+  }, []);
+
+  useEffect(() => {
+    const handleDocumentWheel = (event) => {
+      const board = boardScrollRef.current;
+      if (!board) return;
+
+      const bounds = board.getBoundingClientRect();
+      const pointerInsideBoard =
+        event.clientX >= bounds.left &&
+        event.clientX <= bounds.right &&
+        event.clientY >= bounds.top &&
+        event.clientY <= bounds.bottom;
+
+      const targetInsideBoard = event.target instanceof Element && board.contains(event.target);
+      if (!pointerInsideBoard && !targetInsideBoard) return;
+
+      moveBoardFromWheel(event, board);
+    };
+
+    document.addEventListener("wheel", handleDocumentWheel, { passive: false, capture: true });
+    return () => document.removeEventListener("wheel", handleDocumentWheel, { capture: true });
+  }, []);
+
   return (
     <>
       <ModuleHeader
@@ -124,7 +192,7 @@ export default function PipelineModule({ data, loading, search, onAdvance, onNav
               <span>Stage</span>
               <select value={filters.stage} onChange={(event) => updateFilter("stage", event.target.value)}>
                 <option>All</option>
-                {(data?.stage_order || stageOrder).map((stage) => <option key={stage}>{stage}</option>)}
+                {(data?.stage_order || stageOrder).map((stage) => <option key={stage} value={stage}>{stageLabels[stage] || stage}</option>)}
               </select>
             </label>
             <label>
@@ -144,6 +212,12 @@ export default function PipelineModule({ data, loading, search, onAdvance, onNav
               </select>
             </label>
           </div>
+          {role === "Recruiter" && (
+            <div className="recruiter-scope-filter">
+              <span>Recruiter filter</span>
+              <strong>My assigned pipeline only</strong>
+            </div>
+          )}
           {cardCount === 0 ? (
             <EmptyModule
               icon={KanbanSquare}
@@ -153,8 +227,10 @@ export default function PipelineModule({ data, loading, search, onAdvance, onNav
           ) : (
             <div
               className="pipeline-board-scroll"
+              ref={boardScrollRef}
               tabIndex={0}
               aria-label="Scrollable hiring pipeline stages"
+              onWheel={handleBoardWheel}
               onKeyDown={(event) => {
                 if (event.key === "Home") event.currentTarget.scrollTo({ left: 0, behavior: "smooth" });
                 if (event.key === "End") event.currentTarget.scrollTo({ left: event.currentTarget.scrollWidth, behavior: "smooth" });
@@ -164,24 +240,36 @@ export default function PipelineModule({ data, loading, search, onAdvance, onNav
                 {columns.map((column) => (
                   <div className="kanban-column" key={column.stage}>
                     <div className="kanban-heading">
-                      <strong>{column.stage_label || column.stage}</strong>
+                      <strong>{stageLabels[column.stage] || column.stage_label || column.stage}</strong>
                       <span>{column.application_count ?? column.cards.length}</span>
                       <small>{column.average_days_in_stage || 0}d avg - {column.overdue_count || 0} overdue</small>
                     </div>
                     {column.cards.map((card) => {
                       const transitions = card.allowed_transitions || [];
                       return (
-                        <article className={cx("kanban-card", selectedCard?.id === card.id && "selected")} key={card.id} onClick={() => setSelectedCardId(card.id)}>
+                        <article
+                          className={cx("kanban-card", selectedCard?.id === card.id && "selected")}
+                          key={card.id}
+                          onClick={() => {
+                            if (role === "Recruiter" && column.stage === "HM Review") {
+                              onNavigate(`/app/pipeline/applications/${card.id}`);
+                              return;
+                            }
+                            setSelectedCardId(card.id);
+                          }}
+                          onWheelCapture={handleCardWheel}
+                        >
                           <div className="kanban-score">{Number.isFinite(Number(card.score)) ? `${card.score}% Match` : "Not scored"}</div>
+                          {card.screening_status && <StatusPill value={card.screening_status} />}
                           <button className="record-link" type="button" onClick={(event) => { event.stopPropagation(); onNavigate(`/app/candidates/${card.candidate.id}`); }}>{card.candidate.full_name}</button>
                           <button className="record-link secondary-record-link" type="button" onClick={(event) => { event.stopPropagation(); onNavigate(`/app/requisitions/${card.requisition.id}`); }}>{card.requisition.req_code} - {card.requisition.title}</button>
                           <div className="tag-row">{card.matched_skills.slice(0, 3).map((skill) => <em key={skill}>{skill}</em>)}</div>
                           <small>{card.source} - updated {formatDate(card.updated_at)}</small>
-                          <div className="transition-actions">
+                          <div className="transition-actions" onWheelCapture={handleCardWheel}>
                             <button className="small-action" type="button" onClick={(event) => { event.stopPropagation(); setDetailCard(card); }}>Details</button>
-                            <button className="small-action ghost-action" type="button" onClick={(event) => { event.stopPropagation(); setScheduleCard(card); }}>Schedule interview</button>
+                            <button className="small-action ghost-action" type="button" onClick={(event) => { event.stopPropagation(); setScheduleCard(card); }}>Schedule L1 interview</button>
                             {transitions.length ? (
-                              <select aria-label={`Move ${card.candidate.full_name}`} defaultValue="" onClick={(event) => event.stopPropagation()} onChange={(event) => { event.stopPropagation(); if (event.target.value) onAdvance(card, event.target.value); event.target.value = ""; }}>
+                              <select aria-label={`Move ${card.candidate.full_name}`} defaultValue="" onWheelCapture={handleCardWheel} onClick={(event) => event.stopPropagation()} onChange={(event) => { event.stopPropagation(); if (event.target.value) onAdvance(card, event.target.value); event.target.value = ""; }}>
                                 <option value="">Move stage...</option>
                                 {transitions.map((transition) => <option key={transition.label} value={transition.target_stage}>{transition.label}</option>)}
                               </select>
@@ -314,7 +402,7 @@ function PipelineDetailModal({ card, detailData, detailLoading, detailError, onC
 
 function PipelineScheduleDialog({ card, onClose, onSubmit }) {
   const [form, setForm] = useState({
-    type: "Panel Interview",
+    type: "L1 Interview",
     scheduled_start: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString().slice(0, 16),
     duration_minutes: 60,
     mode: "Teams",
@@ -346,7 +434,7 @@ function PipelineScheduleDialog({ card, onClose, onSubmit }) {
         <div className="modal-heading">
           <div>
             <span>Scheduling workflow</span>
-            <h2 id="pipeline-schedule-title">Schedule interview</h2>
+            <h2 id="pipeline-schedule-title">Schedule L1 interview</h2>
             <p>{card.candidate.full_name} - {card.requisition.req_code} - {card.requisition.title}</p>
           </div>
           <button type="button" className="small-action ghost-action" onClick={onClose}>Close</button>
@@ -359,12 +447,12 @@ function PipelineScheduleDialog({ card, onClose, onSubmit }) {
           <label>Mode<select value={form.mode} onChange={set("mode")}><option>Teams</option><option>Office</option><option>Phone</option></select></label>
           <label>Timezone<input value={form.timezone} onChange={set("timezone")} /></label>
         </div>
-        <p className="muted-copy">This creates the interview record, moves the application into the Interview stage, and makes the booking visible in Interview Management and the planning calendar.</p>
+        <p className="muted-copy">This creates the L1 interview record, moves the application into the L1 Interview stage, and makes the booking visible in Interview Management and the planning calendar.</p>
         <div className="modal-actions">
           <button type="button" onClick={onClose}>Cancel</button>
           <button className="primary-button" type="submit" disabled={busy}>
             <CalendarClock size={16} />
-            {busy ? "Scheduling" : "Create interview"}
+            {busy ? "Scheduling" : "Create L1 interview"}
           </button>
         </div>
       </form>

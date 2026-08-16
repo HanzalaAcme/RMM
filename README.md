@@ -11,7 +11,7 @@ Enterprise recruitment workspace built from the supplied ACME RMM requirements a
 - Opt-in demo seeding for local walkthroughs only. Enterprise installation starts with schema, role catalog, and the first-tenant setup flow, not sample business records.
 - Staff demo login, candidate email OTP demo login, refresh rotation, logout/revocation, correlation IDs, rate limiting, tenant resolution, RBAC-style PII masking, and webhook HMAC verification.
 - Explainable rules-based candidate recommendations with hard filters, weighted factors, model metadata, feature snapshots, and recruiter feedback capture.
-- MySQL production DDL direction in `server/mysql-schema.sql`; local runnable development uses SQLite via Node because .NET SDK and MySQL are not installed on this machine.
+- PostgreSQL is the only application runtime database for local development, automated integration tests, Neon, and AWS RDS/Aurora deployments. `server/postgres-schema.sql` is the generated PostgreSQL baseline; `server/mysql-schema.sql` is retained only as historical production-direction documentation.
 
 ## Enterprise Installation Mode
 
@@ -26,15 +26,36 @@ npm run dev:enterprise
 
 Open `http://127.0.0.1:5173/` and complete the first-tenant setup form with that token.
 
-After the tenant exists, local staff bootstrap login can use `RMM_ADMIN_PASSWORD` with the admin email. This is for local development while Entra ID is not connected; production staff login should use the enterprise identity provider.
+The first-tenant form now requires an initial Admin password and stores only its PBKDF2 hash. Existing tenants can provision or rotate real staff credentials with the `staff:provision` command below. Production staff login should ultimately use the enterprise identity provider.
 
-If you previously ran the demo database and want a clean enterprise install, stop the server and remove the local generated database:
+Before the first run, configure a PostgreSQL database in the ignored `.env.local` file:
 
 ```powershell
-Remove-Item ".\data\rmm.sqlite"
+RMM_DB_DRIVER=postgres
+DATABASE_URL=postgresql://...
+PGSSL=true
 ```
 
-Then start again with `RMM_SETUP_TOKEN` set.
+Apply the additive baseline with `npm run migrate:postgres`, then start with `RMM_SETUP_TOKEN` set. PostgreSQL credentials must never be committed.
+
+### Provision real office users
+
+Keep passwords out of source files and command arguments. Set the password only for the current PowerShell process, provision the user, then clear it:
+
+```powershell
+$env:RMM_STAFF_PASSWORD="Use-Your-Custom-Password"
+npm run staff:provision -- "person@acmeglobal.com" "Person Name" "Recruiter"
+Remove-Item Env:RMM_STAFF_PASSWORD
+```
+
+Supported roles are `Admin`, `Divisional Manager`, `Sales - Business Development Manager`, and `Recruiter`. Multiple roles can be comma-separated. Re-running the command for an email rotates its password and replaces its role assignments.
+
+For real-user mode, keep:
+
+```env
+RMM_SEED_DEMO=false
+RMM_ENABLE_DEV_AUTH=false
+```
 
 ## Optional Demo Mode
 
@@ -84,7 +105,7 @@ npm test
 npm run build
 ```
 
-The local SQL database is created at `data/rmm.sqlite`. It is not automatically seeded unless `RMM_SEED_DEMO=true`.
+Local development connects to the PostgreSQL database identified by `DATABASE_URL`. It is not automatically seeded unless `RMM_SEED_DEMO=true`. Integration and Playwright tests use isolated `rmm_test_*` PostgreSQL schemas and do not write to the application schema.
 
 ## Production Alignment
 
@@ -104,5 +125,5 @@ Secrets are loaded from ignored `.env.local`.
 
 - OpenAI: used by recommendation ranking to add recruiter-readable AI explanation metadata.
 - SMTP email: sends applicant confirmation emails and candidate OTP messages when configured.
-- Neon Postgres: connection is saved and testable from the Integrations Hub; the app still uses local SQLite until the schema migration is intentionally performed.
+- Neon/PostgreSQL: the same PostgreSQL adapter is used by local development and deployed environments. The provider status remains configuration-derived and does not claim connectivity without a successful check.
 - DocuSign: sandbox credentials are wired for offer signature envelopes. If JWT token checks fail, grant DocuSign JWT consent for the configured integration/user.
