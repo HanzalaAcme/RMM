@@ -826,6 +826,8 @@ function ScheduleDraftPanel({ scheduleDraft, setScheduleDraft, submitScheduleDra
 function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit, onRepost }) {
   const isRecruiter = displayRoleLabel(role) === "Recruiter";
   const [recommendations, setRecommendations] = useState(null);
+  const [cvCollectorRun, setCvCollectorRun] = useState(null);
+  const [collectorDecisionBusy, setCollectorDecisionBusy] = useState("");
   const [ranking, setRanking] = useState(false);
   const [rankingError, setRankingError] = useState("");
   const [rankingNotice, setRankingNotice] = useState("");
@@ -850,6 +852,23 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
       }
     }
     loadRecommendations();
+    return () => {
+      cancelled = true;
+    };
+  }, [detail?.id, role]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function loadCvCollectorRun() {
+      if (!detail?.id) return;
+      try {
+        const data = await api(`/api/requisitions/${detail.id}/cv-collector-agent/latest`);
+        if (!cancelled) setCvCollectorRun(data.run || null);
+      } catch {
+        if (!cancelled) setCvCollectorRun(null);
+      }
+    }
+    loadCvCollectorRun();
     return () => {
       cancelled = true;
     };
@@ -892,19 +911,52 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
     }
     setRanking(true);
     try {
-      const ranked = await api(`/api/requisitions/${detail.id}/recommendations/rank`, {
+      const payload = await api(`/api/requisitions/${detail.id}/cv-collector-agent/run`, {
         method: "POST",
-        headers: { "Idempotency-Key": `rank-${detail.id}-${Date.now()}` },
+        headers: { "Idempotency-Key": `cv-collector-${detail.id}-${Date.now()}` },
         body: JSON.stringify({})
       });
+      const ranked = payload.ranking || {};
       const sortedResults = (ranked.results || []).slice().sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
       setRecommendations({ ...ranked, results: sortedResults });
-      setRankingNotice(`Ranked ${sortedResults.length} attached profiles. Best-fit candidates are now ordered by skills, experience, assessment, profile quality, semantic match, recency, and hard filters.`);
+      setCvCollectorRun(payload.run || null);
+      setRankingNotice(`Collected and reviewed ${sortedResults.length} attached profile${sortedResults.length === 1 ? "" : "s"} against the requisition JD. The agent separated the CVs into recruiter-review buckets without moving or rejecting anyone.`);
       await refreshDetail?.();
     } catch (error) {
-      setRankingError(error.message || "AI ranking could not run. Check that candidates are attached and try again.");
+      setRankingError(error.message || "The CV collector agent could not run. Check that CVs are attached and try again.");
     } finally {
       setRanking(false);
+    }
+  }
+
+  async function decideCollectorCandidate(candidate, decision) {
+    if (!candidate?.application_id || !detail?.id) return;
+    const accepted = decision === "accept";
+    const reason = accepted
+      ? "Accepted for recruiter screening after reviewing the CV/JD evidence."
+      : window.prompt(`Why should ${candidate.candidate_name} not proceed for this requisition?`, "CV evidence does not sufficiently match the requisition JD.");
+    if (!accepted && reason === null) return;
+    if (!accepted && String(reason || "").trim().length < 3) {
+      setRankingError("Enter a brief rejection reason so the decision is auditable.");
+      return;
+    }
+    if (accepted && !window.confirm(`Accept ${candidate.candidate_name} into recruiter screening?`)) return;
+
+    setRankingError("");
+    setRankingNotice("");
+    setCollectorDecisionBusy(`${decision}-${candidate.application_id}`);
+    try {
+      const payload = await api(`/api/requisitions/${detail.id}/cv-collector-agent/applications/${candidate.application_id}/decision`, {
+        method: "POST",
+        body: JSON.stringify({ decision, reason })
+      });
+      setCvCollectorRun(payload.run || null);
+      setRankingNotice(`${candidate.candidate_name} was ${payload.decision.toLowerCase()}. Source: ${candidate.source}. ${accepted ? "The application moved to Screening." : "The application was closed for this requisition and the candidate remains reusable in the talent pool."}`);
+      refreshDetail(payload.requisition);
+    } catch (error) {
+      setRankingError(error.message || "The recruiter decision could not be saved.");
+    } finally {
+      setCollectorDecisionBusy("");
     }
   }
 
@@ -1111,6 +1163,8 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
         ...updated,
         applications: (updated.applications || []).filter((application) => application.id !== app.id)
       };
+      setCvCollectorRun(null);
+      setRecommendations(null);
       setActionNotice(`${app.candidate.full_name} was removed from ${detail.req_code}.`);
       refreshDetail(nextDetail);
     } catch (error) {
@@ -1136,6 +1190,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
         })
       });
       setRecommendations(null);
+      setCvCollectorRun(null);
       setActionNotice(`${candidate.full_name} was added to ${detail.req_code}. You can now rank or move the profile through pipeline stages.`);
       refreshDetail(updated);
     } catch (error) {
@@ -1167,6 +1222,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
         })
       });
       setRecommendations(null);
+      setCvCollectorRun(null);
       setActionNotice(`${candidate.full_name} was created and added to ${detail.req_code}. The profile is now tied to this requisition and ready for ranking or workflow movement.`);
       refreshDetail(updated);
     } catch (error) {
@@ -1634,20 +1690,78 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
         )}
       </section>}
 
-      <section className="mini-section">
+      <section className="mini-section cv-collector-agent">
         <div className="mini-heading">
           <div>
-            <h3>AI recommendations</h3>
-            <p className="mini-heading-copy">Optimizes attached candidates against this requisition before recruiter review.</p>
+            <h3>Job CV Collector Agent</h3>
+            <p className="mini-heading-copy">Collects attached CVs, reviews their evidence against the requisition JD, and separates them into advisory recruiter-review buckets.</p>
           </div>
-          <button className="small-action rank-action" type="button" onClick={rankCandidates} disabled={!canRunRank} title={!detail.applications?.length ? "Add candidate profiles before ranking" : "Run AI ranking for attached profiles"}>
+          <button className="small-action rank-action" type="button" onClick={rankCandidates} disabled={!canRunRank} title={!detail.applications?.length ? "Attach candidate CVs before running the agent" : "Collect, review, and separate attached CVs against the JD"}>
             {ranking ? <Loader2 className="spin" size={14} /> : <Sparkles size={14} />}
-            {ranking ? "Ranking..." : "Rank candidates"}
+            {ranking ? "Reviewing CVs..." : "Run CV collector"}
           </button>
         </div>
         {rankingError ? <div className="recommendation-feedback warning">{rankingError}</div> : null}
         {rankingNotice ? <div className="recommendation-feedback success">{rankingNotice}</div> : null}
-        {!rankedRecommendations.length && <p className="muted-copy">Run Rank after adding candidate profiles to generate explainable, recruiter-overridable recommendations.</p>}
+        {cvCollectorRun?.result?.summary ? (
+          <>
+            <div className="cv-collector-summary" aria-label="Latest CV collector agent result">
+              <div><span>CVs collected</span><strong>{cvCollectorRun.result.summary.cvs_collected}</strong></div>
+              <div><span>Strong match</span><strong>{cvCollectorRun.result.summary.strong_matches}</strong></div>
+              <div><span>Recruiter review</span><strong>{cvCollectorRun.result.summary.recruiter_review}</strong></div>
+              <div><span>Limited match</span><strong>{cvCollectorRun.result.summary.limited_matches}</strong></div>
+              <div><span>Needs CV</span><strong>{cvCollectorRun.result.summary.missing_cv}</strong></div>
+            </div>
+            <div className="cv-collector-sources">
+              <strong>{cvCollectorRun.result.intake?.automatic ? "Automatic intake" : "Collected sources"}</strong>
+              {(cvCollectorRun.result.source_breakdown || []).map((source) => (
+                <span key={source.source}>{source.source} · {source.applications}</span>
+              ))}
+              {cvCollectorRun.result.intake?.linkedin ? (
+                <small>LinkedIn inbound: {String(cvCollectorRun.result.intake.linkedin.inbound_application_intake).replaceAll("_", " ")}. Publishing: {cvCollectorRun.result.intake.linkedin.publishing?.label || "configuration required"}.</small>
+              ) : null}
+            </div>
+          </>
+        ) : null}
+        {cvCollectorRun?.result?.buckets ? (
+          <div className="cv-collector-buckets">
+            {[
+              ["Strong Match", cvCollectorRun.result.buckets.strong_match || []],
+              ["Recruiter Review", cvCollectorRun.result.buckets.recruiter_review || []],
+              ["Limited Match", cvCollectorRun.result.buckets.limited_match || []],
+              ["Needs CV", cvCollectorRun.result.buckets.needs_cv || []]
+            ].map(([label, candidates]) => (
+              <article className="cv-collector-bucket" key={label}>
+                <header><strong>{label}</strong><span>{candidates.length}</span></header>
+                {candidates.length ? candidates.map((candidate) => (
+                  <div className="cv-collector-candidate" key={candidate.application_id}>
+                    <button className="cv-collector-open" type="button" onClick={() => onNavigate?.(`/app/pipeline/applications/${candidate.application_id}`)}>
+                      <span><strong>{candidate.candidate_name}</strong><small>Source: {candidate.source}</small><small>{candidate.recruiter_next_step}</small></span>
+                      <em>{candidate.score}</em>
+                    </button>
+                    <div className="cv-collector-decisions" aria-label={`Decision for ${candidate.candidate_name}`}>
+                      {candidate.human_decision ? (
+                        <StatusPill value={candidate.human_decision} />
+                      ) : (
+                        <>
+                          <button type="button" className="accept" disabled={Boolean(collectorDecisionBusy)} onClick={() => decideCollectorCandidate(candidate, "accept")}>
+                            {collectorDecisionBusy === `accept-${candidate.application_id}` ? <Loader2 className="spin" size={13} /> : <Check size={13} />}
+                            Accept
+                          </button>
+                          <button type="button" className="reject" disabled={Boolean(collectorDecisionBusy)} onClick={() => decideCollectorCandidate(candidate, "reject")}>
+                            {collectorDecisionBusy === `reject-${candidate.application_id}` ? <Loader2 className="spin" size={13} /> : <XCircle size={13} />}
+                            Reject
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </div>
+                )) : <p>No CVs in this bucket.</p>}
+              </article>
+            ))}
+          </div>
+        ) : null}
+        {!rankedRecommendations.length && !cvCollectorRun && <p className="muted-copy">Attach candidate CVs, then run the agent to generate JD-based, explainable, recruiter-overridable separation.</p>}
         {rankedRecommendations.slice(0, 5).map((item, index) => (
           <div className="recommendation-row" key={item.application?.id || item.application_id}>
             <div className="candidate-score">{Math.round(item.score)}</div>

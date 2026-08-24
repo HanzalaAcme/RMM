@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { createServer } from "node:http";
 
 process.env.NODE_ENV = "test";
@@ -7,6 +8,7 @@ process.env.RMM_SUPPRESS_LISTEN = "true";
 process.env.RMM_OUTBOX_WORKER = "false";
 process.env.RMM_DISABLE_RATE_LIMITS = "true";
 process.env.RMM_ENABLE_DEV_AUTH = "true";
+process.env.RMM_JOB_BOARD_WEBHOOK_SECRET = "ai-agent-test-job-board-secret";
 delete process.env.RMM_SEED_DEMO;
 delete process.env.TWILIO_ENABLED;
 delete process.env.SMTP_HOST;
@@ -154,10 +156,19 @@ function seedApplication() {
     submitted_at: createdAt,
     updated_at: createdAt
   });
-  return { tenantId, applicationId };
+  const postingId = insert(db, "job_postings", {
+    requisition_id: requisitionId,
+    channel: "LinkedIn",
+    locale: "en",
+    url: "https://example.invalid/jobs/ai-req-001",
+    status: "Published",
+    source_tag: "AI-REQ-001:linkedin",
+    posted_at: createdAt
+  });
+  return { tenantId, requisitionId, applicationId, postingId };
 }
 
-const { applicationId } = seedApplication();
+const { requisitionId, applicationId, postingId } = seedApplication();
 const server = createServer(app);
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const { port } = server.address();
@@ -168,6 +179,85 @@ try {
   assert.equal(loginResponse.status, 200, "dev admin login should succeed");
   const cookie = cookieHeader(loginResponse);
   assert.ok(cookie.includes("rmm_session="), "login should issue a staff session cookie");
+
+  const collectorResponse = await postJson(baseUrl, `/api/requisitions/${requisitionId}/cv-collector-agent/run`, {}, cookie);
+  assert.equal(collectorResponse.status, 201, "JD-aware CV collector agent should run for an accessible requisition");
+  const collectorPayload = await collectorResponse.json();
+  assert.equal(collectorPayload.run.agent_type, "jd_cv_collection_review");
+  assert.equal(collectorPayload.run.status, "Awaiting Human Decision");
+  assert.equal(collectorPayload.run.current_step, "human_decision");
+  assert.equal(collectorPayload.run.result.summary.profiles_reviewed, 1);
+  assert.equal(collectorPayload.run.result.governance.no_automatic_rejection, true);
+  assert.equal(collectorPayload.run.result.governance.human_review_required, true);
+  assert.equal(
+    Object.values(collectorPayload.run.result.buckets).flat().length,
+    1,
+    "every reviewed CV should be placed into exactly one advisory bucket"
+  );
+  const collectorRun = db.prepare("SELECT * FROM ai_agent_runs WHERE id = ?").get(collectorPayload.run.id);
+  assert.equal(collectorRun.requisition_id, requisitionId, "collector run should remain tied to the selected requisition");
+  assert.equal(db.prepare("SELECT status FROM applications WHERE id = ?").get(applicationId).status, "Eligible", "collector agent must not reject or move candidates automatically");
+
+  const latestCollectorResponse = await fetch(`${baseUrl}/api/requisitions/${requisitionId}/cv-collector-agent/latest`, { headers: { cookie } });
+  assert.equal(latestCollectorResponse.status, 200, "latest collector result should be reloadable");
+  const latestCollectorPayload = await latestCollectorResponse.json();
+  assert.equal(latestCollectorPayload.run.id, collectorPayload.run.id);
+
+  const acceptResponse = await postJson(baseUrl, `/api/requisitions/${requisitionId}/cv-collector-agent/applications/${applicationId}/decision`, {
+    decision: "accept",
+    reason: "Strong JD and CV evidence confirmed by recruiter."
+  }, cookie);
+  assert.equal(acceptResponse.status, 200, "human reviewer should be able to accept a collected CV");
+  const acceptPayload = await acceptResponse.json();
+  assert.equal(acceptPayload.decision, "Accepted");
+  assert.equal(db.prepare("SELECT stage FROM applications WHERE id = ?").get(applicationId).stage, "Screening");
+  assert.equal(Object.values(acceptPayload.run.result.buckets).flat().find((item) => item.application_id === applicationId).human_decision, "Accepted");
+
+  const linkedInBody = JSON.stringify({
+    event_id: "linkedin-application-001",
+    posting_id: postingId,
+    provider_application_id: "linkedin-app-001",
+    full_name: "Layla LinkedIn",
+    email: "layla.linkedin@example.com",
+    phone: "+971500001212",
+    location: "Dubai, UAE",
+    work_auth: "UAE work authorized",
+    skills: ["Dynamics 365", "Finance operations"],
+    languages: ["English"],
+    notice_period_days: 30,
+    expected_ctc: 39000,
+    currency: "AED",
+    resume_text: "Layla LinkedIn\nlayla.linkedin@example.com\nDynamics 365 Finance operations consultant",
+    resume_file_name: "layla-linkedin.pdf",
+    resume_reference: "linkedin://application/linkedin-app-001/resume",
+    consent: true
+  });
+  const linkedInSignature = `sha256=${crypto.createHmac("sha256", process.env.RMM_JOB_BOARD_WEBHOOK_SECRET).update(linkedInBody).digest("hex")}`;
+  const linkedInResponse = await fetch(`${baseUrl}/api/webhooks/job-applications/linkedin`, {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-rmm-signature": linkedInSignature },
+    body: linkedInBody
+  });
+  assert.equal(linkedInResponse.status, 201, "signed LinkedIn application webhook should be ingested");
+  const linkedInPayload = await linkedInResponse.json();
+  assert.equal(linkedInPayload.source, "LinkedIn");
+  assert.equal(linkedInPayload.cv_collector.status, "Awaiting Human Decision");
+
+  const automaticRun = db.prepare("SELECT * FROM ai_agent_runs WHERE id = ?").get(linkedInPayload.cv_collector.run_id);
+  const automaticResult = parseJson(automaticRun.handoff_json, {});
+  assert.equal(automaticResult.summary.profiles_reviewed, 2, "automatic agent snapshot should collect all requisition applications");
+  assert.ok(automaticResult.source_breakdown.some((item) => item.source === "LinkedIn" && item.applications === 2));
+  assert.equal(Object.values(automaticResult.buckets).flat().find((item) => item.application_id === applicationId).human_decision, "Accepted", "automatic refresh should preserve prior human decisions");
+
+  const rejectResponse = await postJson(baseUrl, `/api/requisitions/${requisitionId}/cv-collector-agent/applications/${linkedInPayload.application_id}/decision`, {
+    decision: "reject",
+    reason: "Required implementation evidence is insufficient for this requisition."
+  }, cookie);
+  assert.equal(rejectResponse.status, 200, "human reviewer should be able to reject a collected CV with a reason");
+  const rejectPayload = await rejectResponse.json();
+  assert.equal(rejectPayload.decision, "Rejected");
+  assert.equal(db.prepare("SELECT status FROM applications WHERE id = ?").get(linkedInPayload.application_id).status, "Rejected");
+  assert.equal(db.prepare("SELECT reusable FROM candidate_dispositions WHERE application_id = ? ORDER BY id DESC LIMIT 1").get(linkedInPayload.application_id).reusable, 1, "rejected candidate should remain reusable in the talent pool");
 
   const startResponse = await postJson(baseUrl, "/api/ai-insights/agents/whatsapp-screening/start", {
     application_id: applicationId,

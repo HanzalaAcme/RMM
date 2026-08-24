@@ -2340,6 +2340,178 @@ function applicationFit(requisition, skills, languages, noticePeriodDays, expect
   };
 }
 
+function recordAutomaticCvCollectorSnapshot({ tenantIdValue, requisitionId, intakeSource = "Application intake" }) {
+  const requisition = one(`
+    SELECT r.*, p.title
+    FROM requisitions r
+    JOIN positions p ON p.id = r.position_id
+    WHERE r.id = ? AND r.tenant_id = ?
+  `, requisitionId, tenantIdValue);
+  if (!requisition) return null;
+  const requiredSkills = parseJson(requisition.required_skills_json, []);
+  const niceToHave = parseJson(requisition.nice_to_have_json, []);
+  const applications = all(`
+    SELECT a.*, c.full_name, c.source AS candidate_source, c.resume_blob_id,
+           (SELECT COUNT(*) FROM candidate_documents cd WHERE cd.candidate_id = c.id) AS document_count,
+           (SELECT rf.action FROM recommendation_feedback rf WHERE rf.application_id = a.id ORDER BY rf.created_at DESC, rf.id DESC LIMIT 1) AS collector_action,
+           (SELECT rf.reason FROM recommendation_feedback rf WHERE rf.application_id = a.id ORDER BY rf.created_at DESC, rf.id DESC LIMIT 1) AS collector_reason
+    FROM applications a
+    JOIN candidates c ON c.id = a.candidate_id
+    WHERE a.tenant_id = ? AND a.requisition_id = ? AND a.status != 'Removed'
+    ORDER BY a.submitted_at DESC, a.id DESC
+  `, tenantIdValue, requisitionId);
+  if (!applications.length) return null;
+
+  const candidates = applications.map((application) => {
+    const score = Math.round(Number(application.score || 0));
+    const cvAttached = Boolean(application.resume_blob_id) || Number(application.document_count || 0) > 0;
+    const reviewFlags = parseJson(application.knockout_flags_json, []);
+    const bucket = !cvAttached
+      ? "Needs CV"
+      : reviewFlags.length || score < 75
+        ? (score >= 50 ? "Recruiter Review" : "Limited Match")
+        : "Strong Match";
+    const humanDecision = application.collector_action === "accepted_for_screening"
+      ? "Accepted"
+      : application.collector_action === "rejected_by_human"
+        ? "Rejected"
+        : null;
+    return {
+      application_id: Number(application.id),
+      candidate_id: Number(application.candidate_id),
+      requisition_id: Number(requisitionId),
+      candidate_name: application.full_name,
+      source: application.source || application.candidate_source || "Unknown",
+      stage: application.stage,
+      score,
+      confidence: null,
+      bucket,
+      cv_attached: cvAttached,
+      document_count: Math.max(Number(application.document_count || 0), application.resume_blob_id ? 1 : 0),
+      matched_skills: parseJson(application.matched_skills_json, []),
+      missing_skills: parseJson(application.missing_skills_json, []),
+      review_flags: reviewFlags,
+      review_summary: "Automatically collected from the attributed application source and compared with the requisition JD at intake.",
+      strengths: parseJson(application.matched_skills_json, []),
+      risks: reviewFlags,
+      human_decision: humanDecision,
+      decision_reason: application.collector_reason || null,
+      recruiter_next_step: bucket === "Strong Match"
+        ? "Confirm acceptance into recruiter screening"
+        : "Review the CV and JD evidence, then accept or reject with a reason"
+    };
+  });
+  const buckets = {
+    strong_match: candidates.filter((candidate) => candidate.bucket === "Strong Match"),
+    recruiter_review: candidates.filter((candidate) => candidate.bucket === "Recruiter Review"),
+    limited_match: candidates.filter((candidate) => candidate.bucket === "Limited Match"),
+    needs_cv: candidates.filter((candidate) => candidate.bucket === "Needs CV")
+  };
+  const sourceBreakdown = [...new Set(candidates.map((candidate) => candidate.source))].map((source) => ({
+    source,
+    applications: candidates.filter((candidate) => candidate.source === source).length
+  }));
+  const averageScore = Math.round(candidates.reduce((sum, candidate) => sum + candidate.score, 0) / Math.max(1, candidates.length));
+  const externalWebhookConfigured = Boolean(process.env.RMM_JOB_BOARD_WEBHOOK_SECRET || process.env.RMM_WEBHOOK_SECRET);
+  const result = {
+    requisition: {
+      id: Number(requisition.id),
+      req_code: requisition.req_code,
+      title: requisition.title,
+      jd_summary: requisition.jd_summary,
+      required_skills: requiredSkills,
+      nice_to_have: niceToHave
+    },
+    summary: {
+      cvs_collected: candidates.filter((candidate) => candidate.cv_attached).length,
+      profiles_reviewed: candidates.length,
+      strong_matches: buckets.strong_match.length,
+      recruiter_review: buckets.recruiter_review.length,
+      limited_matches: buckets.limited_match.length,
+      missing_cv: buckets.needs_cv.length,
+      average_score: averageScore
+    },
+    thresholds: { strong_match_score: 75, review_score: 50 },
+    buckets,
+    source_breakdown: sourceBreakdown,
+    intake: {
+      automatic: true,
+      trigger_source: intakeSource,
+      career_site: { status: "connected", mode: "direct_application_intake" },
+      job_board_webhook: {
+        status: externalWebhookConfigured ? "configured" : "configuration_required",
+        mode: "signed_inbound_webhook",
+        supported_attribution: ["LinkedIn", "Bayt", "Agency", "Referral", "Other provider"]
+      },
+      linkedin: {
+        inbound_application_intake: externalWebhookConfigured ? "ready_for_provider_delivery" : "webhook_secret_required",
+        publishing: jobBoardState("LinkedIn")
+      }
+    },
+    governance: {
+      advisory_only: true,
+      human_review_required: true,
+      no_automatic_rejection: true,
+      protected_features_excluded: ["age", "gender", "religion", "nationality", "marital_status", "photo", "name"]
+    },
+    recommendation_run_id: null
+  };
+  const timestamp = nowIso();
+  const runId = insert(db, "ai_agent_runs", {
+    tenant_id: tenantIdValue,
+    application_id: null,
+    candidate_id: null,
+    requisition_id: Number(requisitionId),
+    agent_type: "jd_cv_collection_review",
+    channel: "automatic_intake",
+    status: "Awaiting Human Decision",
+    current_step: "human_decision",
+    consent_status: "candidate_records_checked",
+    provider: "automatic-intake-ranker",
+    score: averageScore,
+    recommendation: `${candidates.length} application(s) collected from ${sourceBreakdown.map((item) => item.source).join(", ")} and queued for a human accept/reject decision.`,
+    handoff_json: json(result),
+    compliance_json: json(result.governance),
+    metadata_json: json({ automatic: true, intake_source: intakeSource, source_breakdown: sourceBreakdown }),
+    started_at: timestamp,
+    updated_at: timestamp,
+    completed_at: timestamp
+  });
+  insert(db, "audit_logs", {
+    tenant_id: tenantIdValue,
+    entity: "AIAgentRun",
+    entity_id: runId,
+    action: "cv_collector.automatic_intake_review",
+    actor_user_id: null,
+    before_json: null,
+    after_json: json({ requisition_id: Number(requisitionId), profiles_reviewed: candidates.length, source_breakdown: sourceBreakdown, human_review_required: true }),
+    ip_address: null,
+    created_at: timestamp
+  });
+  enqueue("ai_agent_run", runId, "cv_collector.human_decision_required", {
+    run_id: runId,
+    requisition_id: Number(requisitionId),
+    profiles_reviewed: candidates.length,
+    sources: sourceBreakdown
+  });
+  return { runId, result };
+}
+
+function safeRecordAutomaticCvCollectorSnapshot(input) {
+  try {
+    return recordAutomaticCvCollectorSnapshot(input);
+  } catch (error) {
+    console.error({
+      event: "cv_collector.automatic_intake_failed",
+      tenant_id: input.tenantIdValue,
+      requisition_id: input.requisitionId,
+      source: input.intakeSource,
+      message: error?.message || String(error)
+    });
+    return null;
+  }
+}
+
 function pipelineRows(role) {
   const scope = interviewWorkflowScopeClause("r", role, "a");
   const cards = all(`
@@ -6903,6 +7075,11 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
       recruiter_notification_id: recruiterNotificationId
     });
     db.exec("COMMIT");
+    const cvCollector = safeRecordAutomaticCvCollectorSnapshot({
+      tenantIdValue: tenant.id,
+      requisitionId: requisition.id,
+      intakeSource: "Career Site"
+    });
     let emailDelivery = { sent: false, skipped: true };
     const emailStarted = Date.now();
     try {
@@ -6936,7 +7113,8 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
       stage: "Applied",
       score: fit.score,
       duplicate_review: Boolean(nameDobDuplicate),
-      email_delivery: Boolean(emailDelivery.sent)
+      email_delivery: Boolean(emailDelivery.sent),
+      cv_collector: cvCollector ? { run_id: cvCollector.runId, status: "Awaiting Human Decision" } : null
     });
   } catch (error) {
     db.exec("ROLLBACK");
@@ -9651,6 +9829,7 @@ app.use("/api", createRequisitionsRouter({
   all,
   one,
   insert,
+  update,
   json,
   nowIso,
   tenantId,
@@ -14893,7 +15072,8 @@ app.post("/api/webhooks/job-applications/:provider", (req, res) => {
     insert(db, "audit_logs", { tenant_id: webhookTenantId, entity: "Application", entity_id: applicationId, action: "provider.application_ingested", actor_user_id: null, before_json: null, after_json: json({ provider, posting_id: posting.posting_id, candidate_id: candidateId, requisition_id: posting.requisition_id, source_tag: posting.posting_source_tag, parse_confidence: parsed.confidence, receipt_id: receiptId }), ip_address: req.ip, created_at: receivedAt });
     enqueue("application", applicationId, "application.provider_ingested", { provider, applicationId, candidateId, requisitionId: posting.requisition_id, postingId: posting.posting_id, receiptId, notification_audience: "assigned_recruiter_only", recruiter_id: posting.recruiter_id, recruiter_notification_id: recruiterNotificationId });
     db.exec("COMMIT");
-    return res.status(201).json({ accepted: true, candidate_id: candidateId, application_id: applicationId, stage: "Applied", candidate_queue: true, source, parse_confidence: parsed.confidence, extracted: { full_name: fullName, email, phone, skills } });
+    const cvCollector = safeRecordAutomaticCvCollectorSnapshot({ tenantIdValue: webhookTenantId, requisitionId: posting.requisition_id, intakeSource: source });
+    return res.status(201).json({ accepted: true, candidate_id: candidateId, application_id: applicationId, stage: "Applied", candidate_queue: true, source, parse_confidence: parsed.confidence, cv_collector: cvCollector ? { run_id: cvCollector.runId, status: "Awaiting Human Decision" } : null, extracted: { full_name: fullName, email, phone, skills } });
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
