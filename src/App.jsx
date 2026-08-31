@@ -90,6 +90,7 @@ const AiInsightsModule = lazy(() => import("./modules/AiInsights/index.jsx"));
 const AnalyticsPanel = lazy(() => import("./modules/Analytics/index.jsx"));
 const AuditPanel = lazy(() => import("./modules/Audit/index.jsx"));
 const CandidatesModuleInteractive = lazy(() => import("./modules/Candidates/index.jsx"));
+const AddProfilesModule = lazy(() => import("./modules/AddProfiles/index.jsx"));
 const IntegrationsModule = lazy(() => import("./modules/Integrations/index.jsx"));
 const InterviewsModule = lazy(() => import("./modules/Interviews/index.jsx"));
 const JobPostingsModule = lazy(() => import("./modules/JobPostings/index.jsx"));
@@ -139,6 +140,7 @@ const stageOrder = ["Applied", "Screening", "HM Review", "Interview", "Offer", "
 const moduleEndpointMap = {
   "job-postings": "/api/job-postings",
   candidates: "/api/candidates",
+  "add-profiles": "/api/candidates",
   pipeline: "/api/pipeline",
   interviews: "/api/interviews",
   offers: "/api/offers",
@@ -3355,6 +3357,19 @@ export default function App() {
             await loadModuleData("ai-screening-tests", { force: true });
             await loadModuleData("ai-interview-calls", { force: true });
             await loadModuleData("interviews", { force: true });
+          }}
+        />
+      );
+    }
+    if (active === "add-profiles") {
+      return (
+        <AddProfilesModule
+          data={moduleData["add-profiles"]}
+          loading={moduleLoading}
+          onCreated={async () => {
+            await loadBootstrap();
+            await loadModuleData("add-profiles", { force: true });
+            await loadModuleData("candidates", { force: true });
           }}
         />
       );

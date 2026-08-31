@@ -238,26 +238,47 @@ try {
     headers: { "content-type": "application/json", "x-rmm-signature": linkedInSignature },
     body: linkedInBody
   });
-  assert.equal(linkedInResponse.status, 201, "signed LinkedIn application webhook should be ingested");
+  assert.equal(linkedInResponse.status, 202, "signed LinkedIn application webhook should be staged for recruiter review");
   const linkedInPayload = await linkedInResponse.json();
   assert.equal(linkedInPayload.source, "LinkedIn");
-  assert.equal(linkedInPayload.cv_collector.status, "Awaiting Human Decision");
+  assert.equal(linkedInPayload.intake_status, "Pending Review");
+  assert.equal(linkedInPayload.candidate_created, false);
+  assert.equal(linkedInPayload.candidate_queue, false);
+  assert.equal(db.prepare("SELECT id FROM candidates WHERE lower(email_normalized) = lower(?)").get("layla.linkedin@example.com"), undefined, "staged profile must not enter Candidates before acceptance");
 
-  const automaticRun = db.prepare("SELECT * FROM ai_agent_runs WHERE id = ?").get(linkedInPayload.cv_collector.run_id);
+  const intakeResponse = await fetch(`${baseUrl}/api/candidate-intake/external`, { headers: { cookie } });
+  assert.equal(intakeResponse.status, 200, "staff should be able to open the external intake list");
+  const intakePayload = await intakeResponse.json();
+  const stagedProfile = intakePayload.profiles.find((profile) => Number(profile.id) === Number(linkedInPayload.intake_id));
+  assert.equal(stagedProfile.source, "LinkedIn");
+  assert.equal(stagedProfile.candidate_name, "Layla LinkedIn");
+  assert.equal(stagedProfile.can_review, true);
+
+  const externalAcceptResponse = await postJson(baseUrl, `/api/candidate-intake/external/${linkedInPayload.intake_id}/decision`, {
+    decision: "accept",
+    reason: "Source, resume evidence, identity, and requisition fit reviewed by recruiter."
+  }, cookie);
+  assert.equal(externalAcceptResponse.status, 201, "recruiter should be able to accept a reviewed external profile");
+  const externalAcceptPayload = await externalAcceptResponse.json();
+  assert.equal(externalAcceptPayload.decision, "Accepted");
+  assert.ok(externalAcceptPayload.candidate?.id, "acceptance should create the candidate record");
+  assert.ok(externalAcceptPayload.application_id, "acceptance should create the requisition application");
+
+  const automaticRun = db.prepare("SELECT * FROM ai_agent_runs WHERE agent_type = 'jd_cv_collection_review' AND requisition_id = ? ORDER BY id DESC LIMIT 1").get(requisitionId);
   const automaticResult = parseJson(automaticRun.handoff_json, {});
   assert.equal(automaticResult.summary.profiles_reviewed, 2, "automatic agent snapshot should collect all requisition applications");
   assert.ok(automaticResult.source_breakdown.some((item) => item.source === "LinkedIn" && item.applications === 2));
   assert.equal(Object.values(automaticResult.buckets).flat().find((item) => item.application_id === applicationId).human_decision, "Accepted", "automatic refresh should preserve prior human decisions");
 
-  const rejectResponse = await postJson(baseUrl, `/api/requisitions/${requisitionId}/cv-collector-agent/applications/${linkedInPayload.application_id}/decision`, {
+  const rejectResponse = await postJson(baseUrl, `/api/requisitions/${requisitionId}/cv-collector-agent/applications/${externalAcceptPayload.application_id}/decision`, {
     decision: "reject",
     reason: "Required implementation evidence is insufficient for this requisition."
   }, cookie);
   assert.equal(rejectResponse.status, 200, "human reviewer should be able to reject a collected CV with a reason");
   const rejectPayload = await rejectResponse.json();
   assert.equal(rejectPayload.decision, "Rejected");
-  assert.equal(db.prepare("SELECT status FROM applications WHERE id = ?").get(linkedInPayload.application_id).status, "Rejected");
-  assert.equal(db.prepare("SELECT reusable FROM candidate_dispositions WHERE application_id = ? ORDER BY id DESC LIMIT 1").get(linkedInPayload.application_id).reusable, 1, "rejected candidate should remain reusable in the talent pool");
+  assert.equal(db.prepare("SELECT status FROM applications WHERE id = ?").get(externalAcceptPayload.application_id).status, "Rejected");
+  assert.equal(db.prepare("SELECT reusable FROM candidate_dispositions WHERE application_id = ? ORDER BY id DESC LIMIT 1").get(externalAcceptPayload.application_id).reusable, 1, "rejected candidate should remain reusable in the talent pool");
 
   const startResponse = await postJson(baseUrl, "/api/ai-insights/agents/whatsapp-screening/start", {
     application_id: applicationId,

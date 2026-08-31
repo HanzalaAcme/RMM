@@ -111,17 +111,6 @@ CREATE TABLE IF NOT EXISTS user_sessions (
   last_seen_at TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS security_rate_limits (
-  rate_key TEXT PRIMARY KEY,
-  route_class TEXT NOT NULL,
-  request_count INTEGER NOT NULL,
-  window_started_at TEXT NOT NULL,
-  reset_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-
-CREATE INDEX IF NOT EXISTS idx_security_rate_limits_reset_at ON security_rate_limits(reset_at);
-
 CREATE TABLE IF NOT EXISTS refresh_tokens (
   id BIGSERIAL PRIMARY KEY,
   session_id BIGINT NOT NULL,
@@ -1232,6 +1221,32 @@ CREATE TABLE IF NOT EXISTS ai_request_logs (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS external_profile_intake (
+  id BIGSERIAL PRIMARY KEY,
+  tenant_id BIGINT NOT NULL,
+  receipt_id BIGINT,
+  requisition_id BIGINT NOT NULL,
+  posting_id BIGINT NOT NULL,
+  provider TEXT NOT NULL,
+  provider_event_id TEXT NOT NULL,
+  provider_application_id TEXT,
+  source TEXT NOT NULL,
+  candidate_name TEXT,
+  candidate_email TEXT,
+  candidate_phone TEXT,
+  status TEXT NOT NULL DEFAULT 'Pending Review',
+  payload_json TEXT NOT NULL,
+  review_flags_json TEXT NOT NULL DEFAULT '[]',
+  candidate_id BIGINT,
+  application_id BIGINT,
+  reviewed_by_user_id BIGINT,
+  decision_reason TEXT,
+  received_at TEXT NOT NULL,
+  reviewed_at TEXT,
+  updated_at TEXT NOT NULL,
+  UNIQUE (tenant_id, provider, provider_event_id)
+);
+
 CREATE TABLE IF NOT EXISTS ai_guardrail_policies (
   id BIGSERIAL PRIMARY KEY,
   tenant_id BIGINT NOT NULL,
@@ -1642,6 +1657,17 @@ CREATE TABLE IF NOT EXISTS management_report_schedules (
 CREATE INDEX IF NOT EXISTS idx_management_report_schedules_due
   ON management_report_schedules(tenant_id, status, next_run_at);
 
+CREATE TABLE IF NOT EXISTS security_rate_limits (
+  rate_key TEXT PRIMARY KEY,
+  route_class TEXT NOT NULL,
+  request_count INTEGER NOT NULL,
+  window_started_at TEXT NOT NULL,
+  reset_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_security_rate_limits_reset_at ON security_rate_limits(reset_at);
+
 CREATE INDEX IF NOT EXISTS idx_sessions_actor_status ON user_sessions(actor_type, user_id, candidate_id, status);
 
 CREATE INDEX IF NOT EXISTS idx_refresh_family ON refresh_tokens(token_family, status);
@@ -1781,6 +1807,9 @@ CREATE INDEX IF NOT EXISTS idx_parsed_resume_candidate ON parsed_resume_profiles
 CREATE INDEX IF NOT EXISTS idx_embedding_jobs_status ON embedding_refresh_jobs(status, available_at);
 
 CREATE INDEX IF NOT EXISTS idx_ai_governance_entity ON ai_governance_events(tenant_id, entity_type, entity_id, created_at);
+
+CREATE INDEX IF NOT EXISTS idx_external_profile_intake_review
+  ON external_profile_intake(tenant_id, status, received_at);
 
 CREATE INDEX IF NOT EXISTS idx_ai_request_logs_tenant_feature_time ON ai_request_logs(tenant_id, feature, created_at);
 
@@ -3496,6 +3525,54 @@ END $$;
 DO $$
 BEGIN
   ALTER TABLE ai_request_logs ADD CONSTRAINT fk_ai_request_logs_reviewed_by_user_id_users
+    FOREIGN KEY (reviewed_by_user_id) REFERENCES users(id);
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+
+DO $$
+BEGIN
+  ALTER TABLE external_profile_intake ADD CONSTRAINT fk_external_profile_intake_tenant_id_tenants
+    FOREIGN KEY (tenant_id) REFERENCES tenants(id);
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+
+DO $$
+BEGIN
+  ALTER TABLE external_profile_intake ADD CONSTRAINT fk_external_profile_intake_requisition_id_requisitions
+    FOREIGN KEY (requisition_id) REFERENCES requisitions(id);
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+
+DO $$
+BEGIN
+  ALTER TABLE external_profile_intake ADD CONSTRAINT fk_external_profile_intake_posting_id_job_postings
+    FOREIGN KEY (posting_id) REFERENCES job_postings(id);
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+
+DO $$
+BEGIN
+  ALTER TABLE external_profile_intake ADD CONSTRAINT fk_external_profile_intake_candidate_id_candidates
+    FOREIGN KEY (candidate_id) REFERENCES candidates(id);
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+
+DO $$
+BEGIN
+  ALTER TABLE external_profile_intake ADD CONSTRAINT fk_external_profile_intake_application_id_applications
+    FOREIGN KEY (application_id) REFERENCES applications(id);
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
+
+
+DO $$
+BEGIN
+  ALTER TABLE external_profile_intake ADD CONSTRAINT fk_external_profile_intake_reviewed_by_user_id_users
     FOREIGN KEY (reviewed_by_user_id) REFERENCES users(id);
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;

@@ -16,7 +16,7 @@ import { providerReadiness } from "./services/provider-readiness.service.js";
 import { createTwilioNotificationProvider } from "./services/notification.service.js";
 import { ensureAiUsageTables, recordAiUsage } from "./ai/ai-usage.service.js";
 import { localVectorMatch } from "./ai/local-vector.service.js";
-import { createCandidatesRouter } from "./routes/candidates.routes.js";
+import { createCandidatesRouter, extractResumeText, parseResumeText } from "./routes/candidates.routes.js";
 import { createIntegrationsRouter } from "./routes/integrations.routes.js";
 import { createReportsRouter, excelCsv, pdfBuffer } from "./routes/reports.routes.js";
 import { createPipelineRouter } from "./routes/pipeline.routes.js";
@@ -3191,76 +3191,31 @@ function answerAiScreeningFaq(application, message = "") {
 }
 
 async function extractResumeTextFromUpload(file) {
-  const extension = path.extname(file.originalname || "").toLowerCase();
-  const buffer = file.buffer || readFileSync(file.path);
-  if (extension === ".pdf") {
+  try {
+    return await extractResumeText(file);
+  } catch (extractionError) {
     try {
-      const { PDFParse } = await import("pdf-parse");
-      const parser = new PDFParse({ data: buffer });
-      try {
-        const parsed = await parser.getText();
-        return parsed.text || "";
-      } finally {
-        await parser.destroy?.();
-      }
+      const { createTextractProvider } = await import("./providers/ai/aws-ai.providers.js");
+      const textract = createTextractProvider({ env: process.env });
+      if (!textract) return "";
+      const buffer = file.buffer || readFileSync(file.path);
+      const result = await textract.extractText({ bytes: buffer });
+      return result.text || "";
     } catch {
-      return buffer.toString("utf8").replace(/[^\x09\x0A\x0D\x20-\x7E\u00A0-\u024F]+/g, " ");
+      return "";
     }
   }
-  if (extension === ".docx") {
-    const mammoth = await import("mammoth");
-    const parsed = await mammoth.default.extractRawText({ buffer });
-    return parsed.value || "";
-  }
-  return buffer.toString("utf8").replace(/[^\x09\x0A\x0D\x20-\x7E\u00A0-\u024F]+/g, " ");
 }
 
 function simpleResumeParse(text = "", fileName = "", requiredSkills = []) {
-  const cleaned = String(text || "")
-    .replace(/\r/g, "\n")
-    .replace(/[ \t]+/g, " ")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-  const email = cleaned.match(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/i)?.[0] || "";
-  const phone = cleaned.match(/(?:\+?\d[\d\s().-]{7,}\d)/)?.[0]?.trim() || "";
-  const experienceYears = Number(cleaned.match(/(\d+(?:\.\d+)?)\+?\s*(?:years|yrs)\s+(?:of\s+)?experience/i)?.[1] || 0) || null;
-  const noticeDays = Number(cleaned.match(/notice(?:\s*period)?\D{0,30}(\d{1,3})\s*(?:days?|d)?/i)?.[1] || 0) || null;
-  const lines = cleaned.split("\n").map((line) => line.trim()).filter(Boolean);
-  const labelledName = cleaned.match(/(?:^|\n)\s*(?:full\s*name|candidate\s*name|name)\s*[:\-]\s*([^\n]{3,80})/i)?.[1]?.trim() || "";
-  const nameCandidates = lines.slice(0, 24).map((line, index) => {
-    const normalized = line.replace(/^(?:full\s*name|candidate\s*name|name)\s*[:\-]\s*/i, "").trim();
-    const words = normalized.split(/\s+/).filter(Boolean);
-    if (normalized.length < 3 || normalized.length > 80 || words.length < 2 || words.length > 6) return null;
-    if (!/^[\p{L}][\p{L}\p{M}.'’ -]{2,}$/u.test(normalized) || /\d|resume|curriculum|profile|summary|experience|skills|email|phone|mobile|linkedin|github|education|certification|engineer|developer|manager|consultant|specialist|analyst|director|accountant/i.test(normalized)) return null;
-    const nearby = lines.slice(index + 1, index + 5).join(" ");
-    let score = 60 - index * 2 + (words.length <= 4 ? 8 : 0);
-    if (/^[\p{Lu}][\p{L}\p{M}.'’]*(?:\s+[\p{Lu}][\p{L}\p{M}.'’]*)+$/u.test(normalized)) score += 16;
-    if (/@|\+?\d[\d\s().-]{7,}/.test(nearby)) score += 18;
-    return { value: normalized, score };
-  }).filter(Boolean).sort((a, b) => b.score - a.score);
-  const validLabelled = /^[\p{L}][\p{L}\p{M}.'’ -]{2,}$/u.test(labelledName) && labelledName.split(/\s+/).length >= 2;
-  const emailWords = email.split("@")[0].split(/[._-]+/).filter((word) => /^[A-Za-z]{2,}$/.test(word));
-  const emailName = emailWords.length >= 2 && emailWords.length <= 4 ? emailWords.map((word) => word[0].toUpperCase() + word.slice(1).toLowerCase()).join(" ") : "";
-  const name = validLabelled ? labelledName : nameCandidates[0]?.value || emailName;
-  const haystack = cleaned.toLowerCase();
-  const skills = [...new Set(requiredSkills.filter((skill) => haystack.includes(String(skill).toLowerCase())))];
-  const fallbackSkills = cleaned.match(/(?:Skills|Technical Skills|Core Skills)\s*[:\-]?\s*([\s\S]{0,450})/i)?.[1]
-    ?.split(/[,;|•\n]/)
-    .map((skill) => skill.trim())
-    .filter((skill) => skill.length > 1 && skill.length < 60)
-    .slice(0, 12) || [];
+  const parsed = parseResumeText(text, fileName, requiredSkills);
+  const extractedTextLength = parsed.extracted_text_preview?.length || 0;
+  const reliableIdentityFields = [parsed.full_name, parsed.email, parsed.phone].filter(Boolean).length;
   return {
-    full_name: name,
-    email,
-    phone,
-    skills: [...new Set([...skills, ...fallbackSkills])].slice(0, 18),
-    experience_years: experienceYears,
-    notice_period_days: noticeDays,
-    summary: cleaned.split("\n").find((line) => line.length > 80 && line.length < 320) || `Resume received as ${fileName}. Review extracted fields before profile movement.`,
-    resume_file_name: fileName,
-    extracted_text_preview: cleaned.slice(0, 1200),
-    confidence: name && email ? (cleaned.length > 400 ? 0.9 : 0.76) : cleaned.length > 400 ? 0.62 : cleaned.length > 80 ? 0.48 : 0.25,
-    field_confidence: { full_name: validLabelled ? 0.98 : nameCandidates[0] ? 0.84 : emailName ? 0.68 : 0, email: email ? 0.98 : 0, phone: phone ? 0.9 : 0 }
+    ...parsed,
+    confidence: reliableIdentityFields >= 2
+      ? extractedTextLength >= 400 ? 0.92 : 0.82
+      : extractedTextLength >= 400 ? 0.66 : extractedTextLength >= 80 ? 0.5 : 0.25
   };
 }
 
@@ -6836,7 +6791,7 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
   }).parse(req.body);
   const email = normalizeEmail(body.email);
   const phone = normalizePhone(body.phone);
-  const skills = splitList(body.skills);
+  let skills = splitList(body.skills);
   const languages = splitList(body.languages);
   const requisition = one(`
     SELECT r.*, jp.id AS posting_id, jp.source_tag, jp.status AS posting_status, jp.channel
@@ -6849,6 +6804,14 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
     LIMIT 1
   `, body.requisition_id, tenant.id);
   if (!requisition) return res.status(404).json({ error: "Published job was not found" });
+
+  const extractedResumeText = await extractResumeTextFromUpload(req.file);
+  const parsedResume = simpleResumeParse(
+    extractedResumeText,
+    req.file.originalname,
+    parseJson(requisition.required_skills_json, [])
+  );
+  skills = [...new Set([...skills, ...(parsedResume.skills || [])])].filter(Boolean).slice(0, 24);
 
   const phoneDuplicate = phone
     ? one("SELECT id, full_name, email_normalized FROM candidates WHERE tenant_id = ? AND phone_normalized = ? AND email_normalized <> ? LIMIT 1", tenant.id, phone, email)
@@ -6882,7 +6845,8 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
     source_tag: requisition.source_tag,
     duplicate_review: Boolean(nameDobDuplicate),
     protected_fields_excluded_from_scoring: true,
-    resume_original_name: req.file.originalname
+    resume_original_name: req.file.originalname,
+    resume_parse: parsedResume
   };
   const storedDocument = await documentStorage.putObject({
     localPath: req.file.path,
@@ -7000,11 +6964,11 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
       tenant_id: tenant.id,
       candidate_id: candidateId,
       document_id: documentId,
-      parser_provider: "mock",
-      parser_version: "dev-structured-v1",
-      confidence: 0.65,
-      review_status: "queued",
-      parsed_json: json({ source_document_id: legacyDocumentId, queued: true }),
+      parser_provider: "acme-multilayout",
+      parser_version: "resume-parser-v2",
+      confidence: parsedResume.confidence,
+      review_status: parsedResume.confidence >= 0.55 ? "parsed" : "needs_review",
+      parsed_json: json({ ...parsedResume, source_document_id: legacyDocumentId }),
       created_at: nowIso()
     });
     insert(db, "candidate_consents", {
@@ -14961,6 +14925,157 @@ app.post("/api/preboarding/:id/toggle", requireStaff, (req, res) => {
   res.json(requisitionDetail(task.requisition_id, roleFromReq(req)));
 });
 
+function externalProfileIntakeDto(row, role) {
+  const payload = parseJson(row.payload_json, {});
+  return {
+    id: Number(row.id),
+    provider: row.provider,
+    source: row.source,
+    status: row.status,
+    candidate_name: row.candidate_name || payload.full_name || "Identity review required",
+    candidate_email: row.candidate_email || payload.email || "",
+    candidate_phone: row.candidate_phone || payload.phone || "",
+    location: payload.location || "",
+    work_auth: payload.work_auth || "",
+    nationality: payload.nationality || "",
+    notice_period_days: payload.notice_period_days ?? null,
+    expected_ctc: payload.expected_ctc ?? null,
+    currency: payload.currency || "AED",
+    skills: payload.skills || [],
+    languages: payload.languages || [],
+    current_company: payload.parsed?.current_company || "",
+    current_designation: payload.parsed?.current_designation || "",
+    experience_years: payload.parsed?.experience_years ?? null,
+    certifications: payload.parsed?.certifications || [],
+    summary: payload.parsed?.summary || "",
+    fit: payload.fit || null,
+    profile_type: payload.profile_type || "Candidate",
+    resume_file_name: payload.resume_file_name || "",
+    parse_confidence: Number(payload.parsed?.confidence || 0),
+    requisition_id: Number(row.requisition_id),
+    req_code: payload.req_code || "",
+    requisition_title: payload.requisition_title || "",
+    review_flags: parseJson(row.review_flags_json, []),
+    received_at: row.received_at,
+    reviewed_at: row.reviewed_at,
+    decision_reason: row.decision_reason || "",
+    candidate_id: row.candidate_id ? Number(row.candidate_id) : null,
+    application_id: row.application_id ? Number(row.application_id) : null,
+    can_review: ["Admin", "TA Lead", "Recruiter"].includes(role)
+  };
+}
+
+app.get("/api/candidate-intake/external", requireStaff, (req, res) => {
+  const status = String(req.query.status || "Pending Review").trim();
+  const allowedStatuses = new Set(["Pending Review", "Accepted", "Rejected", "All"]);
+  const selectedStatus = allowedStatuses.has(status) ? status : "Pending Review";
+  const rows = selectedStatus === "All"
+    ? all("SELECT * FROM external_profile_intake WHERE tenant_id = ? ORDER BY received_at DESC, id DESC LIMIT 100", tenantId())
+    : all("SELECT * FROM external_profile_intake WHERE tenant_id = ? AND status = ? ORDER BY received_at DESC, id DESC LIMIT 100", tenantId(), selectedStatus);
+  res.json({
+    profiles: rows.map((row) => externalProfileIntakeDto(row, roleFromReq(req))),
+    status: selectedStatus,
+    governance: {
+      candidate_creation: "Recruiter acceptance required",
+      automatic_rejection: false,
+      protected_fields_excluded: true
+    }
+  });
+});
+
+app.post("/api/candidate-intake/external/:id/decision", requireStaff, requireRole("Admin", "TA Lead", "Recruiter"), (req, res) => {
+  const body = z.object({
+    decision: z.enum(["accept", "reject"]),
+    reason: z.string().trim().min(3).max(500)
+  }).parse(req.body || {});
+  const intake = one("SELECT * FROM external_profile_intake WHERE id = ? AND tenant_id = ?", req.params.id, tenantId());
+  if (!intake) return res.status(404).json(apiError(req, "EXTERNAL_PROFILE_NOT_FOUND", "External profile intake item was not found."));
+  if (intake.status !== "Pending Review") {
+    return res.status(409).json(apiError(req, "EXTERNAL_PROFILE_ALREADY_REVIEWED", `This profile was already ${String(intake.status).toLowerCase()}.`));
+  }
+  const reviewedAt = nowIso();
+  if (body.decision === "reject") {
+    update(db, "external_profile_intake", {
+      status: "Rejected",
+      reviewed_by_user_id: actorId(req),
+      decision_reason: body.reason,
+      reviewed_at: reviewedAt,
+      updated_at: reviewedAt
+    }, "id = ? AND tenant_id = ? AND status = ?", [intake.id, tenantId(), "Pending Review"]);
+    audit(req, "ExternalProfileIntake", intake.id, "external_profile.rejected", intake, { status: "Rejected", reason: body.reason });
+    return res.json({ profile: externalProfileIntakeDto(one("SELECT * FROM external_profile_intake WHERE id = ?", intake.id), roleFromReq(req)), decision: "Rejected" });
+  }
+
+  const payload = parseJson(intake.payload_json, {});
+  if (!payload.full_name || !payload.email) {
+    return res.status(422).json(apiError(req, "EXTERNAL_PROFILE_IDENTITY_INCOMPLETE", "A reliable name and email are required before this profile can be accepted."));
+  }
+  const phoneConflict = payload.phone
+    ? one("SELECT id, full_name FROM candidates WHERE tenant_id = ? AND phone_normalized = ? AND email_normalized <> ?", tenantId(), payload.phone, payload.email)
+    : null;
+  if (phoneConflict) {
+    return res.status(409).json(apiError(req, "DUPLICATE_PHONE_REVIEW_REQUIRED", "The phone number belongs to another candidate profile.", { candidate_id: phoneConflict.id, candidate_name: phoneConflict.full_name }));
+  }
+  const existingCandidate = one("SELECT * FROM candidates WHERE tenant_id = ? AND email_normalized = ?", tenantId(), payload.email);
+  if (existingCandidate && one("SELECT id FROM applications WHERE tenant_id = ? AND candidate_id = ? AND requisition_id = ?", tenantId(), existingCandidate.id, intake.requisition_id)) {
+    return res.status(409).json(apiError(req, "DUPLICATE_APPLICATION", "This candidate already has an application for the requisition."));
+  }
+
+  db.exec("BEGIN");
+  try {
+    let candidateId = existingCandidate?.id;
+    if (existingCandidate) {
+      update(db, "candidates", {
+        full_name: payload.full_name,
+        phone_normalized: payload.phone || existingCandidate.phone_normalized,
+        location: payload.location || existingCandidate.location,
+        work_auth: payload.work_auth || existingCandidate.work_auth,
+        nationality: payload.nationality || existingCandidate.nationality,
+        notice_period_days: payload.notice_period_days ?? existingCandidate.notice_period_days,
+        expected_ctc: payload.expected_ctc || existingCandidate.expected_ctc,
+        currency: payload.currency,
+        skills_json: json(payload.skills?.length ? payload.skills : parseJson(existingCandidate.skills_json, [])),
+        languages_json: json(payload.languages?.length ? payload.languages : parseJson(existingCandidate.languages_json, [])),
+        resume_blob_id: payload.resume_blob_id,
+        consent_flag: 1,
+        source: payload.source,
+        source_ref: payload.source_tag,
+        profile_json: json({ ...parseJson(existingCandidate.profile_json, {}), provider: payload.provider, provider_application_id: payload.provider_application_id, resume_parse: payload.parsed, intake_review_id: intake.id }),
+        last_activity_at: reviewedAt
+      }, "id = ?", [candidateId]);
+    } else {
+      candidateId = insert(db, "candidates", {
+        tenant_id: tenantId(), full_name: payload.full_name, email_normalized: payload.email, phone_normalized: payload.phone || null,
+        nationality: payload.nationality || "Not provided", location: payload.location || "Not provided", work_auth: payload.work_auth || "Not provided",
+        notice_period_days: payload.notice_period_days ?? 0, current_ctc: null, expected_ctc: payload.expected_ctc || null,
+        currency: payload.currency, skills_json: json(payload.skills || []), languages_json: json(payload.languages || []), resume_blob_id: payload.resume_blob_id,
+        consent_flag: 1, source: payload.source, source_ref: payload.source_tag, date_of_birth: null,
+        profile_json: json({ profile_type: payload.profile_type || "Candidate", provider: payload.provider, provider_application_id: payload.provider_application_id, resume_parse: payload.parsed, intake_channel: payload.source, intake_review_id: intake.id, protected_fields_excluded_from_scoring: true }),
+        created_at: reviewedAt, last_activity_at: reviewedAt
+      });
+    }
+    const documentId = insert(db, "candidate_documents", { candidate_id: candidateId, category: "Resume", blob_id: payload.resume_blob_id, file_name: payload.resume_file_name, status: "Received", created_at: reviewedAt });
+    insert(db, "parsed_resume_profiles", { tenant_id: tenantId(), candidate_id: candidateId, document_id: null, parser_provider: "deterministic-provider-intake", parser_version: "job-board-v2-reviewed", confidence: payload.parsed?.confidence || 0, review_status: "reviewed", parsed_json: json({ ...payload.parsed, source_document_id: documentId, intake_review_id: intake.id }), created_at: reviewedAt });
+    const applicationId = insert(db, "applications", { tenant_id: tenantId(), candidate_id: candidateId, requisition_id: intake.requisition_id, stage: "Applied", score: payload.fit?.score || 0, status: "Active", knockout_flags_json: json(payload.fit?.knockout_flags || []), matched_skills_json: json(payload.fit?.matched_skills || []), missing_skills_json: json(payload.fit?.missing_skills || []), source: payload.source, referred_by_user_id: null, submitted_at: reviewedAt, updated_at: reviewedAt });
+    update(db, "external_profile_intake", { status: "Accepted", candidate_id: candidateId, application_id: applicationId, reviewed_by_user_id: actorId(req), decision_reason: body.reason, reviewed_at: reviewedAt, updated_at: reviewedAt }, "id = ? AND tenant_id = ? AND status = ?", [intake.id, tenantId(), "Pending Review"]);
+    insert(db, "application_events", { application_id: applicationId, event_type: "provider.application.accepted", from_stage: null, to_stage: "Applied", actor_user_id: actorId(req), notes: `${payload.provider} profile accepted by recruiter after external intake review.`, created_at: reviewedAt });
+    audit(req, "ExternalProfileIntake", intake.id, "external_profile.accepted", intake, { status: "Accepted", candidate_id: candidateId, application_id: applicationId, reason: body.reason });
+    enqueue("application", applicationId, "application.provider_accepted", { provider: payload.provider, applicationId, candidateId, requisitionId: intake.requisition_id, intakeReviewId: intake.id });
+    db.exec("COMMIT");
+    const candidate = one("SELECT * FROM candidates WHERE id = ? AND tenant_id = ?", candidateId, tenantId());
+    safeRecordAutomaticCvCollectorSnapshot({ tenantIdValue: tenantId(), requisitionId: intake.requisition_id, intakeSource: payload.source });
+    return res.status(201).json({
+      decision: "Accepted",
+      candidate: candidateDto(candidate, roleFromReq(req)),
+      profile: externalProfileIntakeDto(one("SELECT * FROM external_profile_intake WHERE id = ?", intake.id), roleFromReq(req)),
+      application_id: applicationId
+    });
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+});
+
 app.post("/api/webhooks/job-applications/:provider", (req, res) => {
   const provider = String(req.params.provider || "job-board").trim().toLowerCase();
   const signature = req.header("x-rmm-signature");
@@ -15012,19 +15127,14 @@ app.post("/api/webhooks/job-applications/:provider", (req, res) => {
   const suppliedSkills = Array.isArray(body.skills) ? body.skills : splitList(body.skills);
   const skills = [...new Set([...suppliedSkills, ...(parsed.skills || [])].map((skill) => String(skill).trim()).filter(Boolean))];
   const languages = Array.isArray(body.languages) ? body.languages : splitList(body.languages);
-  if (fullName.length < 2 || !/^[\p{L}][\p{L}.' -]{1,159}$/u.test(fullName)) {
-    return res.status(422).json({ error: "Candidate was not added because a reliable full name could not be detected", code: "IDENTITY_NAME_REVIEW_REQUIRED", parsed_preview: parsed.extracted_text_preview });
-  }
-  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-    return res.status(422).json({ error: "Candidate was not added because a reliable email address could not be detected", code: "IDENTITY_EMAIL_REVIEW_REQUIRED" });
-  }
+  const reviewFlags = [];
+  if (fullName.length < 2 || !/^[\p{L}][\p{L}.' -]{1,159}$/u.test(fullName)) reviewFlags.push("Reliable full name required");
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) reviewFlags.push("Reliable email required");
   const phoneConflict = phone ? one("SELECT id, full_name FROM candidates WHERE tenant_id = ? AND phone_normalized = ? AND email_normalized <> ?", webhookTenantId, phone, email) : null;
-  if (phoneConflict) return res.status(409).json({ error: "Candidate was not added because the phone belongs to another profile", code: "DUPLICATE_PHONE_REVIEW_REQUIRED", candidate_hint: { id: phoneConflict.id, full_name: phoneConflict.full_name } });
+  if (phoneConflict) reviewFlags.push(`Phone matches existing candidate ${phoneConflict.full_name}`);
 
   const existingCandidate = one("SELECT * FROM candidates WHERE tenant_id = ? AND email_normalized = ?", webhookTenantId, email);
-  if (existingCandidate && one("SELECT id FROM applications WHERE tenant_id = ? AND candidate_id = ? AND requisition_id = ?", webhookTenantId, existingCandidate.id, posting.requisition_id)) {
-    return res.status(409).json({ error: "Candidate already has an application for this requisition", code: "DUPLICATE_APPLICATION" });
-  }
+  if (existingCandidate && one("SELECT id FROM applications WHERE tenant_id = ? AND candidate_id = ? AND requisition_id = ?", webhookTenantId, existingCandidate.id, posting.requisition_id)) reviewFlags.push("Candidate already has an application for this requisition");
   const fit = applicationFit(posting, skills, languages, body.notice_period_days ?? parsed.notice_period_days ?? 0, body.expected_ctc || null);
   const source = posting.posting_channel || provider;
   const resumeBlobId = body.resume_reference || `${provider}://application/${body.provider_application_id || body.event_id}/resume`;
@@ -15033,47 +15143,75 @@ app.post("/api/webhooks/job-applications/:provider", (req, res) => {
   db.exec("BEGIN");
   try {
     const receiptId = insert(db, "webhook_receipts", { provider: `job-application:${provider}`, event_id: body.event_id, payload_hash: payloadHash, received_at: receivedAt });
-    let candidateId = existingCandidate?.id;
-    if (existingCandidate) {
-      update(db, "candidates", {
-        full_name: fullName,
-        phone_normalized: phone || existingCandidate.phone_normalized,
-        location: body.location || existingCandidate.location,
-        work_auth: body.work_auth || existingCandidate.work_auth,
-        nationality: body.nationality || existingCandidate.nationality,
-        notice_period_days: body.notice_period_days ?? parsed.notice_period_days ?? existingCandidate.notice_period_days,
-        expected_ctc: body.expected_ctc || existingCandidate.expected_ctc,
-        currency: body.currency.toUpperCase(),
-        skills_json: json(skills.length ? skills : parseJson(existingCandidate.skills_json, [])),
-        languages_json: json(languages.length ? languages : parseJson(existingCandidate.languages_json, [])),
-        resume_blob_id: resumeBlobId,
-        consent_flag: 1,
-        source,
-        source_ref: posting.posting_source_tag,
-        profile_json: json({ ...parseJson(existingCandidate.profile_json, {}), provider, provider_application_id: body.provider_application_id || null, resume_parse: parsed }),
-        last_activity_at: receivedAt
-      }, "id = ?", [candidateId]);
-    } else {
-      candidateId = insert(db, "candidates", {
-        tenant_id: webhookTenantId, full_name: fullName, email_normalized: email, phone_normalized: phone || null,
-        nationality: body.nationality || "Not provided", location: body.location || "Not provided", work_auth: body.work_auth || "Not provided",
-        notice_period_days: body.notice_period_days ?? parsed.notice_period_days ?? 0, current_ctc: null, expected_ctc: body.expected_ctc || null,
-        currency: body.currency.toUpperCase(), skills_json: json(skills), languages_json: json(languages), resume_blob_id: resumeBlobId,
-        consent_flag: 1, source, source_ref: posting.posting_source_tag, date_of_birth: null,
-        profile_json: json({ provider, provider_application_id: body.provider_application_id || null, resume_parse: parsed, intake_channel: source, protected_fields_excluded_from_scoring: true }),
-        created_at: receivedAt, last_activity_at: receivedAt
+    const stagedPayload = {
+      provider,
+      provider_application_id: body.provider_application_id || null,
+      posting_id: posting.posting_id,
+      requisition_id: posting.requisition_id,
+      requisition_title: posting.title,
+      req_code: posting.req_code,
+      recruiter_id: posting.recruiter_id || null,
+      source,
+      source_tag: posting.posting_source_tag,
+      full_name: fullName,
+      email,
+      phone,
+      location: body.location || parsed.location || "",
+      work_auth: body.work_auth || parsed.work_auth || "",
+      nationality: body.nationality || "",
+      notice_period_days: body.notice_period_days ?? parsed.notice_period_days ?? 0,
+      expected_ctc: body.expected_ctc || null,
+      currency: body.currency.toUpperCase(),
+      skills,
+      languages,
+      resume_blob_id: resumeBlobId,
+      resume_file_name: body.resume_file_name,
+      parsed,
+      fit,
+      profile_type: "Candidate"
+    };
+    const intakeId = insert(db, "external_profile_intake", {
+      tenant_id: webhookTenantId,
+      receipt_id: receiptId,
+      requisition_id: posting.requisition_id,
+      posting_id: posting.posting_id,
+      provider,
+      provider_event_id: body.event_id,
+      provider_application_id: body.provider_application_id || null,
+      source,
+      candidate_name: fullName || null,
+      candidate_email: email || null,
+      candidate_phone: phone || null,
+      status: "Pending Review",
+      payload_json: json(stagedPayload),
+      review_flags_json: json(reviewFlags),
+      candidate_id: null,
+      application_id: null,
+      reviewed_by_user_id: null,
+      decision_reason: null,
+      received_at: receivedAt,
+      reviewed_at: null,
+      updated_at: receivedAt
+    });
+    const reviewerId = posting.recruiter_id || roleUserId(webhookTenantId, ["Recruiter", "Admin"]);
+    if (reviewerId) {
+      insert(db, "notifications", {
+        tenant_id: webhookTenantId,
+        user_id: reviewerId,
+        title: "External profile awaiting review",
+        body: `${posting.req_code} - ${fullName || "A new profile"} arrived from ${source}. Accept or reject it before it enters Candidates.`,
+        severity: reviewFlags.length ? "Warning" : "Info",
+        entity_type: "external_profile_intake",
+        entity_id: intakeId,
+        route: "/app/add-profiles#external-intake",
+        read_at: null,
+        created_at: receivedAt
       });
     }
-    const legacyDocumentId = insert(db, "candidate_documents", { candidate_id: candidateId, category: "Resume", blob_id: resumeBlobId, file_name: body.resume_file_name, status: "Received", created_at: receivedAt });
-    insert(db, "parsed_resume_profiles", { tenant_id: webhookTenantId, candidate_id: candidateId, document_id: null, parser_provider: "deterministic-provider-intake", parser_version: "job-board-v1", confidence: parsed.confidence, review_status: parsed.confidence >= 0.55 ? "parsed" : "queued", parsed_json: json({ ...parsed, source_document_id: legacyDocumentId }), created_at: receivedAt });
-    const applicationId = insert(db, "applications", { tenant_id: webhookTenantId, candidate_id: candidateId, requisition_id: posting.requisition_id, stage: "Applied", score: fit.score, status: "Active", knockout_flags_json: json(fit.knockout_flags), matched_skills_json: json(fit.matched_skills), missing_skills_json: json(fit.missing_skills), source, referred_by_user_id: null, submitted_at: receivedAt, updated_at: receivedAt });
-    const recruiterNotificationId = notifyAssignedRecruiterOfSubmission({ tenantIdValue: webhookTenantId, recruiterId: posting.recruiter_id, candidateId, requisitionCode: posting.req_code, candidateName: fullName, source });
-    insert(db, "application_events", { application_id: applicationId, event_type: "provider.application_ingested", from_stage: null, to_stage: "Applied", actor_user_id: null, notes: `${provider} application ingested and identity validated before candidate queue entry.`, created_at: receivedAt });
-    insert(db, "audit_logs", { tenant_id: webhookTenantId, entity: "Application", entity_id: applicationId, action: "provider.application_ingested", actor_user_id: null, before_json: null, after_json: json({ provider, posting_id: posting.posting_id, candidate_id: candidateId, requisition_id: posting.requisition_id, source_tag: posting.posting_source_tag, parse_confidence: parsed.confidence, receipt_id: receiptId }), ip_address: req.ip, created_at: receivedAt });
-    enqueue("application", applicationId, "application.provider_ingested", { provider, applicationId, candidateId, requisitionId: posting.requisition_id, postingId: posting.posting_id, receiptId, notification_audience: "assigned_recruiter_only", recruiter_id: posting.recruiter_id, recruiter_notification_id: recruiterNotificationId });
+    insert(db, "audit_logs", { tenant_id: webhookTenantId, entity: "ExternalProfileIntake", entity_id: intakeId, action: "external_profile.staged", actor_user_id: null, before_json: null, after_json: json({ provider, posting_id: posting.posting_id, requisition_id: posting.requisition_id, source_tag: posting.posting_source_tag, parse_confidence: parsed.confidence, receipt_id: receiptId, review_flags: reviewFlags }), ip_address: req.ip, created_at: receivedAt });
+    enqueue("external_profile_intake", intakeId, "external_profile.review_required", { provider, intakeId, requisitionId: posting.requisition_id, postingId: posting.posting_id, receiptId, recruiter_id: reviewerId });
     db.exec("COMMIT");
-    const cvCollector = safeRecordAutomaticCvCollectorSnapshot({ tenantIdValue: webhookTenantId, requisitionId: posting.requisition_id, intakeSource: source });
-    return res.status(201).json({ accepted: true, candidate_id: candidateId, application_id: applicationId, stage: "Applied", candidate_queue: true, source, parse_confidence: parsed.confidence, cv_collector: cvCollector ? { run_id: cvCollector.runId, status: "Awaiting Human Decision" } : null, extracted: { full_name: fullName, email, phone, skills } });
+    return res.status(202).json({ accepted: true, intake_id: intakeId, intake_status: "Pending Review", candidate_created: false, candidate_queue: false, source, parse_confidence: parsed.confidence, review_flags: reviewFlags, extracted: { full_name: fullName, email, phone, skills } });
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;

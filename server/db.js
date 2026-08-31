@@ -122,6 +122,34 @@ function ensureRuntimeMigrations(dbRef) {
     `);
     dbRef.exec("CREATE INDEX IF NOT EXISTS idx_ai_agent_messages_run_created ON ai_agent_messages(run_id, created_at)");
     dbRef.exec(`
+      CREATE TABLE IF NOT EXISTS external_profile_intake (
+        id BIGSERIAL PRIMARY KEY,
+        tenant_id BIGINT NOT NULL REFERENCES tenants(id),
+        receipt_id BIGINT,
+        requisition_id BIGINT NOT NULL REFERENCES requisitions(id),
+        posting_id BIGINT NOT NULL REFERENCES job_postings(id),
+        provider TEXT NOT NULL,
+        provider_event_id TEXT NOT NULL,
+        provider_application_id TEXT,
+        source TEXT NOT NULL,
+        candidate_name TEXT,
+        candidate_email TEXT,
+        candidate_phone TEXT,
+        status TEXT NOT NULL DEFAULT 'Pending Review',
+        payload_json TEXT NOT NULL,
+        review_flags_json TEXT NOT NULL DEFAULT '[]',
+        candidate_id BIGINT REFERENCES candidates(id),
+        application_id BIGINT REFERENCES applications(id),
+        reviewed_by_user_id BIGINT REFERENCES users(id),
+        decision_reason TEXT,
+        received_at TEXT NOT NULL,
+        reviewed_at TEXT,
+        updated_at TEXT NOT NULL,
+        UNIQUE (tenant_id, provider, provider_event_id)
+      )
+    `);
+    dbRef.exec("CREATE INDEX IF NOT EXISTS idx_external_profile_intake_review ON external_profile_intake(tenant_id, status, received_at DESC)");
+    dbRef.exec(`
       CREATE TABLE IF NOT EXISTS ai_interview_question_bank (
         id SERIAL PRIMARY KEY,
         tenant_id INTEGER NOT NULL REFERENCES tenants(id),
