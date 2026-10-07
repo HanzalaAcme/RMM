@@ -119,6 +119,11 @@ try {
   // Use the token delivered in the email, rather than reading or fabricating it in the database.
   const verified = await post("/api/client-portal/verify-email", { token });
   assert.equal(verified.status, 200, JSON.stringify(verified.payload));
+  const verificationAudit = db.prepare("SELECT tenant_id FROM audit_logs WHERE entity = ? AND entity_id = ? AND action = ?").get("service_client", registered.payload.data.client.id, "client.email_verified");
+  assert.equal(verificationAudit?.tenant_id, registered.payload.data.client.tenant_id, "verification audit must use the validated token's tenant");
+  const reusedToken = await post("/api/client-portal/verify-email", { token });
+  assert.equal(reusedToken.status, 400, "verification tokens remain single-use");
+  assert.equal(reusedToken.payload.error.code, "CLIENT_VERIFY_TOKEN_INVALID");
   const afterVerification = await post("/api/client-portal/login", credentials);
   assert.equal(afterVerification.status, 200, JSON.stringify(afterVerification.payload));
   assert.equal(afterVerification.payload.data.access, "pending_approval");

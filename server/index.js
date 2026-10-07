@@ -8373,6 +8373,7 @@ app.post("/api/client-portal/verify-email", (req, res) => {
   const tenant = firstInstalledTenant();
   const record = one("SELECT * FROM client_portal_tokens WHERE tenant_id = ? AND purpose = 'email_verification' AND token_hash = ? AND used_at IS NULL AND expires_at > ?", tenant.id, sha256(body.token), nowIso());
   if (!record) return res.status(400).json(apiError(req, "CLIENT_VERIFY_TOKEN_INVALID", "This email-verification link is invalid or expired."));
+  req.tenantId = record.tenant_id;
   update(db, "service_clients", { portal_credential_status: "active", updated_at: nowIso() }, "id = ? AND tenant_id = ?", [record.service_client_id, tenant.id]);
   if (record.client_portal_user_id) update(db, "client_portal_users", { credential_status: "active", updated_at: nowIso() }, "id = ? AND tenant_id = ?", [record.client_portal_user_id, tenant.id]);
   update(db, "client_portal_tokens", { used_at: nowIso() }, "id = ?", [record.id]);
