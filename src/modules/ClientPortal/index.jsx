@@ -158,13 +158,24 @@ function splitList(value) {
 function ClientPendingApprovalGate({ result, onBack, onLogin }) {
   const client = result?.client || {};
   const requirement = result?.requirement || result?.firstRequirement || null;
-  const emailDelivery = result?.email_delivery || result?.emailDelivery || {};
+  const emailDelivery = result?.email_delivery || result?.emailDelivery;
+  const verificationDelivery = result?.verification_delivery;
   const isSuspended = result?.access === "suspended" || String(client.status || "").toLowerCase() === "paused";
-  const emailText = emailDelivery.sent
+  const emailText = emailDelivery?.sent
     ? `A confirmation email was sent to ${client.primary_contact_email}.`
-    : emailDelivery.skipped
-      ? "Your registration was recorded. Email delivery is waiting for the configured mail provider."
-      : "Your registration was recorded. Email delivery will retry once mail settings are available.";
+    : emailDelivery
+      ? "Your registration was recorded, but the confirmation email could not be sent. Contact ACME Global Hub for help."
+      : "Your registration was recorded. Check your inbox for updates from ACME Global Hub.";
+  const requiresVerification = client.portal_credential_status === "pending_verification";
+  const verificationText = client.portal_credential_status === "active"
+    ? "Your business email is verified. ACME Global Hub approval is still required before workspace access opens."
+    : verificationDelivery?.sent
+    ? `Check your inbox at ${client.primary_contact_email} and verify your business email before signing in.`
+    : verificationDelivery
+      ? "Your account was saved, but the verification email could not be sent. Contact ACME Global Hub for help before signing in."
+      : requiresVerification
+        ? "Verify your business email using the link in your registration email before signing in. Contact ACME Global Hub if you did not receive it."
+        : "";
 
   return (
     <main className="client-pending-approval-page">
@@ -192,12 +203,15 @@ function ClientPendingApprovalGate({ result, onBack, onLogin }) {
           <div className="client-pending-email-status">
             <Mail size={20} />
             <strong>{emailText}</strong>
+            {verificationText && <p>{verificationText}</p>}
           </div>
         )}
         <p className="client-pending-note">
           {isSuspended
             ? "Contact ACME Global Hub before creating requisitions, reviewing submissions, or using client dashboard actions."
-            : "Once ACME Global Hub approves the registration, client login will open the workspace for requisitions and shortlist reviews."}
+            : requiresVerification
+              ? "After you verify your business email and ACME Global Hub approves the registration, client login will open the workspace for requisitions and shortlist reviews."
+              : "Once ACME Global Hub approves the registration, client login will open the workspace for requisitions and shortlist reviews."}
         </p>
         {isSuspended && (
           <div className="client-suspended-contact" aria-label="Contact ACME Global Hub">
@@ -2076,6 +2090,8 @@ function ClientRegistrationWebsite() {
       client: result.client,
       firstRequirement: result.requirement,
       movement: result.movement,
+      email_delivery: result.email_delivery,
+      verification_delivery: result.verification_delivery,
       createdAt: new Date().toISOString()
     };
     writeClientSession(nextSession);
@@ -2089,6 +2105,8 @@ function ClientRegistrationWebsite() {
     const nextSession = {
       client: result.client,
       movement: result.movement,
+      email_delivery: result.email_delivery,
+      verification_delivery: result.verification_delivery,
       createdAt: new Date().toISOString()
     };
     writeClientSession(nextSession);
@@ -2138,7 +2156,7 @@ function ClientRegistrationWebsite() {
         : `Welcome back, ${result.client.name}.`);
       navigateClientView("workspace");
     } catch (err) {
-      setLoginError("Please enter your correct credentials");
+      setLoginError(err.message || "Client sign-in failed. Please try again.");
     }
   }
 
