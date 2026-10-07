@@ -18,7 +18,7 @@
     "vercel:check": "npm run build && node --no-warnings scripts/vercel-smoke.js",
     "vercel:check:prod": "npm run build && node --no-warnings scripts/vercel-smoke.js --production",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --test tests/unit/client-portal-email.test.js tests/unit/client-portal-smtp.test.js && node --no-warnings tests/unit/services.test.js && node --no-warnings tests/unit/aws-ai-providers.test.js && node --no-warnings server/tests/api-smoke.test.js && node --no-warnings server/tests/requisition-create-regression.test.js && node --no-warnings server/tests/planner-regression.test.js && node --no-warnings server/tests/security-access.test.js && node --no-warnings server/tests/recruitment-services-shell.test.js && node --no-warnings server/tests/recruitment-services-foundation.test.js && node --no-warnings server/tests/recruitment-services-assignment.test.js && node --no-warnings server/tests/recruitment-services-delivery.test.js && node --no-warnings server/tests/recruitment-services-finance.test.js && node --no-warnings server/tests/client-registration.test.js && npm run test:ui",
+    "test": "node --no-warnings tests/unit/services.test.js && node --no-warnings tests/unit/aws-ai-providers.test.js && node --no-warnings server/tests/api-smoke.test.js && node --no-warnings server/tests/requisition-create-regression.test.js && node --no-warnings server/tests/planner-regression.test.js && node --no-warnings server/tests/security-access.test.js && node --no-warnings server/tests/recruitment-services-shell.test.js && node --no-warnings server/tests/recruitment-services-foundation.test.js && node --no-warnings server/tests/recruitment-services-assignment.test.js && node --no-warnings server/tests/recruitment-services-delivery.test.js && node --no-warnings server/tests/recruitment-services-finance.test.js && npm run test:ui",
     "test:ui": "vitest run --environment jsdom tests/react",
     "test:e2e": "playwright test",
     "test:security": "node --no-warnings server/tests/security-access.test.js",
@@ -47,9 +47,7 @@
     "trial:live:1000": "node --no-warnings scripts/trial-data.js seed 1000 && node --no-warnings scripts/trial-data.js resumes 80 && node --no-warnings scripts/trial-data.js simulate 8000 0",
     "trial:stop": "node --no-warnings scripts/trial-data.js stop",
     "trial:tick": "node --no-warnings scripts/trial-data.js tick",
-    "trial:status": "node --no-warnings scripts/trial-data.js status",
-    "test:client-registration": "node --test tests/unit/client-portal-email.test.js tests/unit/client-portal-smtp.test.js && vitest run --environment jsdom tests/react/ClientRegistration.test.jsx",
-    "test:client-registration:api": "node --no-warnings server/tests/client-registration.test.js"
+    "trial:status": "node --no-warnings scripts/trial-data.js status"
   },
   "dependencies": {
     "@aws-sdk/client-bedrock-agent-runtime": "^3.1095.0",
@@ -70,7 +68,7 @@
     "mammoth": "^1.12.0",
     "morgan": "^1.10.1",
     "multer": "^2.1.1",
-    "nodemailer": "^10.0.15",
+    "nodemailer": "^9.0.3",
     "openai": "^6.38.0",
     "pdf-parse": "^2.4.5",
     "pdfkit": "^0.19.1",
