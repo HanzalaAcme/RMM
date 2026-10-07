@@ -40,6 +40,7 @@ import { createTaskService } from "./services/task.service.js";
 import { createCalendarService } from "./services/calendar.service.js";
 import { createMeetingService } from "./services/meeting.service.js";
 import { createPlannerTimelineService } from "./services/planner-timeline.service.js";
+import { buildClientPortalEmail } from "./services/client-portal-email.service.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -7632,23 +7633,11 @@ function clientPortalDecisionOutcome(decision) {
   return outcomes[decision] || outcomes.Hold;
 }
 
-async function sendClientPortalUpdateEmail(req, { client, subject, lines = [], htmlLines = [], operation = "client.portal.update" } = {}) {
+async function sendClientPortalUpdateEmail(req, { client, subject, lines = [], htmlLines = [], action = null, operation = "client.portal.update" } = {}) {
   const to = client?.primary_contact_email;
   if (!to) return { sent: false, skipped: true, reason: "missing_client_email" };
   const started = Date.now();
-  const safeSubject = subject || "ACME Global Hub client portal update";
-  const text = [
-    `Hi ${client.primary_contact_name || client.name || "there"},`,
-    "",
-    ...lines.filter(Boolean),
-    "",
-    "ACME Global Hub"
-  ].join("\n");
-  const html = [
-    `<p>Hi ${htmlEscape(client.primary_contact_name || client.name || "there")},</p>`,
-    ...htmlLines.filter(Boolean).map((line) => `<p>${htmlEscape(line)}</p>`),
-    "<p>ACME Global Hub</p>"
-  ].join("");
+  const { subject: safeSubject, text, html } = buildClientPortalEmail({ client, subject, lines, htmlLines, action });
   try {
     const delivery = await sendEmail({ to, subject: safeSubject, text, html });
     providerCallLog(req, {
@@ -8755,10 +8744,12 @@ app.post("/api/client-portal/accounts", async (req, res) => {
     db.exec("COMMIT");
     const client = one("SELECT * FROM service_clients WHERE id = ? AND tenant_id = ?", clientId, tenant.id);
     const verificationToken = createClientPortalToken(tenant.id, client.id, "email_verification", 24 * 60, ownerId);
+    const verificationUrl = `${allowedOrigins[0] || "http://127.0.0.1:5173"}/client-register?view=verify-email&token=${verificationToken}`;
     const verificationDelivery = await sendClientPortalUpdateEmail(req, {
       client,
       subject: "Verify your ACME Global Hub client email",
-      lines: [`Verify your business email within 24 hours: ${allowedOrigins[0] || "http://127.0.0.1:5173"}/client-register?view=verify-email&token=${verificationToken}`, "After verification, ACME Global Hub will continue reviewing your registration."],
+      lines: [`Verify your business email within 24 hours: ${verificationUrl}`, "After verification, ACME Global Hub will continue reviewing your registration."],
+      action: { url: verificationUrl, label: "Verify business email" },
       operation: "client.portal.email_verification"
     });
     const emailDelivery = await sendClientRegistrationPendingEmail(req, { client });
