@@ -36,6 +36,7 @@ const defaultCandidateFilters = {
 };
 
 const emptyCandidateForm = {
+  profile_type: "Candidate",
   full_name: "",
   email: "",
   phone: "",
@@ -288,7 +289,7 @@ function CandidateSearchControls({ filters, setFilters, options, totalCount, res
   );
 }
 
-function AddCandidateDialog({ open, onClose, onCreated }) {
+export function AddCandidateDialog({ open, onClose, onCreated, profileMode = false }) {
   const [form, setForm] = useState(emptyCandidateForm);
   const [busy, setBusy] = useState(false);
   const [parsing, setParsing] = useState(false);
@@ -347,6 +348,7 @@ function AddCandidateDialog({ open, onClose, onCreated }) {
     try {
       const payload = {
         ...form,
+        intake_context: profileMode ? "shared_profile_intake" : "candidate_directory",
         notice_period_days: Number(form.notice_period_days || 0),
         current_ctc: form.current_ctc === "" ? null : Number(form.current_ctc),
         expected_ctc: form.expected_ctc === "" ? null : Number(form.expected_ctc),
@@ -374,46 +376,49 @@ function AddCandidateDialog({ open, onClose, onCreated }) {
       <form className="modal candidate-add-dialog" onSubmit={submitCandidate} onClick={(event) => event.stopPropagation()}>
         <div className="candidate-add-head">
           <div>
-            <span>Candidate intake</span>
-            <h2>Add new candidate</h2>
-            <p>Upload a CV to prefill fields or enter the profile manually. The candidate will appear in the shared candidate queue.</p>
+            <span>{profileMode ? "Shared profile intake" : "Candidate intake"}</span>
+            <h2>{profileMode ? "Add profile" : "Add new candidate"}</h2>
+            <p>Upload a CV to prefill fields or enter the profile manually. The completed profile and its document will be stored in the shared candidate directory.</p>
           </div>
           <button className="icon-button" type="button" onClick={onClose} aria-label="Close add candidate"><X size={18} /></button>
         </div>
 
-        {error && <div className="error-banner">{error}</div>}
-        {message && <div className="success-banner">{message}</div>}
+        <div className="candidate-add-body">
+          {error && <div className="error-banner">{error}</div>}
+          {message && <div className="success-banner">{message}</div>}
 
-        <label className="candidate-cv-drop">
-          <FileUp size={20} />
-          <span>{parsing ? "Parsing CV..." : form.resume_file_name || "Upload CV to prefill candidate details"}</span>
-          <input type="file" accept=".pdf,.doc,.docx" onChange={parseResume} disabled={parsing || busy} />
-        </label>
+          <label className="candidate-cv-drop">
+            <FileUp size={20} />
+            <span>{parsing ? "Parsing CV..." : form.resume_file_name || "Upload CV to prefill candidate details"}</span>
+            <input type="file" accept=".pdf,.doc,.docx" onChange={parseResume} disabled={parsing || busy} />
+          </label>
 
-        <div className="candidate-add-grid">
-          <label><span>Full name</span><input required value={form.full_name} onChange={(event) => updateField("full_name", event.target.value)} /></label>
-          <label><span>Email</span><input type="email" value={form.email} onChange={(event) => updateField("email", event.target.value)} /></label>
-          <label><span>Phone</span><input value={form.phone} onChange={(event) => updateField("phone", event.target.value)} /></label>
-          <label><span>Location</span><input required value={form.location} onChange={(event) => updateField("location", event.target.value)} /></label>
-          <label><span>Work authorization</span><input required value={form.work_auth} onChange={(event) => updateField("work_auth", event.target.value)} /></label>
-          <label><span>Notice days</span><input type="number" min="0" max="365" value={form.notice_period_days} onChange={(event) => updateField("notice_period_days", event.target.value)} /></label>
-          <label><span>Current company</span><input value={form.current_company} onChange={(event) => updateField("current_company", event.target.value)} /></label>
-          <label><span>Current designation</span><input value={form.current_designation} onChange={(event) => updateField("current_designation", event.target.value)} /></label>
-          <label><span>Experience years</span><input type="number" min="0" max="60" step="0.5" value={form.experience_years} onChange={(event) => updateField("experience_years", event.target.value)} /></label>
-          <label><span>Expected CTC</span><input type="number" min="0" value={form.expected_ctc} onChange={(event) => updateField("expected_ctc", event.target.value)} /></label>
-          <label><span>Currency</span><input value={form.currency} maxLength={3} onChange={(event) => updateField("currency", event.target.value.toUpperCase())} /></label>
-          <label><span>Source</span><select value={form.source} onChange={(event) => updateField("source", event.target.value)}><option>Recruiter upload</option><option>Referral</option><option>Agency</option><option>Walk-in</option><option>LinkedIn</option><option>Direct sourcing</option></select></label>
-          <label className="candidate-add-wide"><span>Skills</span><input value={form.skills} onChange={(event) => updateField("skills", event.target.value)} placeholder="Comma separated skills" /></label>
-          <label className="candidate-add-wide"><span>Languages</span><input value={form.languages} onChange={(event) => updateField("languages", event.target.value)} placeholder="English, Arabic" /></label>
-          <label className="candidate-add-wide"><span>Certifications</span><input value={form.certifications} onChange={(event) => updateField("certifications", event.target.value)} placeholder="Comma separated certifications" /></label>
-          <label className="candidate-add-wide"><span>Summary</span><textarea value={form.summary} onChange={(event) => updateField("summary", event.target.value)} rows={4} /></label>
+          <div className="candidate-add-grid">
+            <label><span>Profile type</span><select required value={form.profile_type} onChange={(event) => updateField("profile_type", event.target.value)}><option>Candidate</option><option>Specialist</option><option>Consultant</option><option>Contractor</option><option>Executive</option><option>Intern / Graduate</option><option>Future talent</option></select></label>
+            <label><span>Full name</span><input required value={form.full_name} onChange={(event) => updateField("full_name", event.target.value)} /></label>
+            <label><span>Email</span><input type="email" value={form.email} onChange={(event) => updateField("email", event.target.value)} /></label>
+            <label><span>Phone</span><input value={form.phone} onChange={(event) => updateField("phone", event.target.value)} /></label>
+            <label><span>Location</span><input required value={form.location} onChange={(event) => updateField("location", event.target.value)} /></label>
+            <label><span>Work authorization</span><input required value={form.work_auth} onChange={(event) => updateField("work_auth", event.target.value)} /></label>
+            <label><span>Notice days</span><input type="number" min="0" max="365" value={form.notice_period_days} onChange={(event) => updateField("notice_period_days", event.target.value)} /></label>
+            <label><span>Current company</span><input value={form.current_company} onChange={(event) => updateField("current_company", event.target.value)} /></label>
+            <label><span>Current designation</span><input value={form.current_designation} onChange={(event) => updateField("current_designation", event.target.value)} /></label>
+            <label><span>Experience years</span><input type="number" min="0" max="60" step="0.5" value={form.experience_years} onChange={(event) => updateField("experience_years", event.target.value)} /></label>
+            <label><span>Expected CTC</span><input type="number" min="0" value={form.expected_ctc} onChange={(event) => updateField("expected_ctc", event.target.value)} /></label>
+            <label><span>Currency</span><input value={form.currency} maxLength={3} onChange={(event) => updateField("currency", event.target.value.toUpperCase())} /></label>
+            <label><span>Source</span><select value={form.source} onChange={(event) => updateField("source", event.target.value)}><option>Recruiter upload</option><option>Referral</option><option>Agency</option><option>Walk-in</option><option>LinkedIn</option><option>Direct sourcing</option></select></label>
+            <label className="candidate-add-wide"><span>Skills</span><input value={form.skills} onChange={(event) => updateField("skills", event.target.value)} placeholder="Comma separated skills" /></label>
+            <label className="candidate-add-wide"><span>Languages</span><input value={form.languages} onChange={(event) => updateField("languages", event.target.value)} placeholder="English, Arabic" /></label>
+            <label className="candidate-add-wide"><span>Certifications</span><input value={form.certifications} onChange={(event) => updateField("certifications", event.target.value)} placeholder="Comma separated certifications" /></label>
+            <label className="candidate-add-wide"><span>Summary</span><textarea value={form.summary} onChange={(event) => updateField("summary", event.target.value)} rows={4} /></label>
+          </div>
         </div>
 
         <div className="candidate-add-actions">
           <button className="secondary-button" type="button" onClick={onClose} disabled={busy}>Cancel</button>
           <button className="primary-button" type="submit" disabled={busy || parsing}>
             {busy ? <Loader2 className="spin" size={16} /> : <Plus size={16} />}
-            Add candidate
+            {profileMode ? "Store profile" : "Add candidate"}
           </button>
         </div>
       </form>

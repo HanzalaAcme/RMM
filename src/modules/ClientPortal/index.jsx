@@ -162,9 +162,7 @@ function ClientPendingApprovalGate({ result, onBack, onLogin }) {
   const isSuspended = result?.access === "suspended" || String(client.status || "").toLowerCase() === "paused";
   const emailText = emailDelivery.sent
     ? `A confirmation email was sent to ${client.primary_contact_email}.`
-    : emailDelivery.skipped
-      ? "Your registration was recorded. Email delivery is waiting for the configured mail provider."
-      : "Your registration was recorded. Email delivery will retry once mail settings are available.";
+    : "Your registration was recorded. You can return here to check its approval status.";
 
   return (
     <main className="client-pending-approval-page">
@@ -185,7 +183,7 @@ function ClientPendingApprovalGate({ result, onBack, onLogin }) {
         </div>
         {!isSuspended && <div className="client-approval-timeline" aria-label="Registration approval timeline">
           <div><StatusPill value="Complete" /><strong>Registration submitted</strong></div>
-          <div><StatusPill value="Pending" /><strong>Email verification and DM review</strong></div>
+          <div><StatusPill value="Pending" /><strong>Divisional Manager review</strong></div>
           <div><StatusPill value="Waiting" /><strong>Workspace activated</strong></div>
         </div>}
         {!isSuspended && (
@@ -2138,7 +2136,9 @@ function ClientRegistrationWebsite() {
         : `Welcome back, ${result.client.name}.`);
       navigateClientView("workspace");
     } catch (err) {
-      setLoginError("Please enter your correct credentials");
+      setLoginError(err.message === "Invalid client email or password."
+        ? "Please enter your correct credentials"
+        : err.message || "The sign-in request could not be completed. Please try again.");
     }
   }
 

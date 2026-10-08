@@ -14,6 +14,7 @@ import {
   ContactRound,
   FileSignature,
   FileUp,
+  UserRoundPlus,
   PhoneCall,
   KanbanSquare,
   LayoutDashboard,
@@ -53,6 +54,7 @@ export const navItems = [
   { key: "job-postings", label: "Job Postings", icon: Megaphone },
   { key: "applicant-portal", label: "Applicant Portal", icon: FileUp },
   { key: "candidates", label: "Candidates", icon: Users },
+  { key: "add-profiles", label: "Add Profiles", icon: UserRoundPlus },
   { key: "pipeline", label: "Pipeline", icon: KanbanSquare },
   { key: "interviews", label: "Interviews", icon: CalendarClock },
   { key: "preboarding", label: "Pre-boarding", icon: ListChecks },
@@ -72,7 +74,7 @@ export const navItems = [
 export const navSections = [
   { label: "Overview", keys: ["command", "sales-command", "dm-approvals", "planner", "analytics"] },
   ...(isRecruitmentServicesUiEnabled() ? [{ label: "Client Services", keys: [...recruitmentServicesNavKeys, "client-notifications"] }] : []),
-  { label: "Recruitment", keys: ["requisitions", "job-postings", "candidates", "pipeline", "interviews", "preboarding", "offers"] },
+  { label: "Recruitment", keys: ["requisitions", "job-postings", "add-profiles", "candidates", "pipeline", "interviews", "preboarding", "offers"] },
   { label: "Sourcing", keys: ["applicant-portal", "agencies", "talent-pools"] },
   { label: "Intelligence", keys: ["ai-insights", "ai-screening-tests", "ai-interview-calls"] },
   { label: "System", keys: ["operations", "integrations", "admin", "audit"] }
@@ -101,6 +103,7 @@ const dmNav = [
   "placement-finance",
   "client-notifications",
   "requisitions",
+  "add-profiles",
   "candidates",
   "pipeline",
   "interviews",
@@ -120,6 +123,7 @@ const salesNav = [
   "client-requirements",
   "service-assignments",
   "client-submissions",
+  "add-profiles",
   "candidates",
   "pipeline",
   "interviews",
@@ -138,6 +142,7 @@ const recruiterNav = [
   "service-assignments",
   "client-requirements",
   "requisitions",
+  "add-profiles",
   "candidates",
   "pipeline",
   "client-submissions",
@@ -153,7 +158,7 @@ const recruiterNav = [
 export const roleProfiles = {
   Admin: {
     defaultModule: "command",
-    nav: ["command", "planner", ...recruitmentServicesNavKeys, "requisitions", "job-postings", "applicant-portal", "candidates", "pipeline", "interviews", "preboarding", "offers", "agencies", "talent-pools", "analytics", "ai-insights", "ai-screening-tests", "ai-interview-calls", "operations", "integrations", "admin", "audit"],
+    nav: ["command", "planner", ...recruitmentServicesNavKeys, "requisitions", "job-postings", "applicant-portal", "add-profiles", "candidates", "pipeline", "interviews", "preboarding", "offers", "agencies", "talent-pools", "analytics", "ai-insights", "ai-screening-tests", "ai-interview-calls", "operations", "integrations", "admin", "audit"],
     title: "Super Admin Workspace",
     eyebrow: "Super Admin",
     summary: "Full system access across client services, recruitment delivery, approvals, governance, integrations, and performance.",

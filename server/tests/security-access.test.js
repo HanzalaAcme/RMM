@@ -211,6 +211,45 @@ try {
   assert.equal(unknownClientLogin.status, 401, "unknown client accounts must use the generic credential failure response");
   assert.equal((await unknownClientLogin.json()).error.code, "CLIENT_PORTAL_INVALID_CREDENTIALS");
 
+  const clientEmail = "verification-disabled-client@example.com";
+  const clientPassword = "ClientTest!12345";
+  const clientRegistration = await fetch(`http://127.0.0.1:${port}/api/client-portal/accounts`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      contact: { full_name: "Verification Test Client", email: clientEmail, role: "Hiring Manager", password: clientPassword },
+      company: { name: "Verification Test Company", industry: "Technology", country: "Bahrain" }
+    })
+  });
+  assert.equal(clientRegistration.status, 201, "client registration should not depend on email delivery");
+  const registeredClient = (await clientRegistration.json()).data.client;
+  assert.equal(registeredClient.status, "Pending Approval", "DM approval must still be required");
+  assert.equal(registeredClient.portal_credential_status, "active", "new client credentials should not wait for email verification");
+  const registeredOwner = db.prepare("SELECT id, credential_status FROM client_portal_users WHERE service_client_id = ? AND tenant_id = ?").get(registeredClient.id, tenant.id);
+  assert.equal(registeredOwner.credential_status, "active");
+  assert.equal(db.prepare("SELECT count(*) AS count FROM client_portal_tokens WHERE service_client_id = ? AND purpose = 'email_verification'").get(registeredClient.id).count, 0);
+
+  async function loginClient(password) {
+    return fetch(`http://127.0.0.1:${port}/api/client-portal/login`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: clientEmail, password })
+    });
+  }
+  const wrongClientPassword = await loginClient("WrongPassword!123");
+  assert.equal(wrongClientPassword.status, 401, "disabling email verification must not weaken password checks");
+  const pendingClientLogin = await loginClient(clientPassword);
+  assert.equal(pendingClientLogin.status, 200);
+  assert.equal((await pendingClientLogin.json()).data.access, "pending_approval", "valid credentials must not bypass DM approval");
+  assert.equal(pendingClientLogin.headers.get("set-cookie"), null, "pending clients must not receive workspace sessions");
+
+  db.prepare("UPDATE service_clients SET status = 'Active', portal_credential_status = 'pending_verification' WHERE id = ?").run(registeredClient.id);
+  db.prepare("UPDATE client_portal_users SET credential_status = 'pending_verification' WHERE id = ?").run(registeredOwner.id);
+  const legacyClientLogin = await loginClient(clientPassword);
+  assert.equal(legacyClientLogin.status, 200, "previously registered clients should no longer be blocked by email verification");
+  assert.equal((await legacyClientLogin.json()).data.client.status, "Active");
+  assert.match(legacyClientLogin.headers.get("set-cookie") || "", /rmm_client_session=/, "approved client should receive a portal session");
+
   const unknownCandidateStart = await fetch(`http://127.0.0.1:${port}/api/auth/candidate/start`, {
     method: "POST",
     headers: { "content-type": "application/json" },

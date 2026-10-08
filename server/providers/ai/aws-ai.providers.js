@@ -13,8 +13,9 @@ function notConfigured(service) {
 
 export class TextractDocumentProvider {
   constructor({ env = process.env, client = null } = {}) {
-    this.config = awsAiConfig(env).textract;
-    this.client = client || new TextractClient({ region: awsAiConfig(env).region });
+    const root = awsAiConfig(env);
+    this.config = root.textract;
+    this.client = client || (this.config.configured && root.region ? new TextractClient({ region: root.region }) : null);
   }
 
   async extractText({ bytes }) {

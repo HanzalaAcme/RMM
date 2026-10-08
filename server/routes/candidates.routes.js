@@ -17,13 +17,63 @@ const commonResumeSkills = [
   "SaaS adoption", "Python", "Azure", "Finance Transformation", "HR reporting"
 ];
 
-function cleanExtractedText(text = "") {
+export function cleanExtractedText(text = "") {
   return String(text)
+    .normalize("NFKC")
+    .replace(/[\u00ad\u200b-\u200d\ufeff]/g, "")
+    .replace(/[ﬁﬂ]/g, (value) => value === "ﬁ" ? "fi" : "fl")
+    .replace(/\u00a0/g, " ")
     .replace(/\u0000/g, " ")
+    .replace(/[•▪◦●◆◇■□►▸]/g, "\n• ")
+    .replace(/([A-Za-z])-[ \t]*\n[ \t]*([a-z])/g, "$1$2")
     .replace(/[ \t]+/g, " ")
     .replace(/\r/g, "\n")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
+}
+
+function normalizeResumeLayout(text = "") {
+  const cleaned = cleanExtractedText(text)
+    .replace(/^\s*--\s*\d+\s+of\s+\d+\s*--\s*$/gim, "")
+    .replace(/^\s*page\s+\d+(?:\s+of\s+\d+)?\s*$/gim, "");
+  const lines = cleaned.split("\n").map((line) => line.trim()).filter(Boolean);
+  const frequency = new Map();
+  lines.forEach((line) => {
+    const key = line.toLowerCase();
+    if (line.length <= 100) frequency.set(key, (frequency.get(key) || 0) + 1);
+  });
+  return lines
+    .filter((line) => (frequency.get(line.toLowerCase()) || 0) < 3)
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function resumeExtractionScore(text = "") {
+  const normalized = normalizeResumeLayout(text);
+  const quality = textQuality(normalized);
+  const lines = normalized.split("\n").filter(Boolean);
+  const contactSignals = [
+    /[A-Z0-9._%+-]+\s*@\s*[A-Z0-9.-]+\s*\.\s*[A-Z]{2,}/i,
+    /\+?\d[\d\s().-]{7,}\d/,
+    /\blinkedin(?:\.com|\s*[:/])/i
+  ].filter((pattern) => pattern.test(normalized)).length;
+  const sectionSignals = [
+    /\b(?:professional\s+)?summary\b/i,
+    /\b(?:work\s+)?experience\b/i,
+    /\bskills?\b/i,
+    /\beducation\b/i,
+    /\bcertifications?\b/i
+  ].filter((pattern) => pattern.test(normalized)).length;
+  const veryLongLines = lines.filter((line) => line.length > 240).length;
+  const replacementCharacters = (normalized.match(/�/g) || []).length;
+  return (quality.usable ? 100 : 0)
+    + Math.min(quality.length / 80, 35)
+    + contactSignals * 18
+    + sectionSignals * 10
+    + Math.min(lines.length, 50) * 0.4
+    - veryLongLines * 8
+    - replacementCharacters * 4;
 }
 
 function firstMatch(text, patterns) {
@@ -184,9 +234,12 @@ function inferSkills(text, requiredSkills = []) {
   return uniqueList([...dictionarySkills, ...sectionSkills]).slice(0, 18);
 }
 
-function parseResumeText(text, fileName, requiredSkills = []) {
-  const cleaned = cleanExtractedText(text);
-  const email = firstMatch(cleaned, [/\b([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})\b/i]);
+export function parseResumeText(text, fileName, requiredSkills = []) {
+  const cleaned = normalizeResumeLayout(text);
+  const contactNormalized = cleaned
+    .replace(/\s*@\s*/g, "@")
+    .replace(/(?<=[A-Za-z0-9])\s*\.\s*(?=[A-Za-z0-9])/g, ".");
+  const email = firstMatch(contactNormalized, [/\b([A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,})\b/i]);
   const phone = firstMatch(cleaned, [/(\+?\d[\d\s().-]{7,}\d)/]);
   const experience = parseNumber(firstMatch(cleaned, [
     /(?:experience|total experience)\D{0,30}(\d+(?:\.\d+)?)\+?\s*(?:years|yrs|year)/i,
@@ -240,6 +293,33 @@ function parseResumeText(text, fileName, requiredSkills = []) {
       email: email ? 0.98 : 0,
       phone: phone ? 0.9 : 0
     }
+  };
+}
+
+function mergeParsedResume(deterministic, enhanced, fileName, requiredSkills = []) {
+  const base = deterministic || fallbackParsedResume(fileName, requiredSkills);
+  if (!enhanced) return base;
+  const preferSource = (key) => base[key] !== null && base[key] !== undefined && base[key] !== "" ? base[key] : enhanced[key];
+  return {
+    ...base,
+    full_name: preferSource("full_name") || "",
+    email: preferSource("email") || "",
+    phone: preferSource("phone") || "",
+    location: preferSource("location") || "",
+    work_auth: preferSource("work_auth") || "",
+    notice_period_days: preferSource("notice_period_days") ?? null,
+    current_ctc: preferSource("current_ctc") ?? null,
+    expected_ctc: preferSource("expected_ctc") ?? null,
+    current_company: preferSource("current_company") || "",
+    current_designation: preferSource("current_designation") || "",
+    experience_years: preferSource("experience_years") ?? null,
+    skills: uniqueList([...(base.skills || []), ...(enhanced.skills || [])]).slice(0, 18),
+    certifications: uniqueList([...(base.certifications || []), ...(enhanced.certifications || [])]).slice(0, 8),
+    summary: base.summary && !base.summary.startsWith("Resume parsed from") ? base.summary : enhanced.summary || base.summary,
+    resume_file_name: fileName,
+    extracted_text_preview: base.extracted_text_preview || enhanced.extracted_text_preview || "",
+    field_confidence: { ...(enhanced.field_confidence || {}), ...(base.field_confidence || {}) },
+    field_sources: { ...(enhanced.field_sources || {}), ...(base.field_sources || {}) }
   };
 }
 
@@ -389,7 +469,7 @@ function aiRequiredResume(fileName, requiredSkills = [], reason = "resume_text_n
   };
 }
 
-async function extractResumeText(file) {
+export async function extractResumeText(file) {
   const extension = path.extname(file.originalname || "").toLowerCase();
   const buffer = file.buffer || await readFile(file.path);
   if (extension === ".pdf") {
@@ -397,20 +477,29 @@ async function extractResumeText(file) {
       const { PDFParse } = await import("pdf-parse");
       const parser = new PDFParse({ data: buffer });
       try {
-        const parsed = await parser.getText();
-        return parsed.text || "";
+        const variants = [];
+        for (const options of [
+          { lineEnforce: true, lineThreshold: 4.6, cellSeparator: " ", cellThreshold: 7, pageJoiner: "\n" },
+          { lineEnforce: true, lineThreshold: 2.4, cellSeparator: "\t", cellThreshold: 4, pageJoiner: "\n" },
+          { lineEnforce: true, lineThreshold: 7, cellSeparator: " ", cellThreshold: 12, pageJoiner: "\n" }
+        ]) {
+          variants.push(await parser.getText(options));
+        }
+        return variants
+          .map((result) => normalizeResumeLayout(result.text || ""))
+          .sort((a, b) => resumeExtractionScore(b) - resumeExtractionScore(a))[0] || "";
       } finally {
         await parser.destroy?.();
       }
     } catch (error) {
       const roughText = printableTextFromBuffer(buffer);
-      if (roughText.length > 80) return roughText;
+      if (textQuality(roughText).usable && resumeExtractionScore(roughText) >= 140) return normalizeResumeLayout(roughText);
       throw error;
     }
   }
   if (extension === ".docx") {
     const parsed = await mammoth.extractRawText({ buffer });
-    return parsed.value || "";
+    return normalizeResumeLayout(parsed.value || "");
   }
   return printableTextFromBuffer(buffer);
 }
@@ -453,8 +542,10 @@ export function createCandidatesRouter({
     });
   });
 
-  router.post("/candidates", requireStaff, requireRole("Admin", "TA Lead", "Recruiter"), (req, res) => {
+  router.post("/candidates", requireStaff, (req, res) => {
     const body = z.object({
+      profile_type: z.enum(["Candidate", "Specialist", "Consultant", "Contractor", "Executive", "Intern / Graduate", "Future talent"]).optional().default("Candidate"),
+      intake_context: z.enum(["shared_profile_intake", "candidate_directory"]).optional().default("candidate_directory"),
       full_name: z.string().trim().min(2).max(120),
       email: z.string().trim().email().optional().or(z.literal("")),
       phone: z.string().trim().max(40).optional().or(z.literal("")),
@@ -532,13 +623,14 @@ export function createCandidatesRouter({
       ? `${pendingUpload.storage_provider}://${pendingUpload.storage_path}`
       : null;
     const profile = {
+      profile_type: body.profile_type,
       current_company: body.current_company || "",
       current_designation: body.current_designation || "",
       experience_years: body.experience_years ?? null,
       certifications: body.certifications || [],
       summary: body.summary || "",
       resume_file_name: body.resume_file_name || "",
-      created_from: "requisition_new_candidate_drawer"
+      created_from: body.intake_context
     };
     const candidateId = insert("candidates", {
       tenant_id: tenantId(),
@@ -593,7 +685,7 @@ export function createCandidatesRouter({
     res.status(201).json({ candidate: candidateDto(candidate, roleFromReq(req)) });
   });
 
-  router.post("/candidates/parse-resume", requireStaff, requireRole("Admin", "TA Lead", "Recruiter"), upload.single("resume"), async (req, res, next) => {
+  router.post("/candidates/parse-resume", requireStaff, upload.single("resume"), async (req, res, next) => {
     try {
       if (!req.file) {
         return res.status(400).json({ error: "Upload a PDF, DOC, or DOCX resume to parse." });
@@ -621,9 +713,9 @@ export function createCandidatesRouter({
       let quality = textQuality(cleanedText);
       let documentProvider = null;
       if (!quality.usable) {
-        const textract = createTextractProvider({ env: process.env });
-        if (textract) {
-          try {
+        try {
+          const textract = createTextractProvider({ env: process.env });
+          if (textract) {
             const buffer = req.file.buffer || await readFile(req.file.path);
             const ocr = await textract.extractText({ bytes: buffer });
             const ocrText = cleanExtractedText(ocr.text);
@@ -642,14 +734,14 @@ export function createCandidatesRouter({
               line_count: ocr.lineCount,
               usable: ocrQuality.usable
             });
-          } catch (error) {
-            audit(req, "Candidate", 0, "resume.ocr_failed", null, {
-              file_name: req.file.originalname,
-              requisition_id: requisitionId || null,
-              provider: "amazon-textract",
-              error: error.code || error.message?.slice(0, 180) || "Textract OCR failed"
-            });
           }
+        } catch (error) {
+          audit(req, "Candidate", 0, "resume.ocr_failed", null, {
+            file_name: req.file.originalname,
+            requisition_id: requisitionId || null,
+            provider: "amazon-textract",
+            error: error.code || error.message?.slice(0, 180) || "Textract OCR failed"
+          });
         }
       }
       const normalizedText = cleanExtractedText(text);
@@ -694,8 +786,9 @@ export function createCandidatesRouter({
         deterministicParsed.field_confidence = { ...(deterministicParsed.field_confidence || {}), full_name: 0.58 };
         deterministicParsed.field_sources = { ...(deterministicParsed.field_sources || {}), full_name: "file_name_requires_review" };
       }
-      const parsed = aiParsed || deterministicParsed
-        || aiRequiredResume(req.file.originalname, requiredSkills, blockedReason || "no_extractable_text");
+      const parsed = deterministicParsed || aiParsed
+        ? mergeParsedResume(deterministicParsed, aiParsed, req.file.originalname, requiredSkills)
+        : aiRequiredResume(req.file.originalname, requiredSkills, blockedReason || "no_extractable_text");
       const extractedFieldCount = Object.entries(parsed)
         .filter(([key, value]) => !["resume_file_name", "extracted_text_preview", "parse_blocked_reason"].includes(key) && (
           Array.isArray(value) ? value.length : value !== null && value !== undefined && value !== ""

@@ -42,6 +42,7 @@ export function createRequisitionsRouter({
   all,
   one,
   insert,
+  update,
   json,
   nowIso,
   tenantId,
@@ -119,6 +120,64 @@ export function createRequisitionsRouter({
         .trim();
 
     return { text: text.toLowerCase(), minFit };
+  }
+
+  function cvCollectorCandidate(result, requisitionId, thresholds) {
+    const application = result.application || {};
+    const candidate = result.candidate || application.candidate || {};
+    const documentEvidence = one(`
+      SELECT c.resume_blob_id, COUNT(cd.id) AS document_count
+      FROM candidates c
+      LEFT JOIN candidate_documents cd ON cd.candidate_id = c.id
+      WHERE c.id = ? AND c.tenant_id = ?
+      GROUP BY c.id, c.resume_blob_id
+    `, candidate.id, tenantId());
+    const documentCount = Math.max(Number(documentEvidence?.document_count || 0), documentEvidence?.resume_blob_id ? 1 : 0);
+    const hardFilters = result.explanation?.hard_filters || [];
+    const score = Math.round(Number(result.score || 0));
+    const bucket = documentCount < 1
+      ? "Needs CV"
+      : hardFilters.length || score < thresholds.strong_match_score
+        ? (score >= thresholds.review_score ? "Recruiter Review" : "Limited Match")
+        : "Strong Match";
+
+    return {
+      application_id: Number(application.id),
+      candidate_id: Number(candidate.id),
+      requisition_id: Number(requisitionId),
+      candidate_name: candidate.full_name,
+      source: application.source || candidate.source || "Unknown",
+      stage: application.stage,
+      score,
+      confidence: Math.round(Number(result.confidence || 0)),
+      bucket,
+      cv_attached: documentCount > 0,
+      document_count: documentCount,
+      matched_skills: application.matched_skills || [],
+      missing_skills: application.missing_skills || [],
+      review_flags: hardFilters,
+      review_summary: result.explanation?.ai?.summary || null,
+      strengths: result.explanation?.ai?.strengths || [],
+      risks: result.explanation?.ai?.risks || [],
+      recruiter_next_step: result.explanation?.ai?.recruiter_next_step
+        || (bucket === "Strong Match" ? "Review the evidence and consider shortlisting" : "Review the CV and JD evidence before changing workflow stage")
+    };
+  }
+
+  function serializeCvCollectorRun(row) {
+    if (!row) return null;
+    return {
+      id: Number(row.id),
+      agent_type: row.agent_type,
+      status: row.status,
+      current_step: row.current_step,
+      provider: row.provider,
+      score: Number(row.score || 0),
+      recommendation: row.recommendation,
+      started_at: row.started_at,
+      completed_at: row.completed_at,
+      result: parseJson(row.handoff_json, {})
+    };
   }
 
   router.get("/requisitions", requireStaff, (_req, res) => {
@@ -300,6 +359,259 @@ export function createRequisitionsRouter({
     });
     res.status(201).json(ranked);
   });
+
+  router.get(
+    "/requisitions/:id/cv-collector-agent/latest",
+    requireStaff,
+    requireRole("Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager", "Recruiter"),
+    (req, res) => {
+      const detail = requisitionDetail(req.params.id, roleFromReq(req));
+      if (!detail) return res.status(404).json({ error: "Requisition not found" });
+      const run = one(`
+        SELECT *
+        FROM ai_agent_runs
+        WHERE tenant_id = ? AND requisition_id = ? AND agent_type = 'jd_cv_collection_review'
+        ORDER BY id DESC
+        LIMIT 1
+      `, tenantId(req), detail.id);
+      res.json({ run: serializeCvCollectorRun(run) });
+    }
+  );
+
+  router.post(
+    "/requisitions/:id/cv-collector-agent/run",
+    requireStaff,
+    requireRole("Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager", "Recruiter"),
+    async (req, res) => {
+      const settings = z.object({
+        strong_match_score: z.coerce.number().min(50).max(100).default(75),
+        review_score: z.coerce.number().min(0).max(99).default(50)
+      }).superRefine((value, ctx) => {
+        if (value.review_score >= value.strong_match_score) {
+          ctx.addIssue({ code: "custom", path: ["review_score"], message: "Review score must be lower than strong-match score" });
+        }
+      }).parse(req.body || {});
+      const detail = requisitionDetail(req.params.id, roleFromReq(req));
+      if (!detail) return res.status(404).json({ error: "Requisition not found" });
+      if (!detail.applications?.length) {
+        return res.status(422).json({
+          error: "No CVs are attached to this requisition",
+          code: "CV_COLLECTOR_EMPTY_REQUISITION"
+        });
+      }
+
+      const startedAt = nowIso();
+      const ranked = await rankRequisition(detail.id, req, optimizerSettingsFromBody({
+        minimum_shortlist_score: settings.strong_match_score
+      }));
+      const candidates = ranked.results.map((result) => cvCollectorCandidate(result, detail.id, settings));
+      const buckets = {
+        strong_match: candidates.filter((candidate) => candidate.bucket === "Strong Match"),
+        recruiter_review: candidates.filter((candidate) => candidate.bucket === "Recruiter Review"),
+        limited_match: candidates.filter((candidate) => candidate.bucket === "Limited Match"),
+        needs_cv: candidates.filter((candidate) => candidate.bucket === "Needs CV")
+      };
+      const sourceBreakdown = [...new Set(candidates.map((candidate) => candidate.source))].map((source) => ({
+        source,
+        applications: candidates.filter((candidate) => candidate.source === source).length
+      }));
+      const averageScore = Math.round(candidates.reduce((sum, candidate) => sum + candidate.score, 0) / Math.max(1, candidates.length));
+      const result = {
+        requisition: {
+          id: Number(detail.id),
+          req_code: detail.req_code,
+          title: detail.title,
+          jd_summary: detail.jd_summary,
+          required_skills: detail.required_skills,
+          nice_to_have: detail.nice_to_have
+        },
+        summary: {
+          cvs_collected: candidates.filter((candidate) => candidate.cv_attached).length,
+          profiles_reviewed: candidates.length,
+          strong_matches: buckets.strong_match.length,
+          recruiter_review: buckets.recruiter_review.length,
+          limited_matches: buckets.limited_match.length,
+          missing_cv: buckets.needs_cv.length,
+          average_score: averageScore
+        },
+        thresholds: settings,
+        buckets,
+        source_breakdown: sourceBreakdown,
+        intake: {
+          automatic: false,
+          trigger_source: "Staff-requested requisition refresh",
+          note: "Career-site and signed job-board webhook applications already attached to this requisition are collected automatically."
+        },
+        governance: {
+          advisory_only: true,
+          human_review_required: true,
+          no_automatic_rejection: true,
+          protected_features_excluded: ranked.policy.protected_features_excluded
+        },
+        recommendation_run_id: ranked.run_id
+      };
+      const completedAt = nowIso();
+      const agentRunId = insert(db, "ai_agent_runs", {
+        tenant_id: tenantId(req),
+        application_id: null,
+        candidate_id: null,
+        requisition_id: Number(detail.id),
+        agent_type: "jd_cv_collection_review",
+        channel: "workspace",
+        status: "Awaiting Human Decision",
+        current_step: "human_decision",
+        consent_status: "candidate_records_checked",
+        provider: ranked.model?.name || "local-governed-agent",
+        score: averageScore,
+        recommendation: `${buckets.strong_match.length} strong match(es), ${buckets.recruiter_review.length} requiring recruiter review, ${buckets.limited_match.length} limited match(es), and ${buckets.needs_cv.length} missing CV(s).`,
+        handoff_json: json(result),
+        compliance_json: json(result.governance),
+        metadata_json: json({
+          recommendation_run_id: ranked.run_id,
+          actor_user_id: actorId(req),
+          thresholds: settings
+        }),
+        started_at: startedAt,
+        updated_at: completedAt,
+        completed_at: null
+      });
+      audit(req, "AIAgentRun", agentRunId, "cv_collection_review_completed", null, {
+        requisition_id: Number(detail.id),
+        profiles_reviewed: candidates.length,
+        bucket_counts: result.summary,
+        human_review_required: true
+      });
+      enqueue("ai_agent_run", agentRunId, "cv_collector.completed", {
+        requisition_id: Number(detail.id),
+        recommendation_run_id: ranked.run_id,
+        profiles_reviewed: candidates.length
+      });
+      res.status(201).json({
+        run: serializeCvCollectorRun(one("SELECT * FROM ai_agent_runs WHERE id = ?", agentRunId)),
+        ranking: ranked
+      });
+    }
+  );
+
+  router.post(
+    "/requisitions/:id/cv-collector-agent/applications/:applicationId/decision",
+    requireStaff,
+    requireRole("Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager", "Recruiter"),
+    (req, res) => {
+      const body = z.object({
+        decision: z.enum(["accept", "reject"]),
+        reason: z.string().trim().max(1000).optional().default("")
+      }).superRefine((value, ctx) => {
+        if (value.decision === "reject" && value.reason.length < 3) {
+          ctx.addIssue({ code: "custom", path: ["reason"], message: "Give a brief reason before rejecting this application" });
+        }
+      }).parse(req.body || {});
+      const detail = requisitionDetail(req.params.id, roleFromReq(req));
+      if (!detail) return res.status(404).json({ error: "Requisition not found" });
+      const application = one(`
+        SELECT a.*, c.full_name
+        FROM applications a
+        JOIN candidates c ON c.id = a.candidate_id
+        WHERE a.id = ? AND a.requisition_id = ? AND a.tenant_id = ?
+      `, req.params.applicationId, detail.id, tenantId(req));
+      if (!application) return res.status(404).json({ error: "Application was not found in this requisition" });
+      if (["Hired", "Joined", "Client Submitted", "Removed"].includes(application.status) || application.stage === "Hired") {
+        return res.status(409).json({ error: "This application has already reached a locked workflow state" });
+      }
+
+      const decidedAt = nowIso();
+      const accepted = body.decision === "accept";
+      const next = accepted
+        ? { stage: "Screening", status: "Active" }
+        : { stage: application.stage, status: "Rejected" };
+      update(db, "applications", { ...next, updated_at: decidedAt }, "id = ? AND requisition_id = ? AND tenant_id = ?", [application.id, detail.id, tenantId(req)]);
+      insert(db, "application_events", {
+        application_id: application.id,
+        event_type: accepted ? "cv_collector.human_accepted" : "cv_collector.human_rejected",
+        from_stage: application.stage,
+        to_stage: next.stage,
+        actor_user_id: actorId(req),
+        notes: body.reason || `${application.full_name} accepted for recruiter screening after JD/CV review.`,
+        created_at: decidedAt
+      });
+      if (!accepted) {
+        insert(db, "candidate_dispositions", {
+          tenant_id: tenantId(req),
+          candidate_id: application.candidate_id,
+          application_id: application.id,
+          interview_id: null,
+          outcome: "Rejected",
+          reason_code: "cv_collector_human_reject",
+          reason_text: body.reason,
+          reusable: 1,
+          actor_user_id: actorId(req),
+          created_at: decidedAt
+        });
+      }
+      insert(db, "recommendation_feedback", {
+        tenant_id: tenantId(req),
+        requisition_id: Number(detail.id),
+        candidate_id: application.candidate_id,
+        application_id: application.id,
+        action: accepted ? "accepted_for_screening" : "rejected_by_human",
+        reason: body.reason || "Human reviewer accepted the agent recommendation for screening.",
+        actor_user_id: actorId(req),
+        created_at: decidedAt
+      });
+
+      const latestRun = one(`
+        SELECT * FROM ai_agent_runs
+        WHERE tenant_id = ? AND requisition_id = ? AND agent_type = 'jd_cv_collection_review'
+        ORDER BY id DESC
+        LIMIT 1
+      `, tenantId(req), detail.id);
+      if (latestRun) {
+        const runResult = parseJson(latestRun.handoff_json, {});
+        for (const candidates of Object.values(runResult.buckets || {})) {
+          if (!Array.isArray(candidates)) continue;
+          const candidate = candidates.find((item) => Number(item.application_id) === Number(application.id));
+          if (candidate) {
+            candidate.human_decision = accepted ? "Accepted" : "Rejected";
+            candidate.decision_reason = body.reason || null;
+            candidate.decided_at = decidedAt;
+            candidate.decided_by_user_id = actorId(req);
+          }
+        }
+        const reviewedCandidates = Object.values(runResult.buckets || {}).flatMap((candidates) => Array.isArray(candidates) ? candidates : []);
+        const allDecided = reviewedCandidates.length > 0 && reviewedCandidates.every((candidate) => candidate.human_decision);
+        update(db, "ai_agent_runs", {
+          handoff_json: json(runResult),
+          status: allDecided ? "Completed" : "Awaiting Human Decision",
+          current_step: allDecided ? "completed" : "human_decision",
+          updated_at: decidedAt,
+          completed_at: allDecided ? decidedAt : null
+        }, "id = ?", [latestRun.id]);
+      }
+
+      audit(req, "Application", application.id, accepted ? "cv_collector.human_accepted" : "cv_collector.human_rejected", application, {
+        ...next,
+        reason: body.reason,
+        agent_run_id: latestRun?.id || null
+      });
+      enqueue("application", application.id, accepted ? "application.cv_collector.accepted" : "application.cv_collector.rejected", {
+        application_id: application.id,
+        candidate_id: application.candidate_id,
+        requisition_id: Number(detail.id),
+        agent_run_id: latestRun?.id || null,
+        actor_user_id: actorId(req)
+      });
+      res.json({
+        decision: accepted ? "Accepted" : "Rejected",
+        application_id: Number(application.id),
+        candidate_id: Number(application.candidate_id),
+        stage: next.stage,
+        status: next.status,
+        decided_at: decidedAt,
+        run: latestRun ? serializeCvCollectorRun(one("SELECT * FROM ai_agent_runs WHERE id = ?", latestRun.id)) : null,
+        requisition: requisitionDetail(detail.id, roleFromReq(req))
+      });
+    }
+  );
 
   router.post("/requisitions/:id/cv-optimizer", requireStaff, async (req, res) => {
     const optimizerSettings = optimizerSettingsFromBody(req.body || {});

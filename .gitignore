@@ -16,9 +16,8 @@ tmp_*.txt
 *.sqlite
 *.sqlite-shm
 *.sqlite-wal
-.env
-.env.*
+.env*
 !.env.example
+!.env.aws.example
 
 .vercel
-.env*

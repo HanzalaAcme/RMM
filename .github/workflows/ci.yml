@@ -3,7 +3,16 @@ name: RMM CI
 on:
   workflow_call:
   push:
+    branches:
+      - main
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: rmm-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-test:
@@ -50,3 +59,27 @@ jobs:
           path: acme-rmm-sbom.cdx.json
           if-no-files-found: error
           retention-days: 30
+
+  container-image:
+    needs: build-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-buildx-action@v3
+      - name: Build the production container artifact
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: acme-rmm:ci-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Verify container runtime contract
+        shell: bash
+        run: |
+          set -euo pipefail
+          image="acme-rmm:ci-${GITHUB_SHA}"
+          test "$(docker image inspect "$image" --format '{{.Config.User}}')" = "node"
+          test "$(docker image inspect "$image" --format '{{json .Config.Healthcheck.Test}}')" != "null"
+          test "$(docker image inspect "$image" --format '{{json .Config.ExposedPorts}}')" = '{"4141/tcp":{}}'

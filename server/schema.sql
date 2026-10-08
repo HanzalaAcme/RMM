@@ -1538,6 +1538,41 @@ CREATE TABLE IF NOT EXISTS ai_request_logs (
   FOREIGN KEY (reviewed_by_user_id) REFERENCES users(id)
 );
 
+CREATE TABLE IF NOT EXISTS external_profile_intake (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tenant_id INTEGER NOT NULL,
+  receipt_id INTEGER,
+  requisition_id INTEGER NOT NULL,
+  posting_id INTEGER NOT NULL,
+  provider TEXT NOT NULL,
+  provider_event_id TEXT NOT NULL,
+  provider_application_id TEXT,
+  source TEXT NOT NULL,
+  candidate_name TEXT,
+  candidate_email TEXT,
+  candidate_phone TEXT,
+  status TEXT NOT NULL DEFAULT 'Pending Review',
+  payload_json TEXT NOT NULL,
+  review_flags_json TEXT NOT NULL DEFAULT '[]',
+  candidate_id INTEGER,
+  application_id INTEGER,
+  reviewed_by_user_id INTEGER,
+  decision_reason TEXT,
+  received_at TEXT NOT NULL,
+  reviewed_at TEXT,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id),
+  FOREIGN KEY (requisition_id) REFERENCES requisitions(id),
+  FOREIGN KEY (posting_id) REFERENCES job_postings(id),
+  FOREIGN KEY (candidate_id) REFERENCES candidates(id),
+  FOREIGN KEY (application_id) REFERENCES applications(id),
+  FOREIGN KEY (reviewed_by_user_id) REFERENCES users(id),
+  UNIQUE (tenant_id, provider, provider_event_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_external_profile_intake_review
+  ON external_profile_intake(tenant_id, status, received_at);
+
 CREATE INDEX IF NOT EXISTS idx_ai_request_logs_tenant_feature_time ON ai_request_logs(tenant_id, feature, created_at);
 CREATE INDEX IF NOT EXISTS idx_ai_request_logs_guardrail_action ON ai_request_logs(tenant_id, guardrail_action, created_at);
 CREATE INDEX IF NOT EXISTS idx_ai_request_logs_retention ON ai_request_logs(tenant_id, retention_until);
