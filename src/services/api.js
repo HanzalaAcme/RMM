@@ -17,6 +17,7 @@ async function parseErrorBody(response) {
   if (contentType.includes("application/json")) {
     return response.json().catch(() => ({}));
   }
+  if (import.meta.env.PROD) return {};
   const text = await response.text().catch(() => "");
   return text ? { error: text.slice(0, 300) } : {};
 }
@@ -36,6 +37,18 @@ function detailMessage(details) {
 
 function errorMessage(body, response, path) {
   const error = body?.error;
+  if (import.meta.env.PROD) {
+    if (response?.status >= 500) return "Something went wrong. Please try again shortly.";
+    if (response?.status === 429) return "Too many requests. Please wait a moment and try again.";
+    const publicMessage = typeof error === "object" ? error?.message : body?.message;
+    if (typeof publicMessage === "string" && publicMessage.length <= 240 && !/[\r\n<>]/.test(publicMessage)) {
+      return publicMessage;
+    }
+    if (response?.status === 401) return "Please sign in again.";
+    if (response?.status === 403) return "You do not have access to this action.";
+    if (response?.status === 404) return "The requested item could not be found.";
+    return "The request could not be completed. Please check your details and try again.";
+  }
   const message = typeof error === "object" ? error.message : error || body?.message || response?.statusText;
   const code = typeof error === "object" ? error.code : body?.code;
   const details = typeof error === "object" ? error.details : body?.details;

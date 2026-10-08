@@ -8089,10 +8089,8 @@ app.post("/api/client-portal/login", (req, res) => {
     password_salt: portalUser.password_salt || client.portal_password_salt,
     password_iterations: portalUser.password_iterations || client.portal_password_iterations
   });
-  if (credentialMatches && (portalUser.credential_status === "pending_verification" || client.portal_credential_status === "pending_verification")) {
-    return res.status(403).json(apiError(req, "CLIENT_EMAIL_VERIFICATION_REQUIRED", "Verify your business email before signing in."));
-  }
-  if (!credentialMatches || portalUser.credential_status !== "active" || client.portal_credential_status !== "active") {
+  const usableCredentialStatuses = new Set(["active", "pending_verification"]);
+  if (!credentialMatches || !usableCredentialStatuses.has(portalUser.credential_status) || !usableCredentialStatuses.has(client.portal_credential_status)) {
     return res.status(401).json(apiError(req, "CLIENT_PORTAL_INVALID_CREDENTIALS", "Invalid client email or password."));
   }
   if (client.status !== "Active") {
@@ -8824,7 +8822,7 @@ app.post("/api/client-portal/accounts", async (req, res) => {
       portal_password_salt: clientCredential.salt,
       portal_password_iterations: clientCredential.iterations,
       portal_password_updated_at: timestamp,
-      portal_credential_status: "pending_verification",
+      portal_credential_status: "active",
       status: "Pending Approval",
       notes: [
         "Created from public client account registration page.",
@@ -8846,7 +8844,7 @@ app.post("/api/client-portal/accounts", async (req, res) => {
       updated_at: timestamp
     });
 
-    const ownerId = insert(db, "client_portal_users", {
+    insert(db, "client_portal_users", {
       tenant_id: tenant.id,
       service_client_id: clientId,
       full_name: body.contact.full_name,
@@ -8856,7 +8854,7 @@ app.post("/api/client-portal/accounts", async (req, res) => {
       password_salt: clientCredential.salt,
       password_iterations: clientCredential.iterations,
       password_updated_at: timestamp,
-      credential_status: "pending_verification",
+      credential_status: "active",
       status: "active",
       invited_by_user_id: null,
       last_login_at: null,
@@ -8896,18 +8894,10 @@ app.post("/api/client-portal/accounts", async (req, res) => {
 
     db.exec("COMMIT");
     const client = one("SELECT * FROM service_clients WHERE id = ? AND tenant_id = ?", clientId, tenant.id);
-    const verificationToken = createClientPortalToken(tenant.id, client.id, "email_verification", 24 * 60, ownerId);
-    const verificationDelivery = await sendClientPortalUpdateEmail(req, {
-      client,
-      subject: "Verify your ACME Global Hub client email",
-      lines: [`Verify your business email within 24 hours: ${allowedOrigins[0] || "http://127.0.0.1:5173"}/client-register?view=verify-email&token=${verificationToken}`, "After verification, ACME Global Hub will continue reviewing your registration."],
-      operation: "client.portal.email_verification"
-    });
     const emailDelivery = await sendClientRegistrationPendingEmail(req, { client });
     res.status(201).json(apiSuccess(req, {
       client,
       email_delivery: emailDelivery,
-      verification_delivery: verificationDelivery,
       movement: {
         from: "Public Client Registration Page",
         to: "Client Onboarding",
