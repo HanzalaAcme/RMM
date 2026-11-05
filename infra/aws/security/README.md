@@ -1,6 +1,6 @@
 # ACME RMM AWS Security Baseline
 
-This Terraform package installs the repository-owned AWS security baseline around an existing VPC and ALB. It does not create the application VPC, subnets, ECS service, ALB, or RDS cluster.
+This Terraform package installs the repository-owned AWS security baseline around an existing VPC and ALB in the approved Ireland region. It does not create the application VPC, subnets, ECS services, ALBs, or the Single-AZ RDS PostgreSQL instance.
 
 ## Installed controls
 
@@ -49,7 +49,7 @@ After apply:
 
 1. Attach `alb_security_group_id` only to the internet-facing ALB.
 2. Attach `ecs_security_group_id` to the ECS service in private subnets.
-3. Attach `rds_security_group_id` to RDS/Aurora with `PubliclyAccessible=false`.
+3. Attach `rds_security_group_id` to RDS PostgreSQL with `PubliclyAccessible=false`.
 4. Set `S3_DOCUMENT_BUCKET` to `document_bucket_name`.
 5. Grant the ECS task role only the required object paths and KMS operations.
 6. Confirm there is no direct route from the internet to ECS or RDS.

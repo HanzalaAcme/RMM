@@ -10,6 +10,13 @@ CREATE TABLE IF NOT EXISTS tenants (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS service_approval_policies (
+  tenant_id INTEGER PRIMARY KEY,
+  policy_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE
+);
+
 CREATE TABLE IF NOT EXISTS companies (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   tenant_id INTEGER NOT NULL,

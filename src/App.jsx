@@ -2593,6 +2593,7 @@ export default function App() {
   const [savedViews, setSavedViews] = useState([]);
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const publicPath = window.location.pathname.replace(/\/+$/, "") || "/";
+  const isPublicRuntime = window.__RMM_RUNTIME_ROLE__ === "public";
   const isPublicClientPortal = publicPath === "/client-register" || publicPath === "/client-portal" || publicPath.startsWith("/client-portal/");
   const isCandidateAiInterview = publicPath.startsWith("/candidate/ai-interview/");
   const isCandidateAiScreening = publicPath.startsWith("/candidate/ai-screening/");
@@ -2751,6 +2752,10 @@ export default function App() {
   }
 
   useEffect(() => {
+    if (isPublicRuntime) {
+      setAuthChecked(true);
+      return undefined;
+    }
     if (isPublicClientPortal || isCandidateAiInterview) return undefined;
     async function checkAuth() {
       try {
@@ -2774,7 +2779,7 @@ export default function App() {
       }
     }
     checkAuth();
-  }, [isPublicClientPortal, isCandidateAiInterview]);
+  }, [isPublicRuntime, isPublicClientPortal, isCandidateAiInterview]);
 
   useEffect(() => {
     const syncRoute = () => {
@@ -3588,6 +3593,11 @@ export default function App() {
         <CandidateAiScreening />
       </Suspense>
     );
+  }
+
+  if (isPublicRuntime && !(publicPath === "/" && window.location.hash.startsWith("#careers"))) {
+    window.location.replace("/client-register");
+    return null;
   }
 
   if (!authChecked) {

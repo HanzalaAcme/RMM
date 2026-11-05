@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import { createServer } from "node:http";
 import { mkdtempSync } from "node:fs";
 import os from "node:os";
@@ -8,10 +9,11 @@ process.env.NODE_ENV = "test";
 process.env.RMM_TEST_SCHEMA = path.join(mkdtempSync(path.join(os.tmpdir(), "rmm-contract-decision-")), "postgres");
 process.env.RMM_SUPPRESS_LISTEN = "true";
 process.env.RMM_OUTBOX_WORKER = "false";
+process.env.RMM_ENABLE_DEV_AUTH = "true";
 delete process.env.SMTP_HOST;
 delete process.env.SENDGRID_API_KEY;
 
-const [{ default: app }, { getDb, insert, json, nowIso }] = await Promise.all([
+const [{ default: app }, { getDb, insert, json, nowIso, update }] = await Promise.all([
   import("../index.js"),
   import("../db.js")
 ]);
@@ -61,6 +63,14 @@ const clientId = insert(db, "service_clients", {
   created_at: timestamp,
   updated_at: timestamp
 });
+const clientPassword = "Contract-Test-Password-2026!";
+const clientSalt = crypto.randomBytes(16).toString("hex");
+update(db, "service_clients", {
+  portal_password_hash: crypto.pbkdf2Sync(clientPassword, clientSalt, 210000, 32, "sha256").toString("hex"),
+  portal_password_salt: clientSalt,
+  portal_password_iterations: 210000,
+  portal_credential_status: "active"
+}, "id = ?", [clientId]);
 
 function seedContract(code) {
   return insert(db, "service_contracts", {
@@ -123,11 +133,12 @@ const sendContractId = insert(db, "service_contracts", {
 const server = createServer(app);
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const baseUrl = `http://127.0.0.1:${server.address().port}`;
+let clientCookie = "";
 
 async function decide(contractId, body) {
   return fetch(`${baseUrl}/api/client-portal/contracts/${contractId}/decision`, {
     method: "POST",
-    headers: { "content-type": "application/json" },
+    headers: { "content-type": "application/json", cookie: clientCookie },
     body: JSON.stringify(body)
   });
 }
@@ -151,6 +162,16 @@ try {
   assert.equal(sent.status, 200);
   const sentPayload = await sent.json();
   assert.equal(sentPayload.data.contract.status, "Sent to Client");
+
+  const clientLogin = await fetch(`${baseUrl}/api/client-portal/login`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "contract.client@example.com", password: clientPassword })
+  });
+  assert.equal(clientLogin.status, 200);
+  clientCookie = clientLogin.headers.getSetCookie?.()[0]?.split(";")[0]
+    || clientLogin.headers.get("set-cookie")?.split(";")[0];
+  assert.ok(clientCookie, "client login must issue a portal session cookie");
 
   const accepted = await decide(acceptedContractId, {
     email: "contract.client@example.com",

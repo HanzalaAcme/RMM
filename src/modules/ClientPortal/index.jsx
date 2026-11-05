@@ -429,7 +429,7 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
               ? "Complete the client registration and first demand request. ACME Global Hub reviews the company record, commercial setup, and requirement before activating client portal access."
               : "Submit a new demand to ACME Global Hub RMM. The request lands in Client Requirements for review, approval, assignment, sourcing, and client submission workflow."}</p>
           </div>
-          <a className="client-portal-link-button" href="/login">Back to sign in</a>
+          <a className="client-portal-link-button" href="/client-register?view=login">Back to sign in</a>
         </section>
       )}
 
@@ -2007,6 +2007,7 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
 }
 
 function ClientRegistrationWebsite() {
+  const staffWorkspaceUrl = String(import.meta.env.VITE_STAFF_WORKSPACE_URL || "").trim();
   const [view, setView] = useState(clientRegisterViewFromUrl);
   const [session, setSession] = useState(readClientSession);
   const [notice, setNotice] = useState("");
@@ -2301,6 +2302,23 @@ function ClientRegistrationWebsite() {
   }
 
   if (view === "employee-login") {
+    if (staffWorkspaceUrl) {
+      return (
+        <div className="client-site-shell client-employee-login-shell">
+          <main className="client-employee-login-page">
+            <section className="client-employee-login-card">
+              <img className="client-employee-login-logo" src="/acme-global-logo.png" alt="ACME Global Hub" />
+              <div className="client-employee-login-rule" />
+              <div className="client-employee-login-copy">
+                <h1>Employee workspace</h1>
+                <p>Staff sign-in is available through the private Recruitment Management workspace.</p>
+              </div>
+              <a className="primary-button" href={staffWorkspaceUrl}>Open employee workspace</a>
+            </section>
+          </main>
+        </div>
+      );
+    }
     return (
       <div className="client-site-shell client-employee-login-shell">
         <main className="client-employee-login-page">

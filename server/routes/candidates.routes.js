@@ -4,7 +4,7 @@ import express from "express";
 import mammoth from "mammoth";
 import OpenAI from "openai";
 import { z } from "zod";
-import { bedrockConfig } from "../ai/bedrock-config.js";
+import { bedrockConfig, resumeBedrockEnvironment } from "../ai/bedrock-config.js";
 import { openAiConfig } from "../ai/openai-config.js";
 import { createBedrockAiProvider } from "../providers/ai/bedrock.provider.js";
 import { createTextractProvider } from "../providers/ai/aws-ai.providers.js";
@@ -380,9 +380,10 @@ function extractOpenAiText(response) {
 }
 
 async function aiNormalizeResumeText({ text, fileName, requiredSkills = [] }) {
-  const bedrock = bedrockConfig(process.env);
+  const resumeEnv = resumeBedrockEnvironment(process.env);
+  const bedrock = bedrockConfig(resumeEnv);
   if (bedrock.configured && text?.trim()) {
-    const provider = createBedrockAiProvider({ env: process.env });
+    const provider = createBedrockAiProvider({ env: resumeEnv });
     const result = await provider.generateJson({
       system: "Extract candidate resume fields into strict JSON using only the resume_text content. Do not infer the candidate name or any other field from file_name. Return only JSON with keys: full_name, email, phone, location, work_auth, notice_period_days, current_ctc, expected_ctc, current_company, current_designation, experience_years, skills, certifications, summary. Use null for unknown numbers and empty strings/arrays for unknown text/list fields.",
       payload: {

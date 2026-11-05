@@ -1,10 +1,12 @@
 import nodemailer from "nodemailer";
+import { SesEmailProvider } from "./services/ses-email.service.js";
 import OpenAI from "openai";
 import docusign from "docusign-esign";
 import pg from "pg";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { bedrockConfig } from "./ai/bedrock-config.js";
+import { openAiConfig } from "./ai/openai-config.js";
 import { awsAiConfig } from "./ai/aws-ai-config.js";
 import { twilioRuntimeStatus } from "./services/notification.service.js";
 import { createBedrockAiProvider } from "./providers/ai/bedrock.provider.js";
@@ -42,7 +44,11 @@ function configValues(names) {
 
 export function integrationRuntimeStatus() {
   const bedrock = bedrockConfig(process.env);
+  const openai = openAiConfig(process.env);
   const awsAi = awsAiConfig(process.env);
+  const requestedEmailProvider = env("EMAIL_PROVIDER").toLowerCase();
+  const emailProvider = requestedEmailProvider === "ses" ? "ses"
+    : requestedEmailProvider === "sendgrid" ? "sendgrid" : "smtp";
   return {
     bedrock: {
       configured: bedrock.configured,
@@ -109,17 +115,18 @@ export function integrationRuntimeStatus() {
       config_values: configValues(["MICROSOFT_TENANT_ID", "MICROSOFT_CLIENT_ID", "MICROSOFT_CLIENT_SECRET", "GRAPH_TENANT_ID", "GRAPH_CLIENT_ID", "GRAPH_CLIENT_SECRET", "SHAREPOINT_SITE_ID", "SHAREPOINT_LIBRARY_ID"])
     },
     openai: {
-      configured: hasValue("OPENAI_API_KEY"),
+      configured: openai.configured,
       model: env("OPENAI_MODEL") || "gpt-4o-mini",
       config_values: configValues(["OPENAI_API_KEY", "OPENAI_MODEL"])
     },
     email: {
-      configured: (hasValue("SMTP_HOST") && hasValue("SMTP_USER") && hasValue("SMTP_PASS") && hasValue("EMAIL_FROM"))
-        || (hasValue("SENDGRID_API_KEY") && hasValue("EMAIL_FROM")),
-      provider: hasValue("SENDGRID_API_KEY") && (env("EMAIL_PROVIDER") || "").toLowerCase() === "sendgrid" ? "sendgrid" : "smtp",
+      configured: emailProvider === "ses" ? hasValue("AWS_REGION") && hasValue("EMAIL_FROM")
+        : emailProvider === "sendgrid" ? hasValue("SENDGRID_API_KEY") && hasValue("EMAIL_FROM")
+          : hasValue("SMTP_HOST") && hasValue("SMTP_USER") && hasValue("SMTP_PASS") && hasValue("EMAIL_FROM"),
+      provider: emailProvider,
       host: env("SMTP_HOST"),
       from: env("EMAIL_FROM"),
-      config_values: configValues(["EMAIL_PROVIDER", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM", "SENDGRID_API_KEY"])
+      config_values: configValues(["EMAIL_PROVIDER", "AWS_REGION", "SMTP_HOST", "SMTP_PORT", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM", "SENDGRID_API_KEY"])
     },
     postgres: {
       configured: hasValue("DATABASE_URL") && env("DATABASE_URL").startsWith("postgresql://"),
@@ -152,6 +159,18 @@ export function integrationRuntimeStatus() {
   };
 }
 
+export function outboxEventEnvelope(event) {
+  return {
+    schema: "acme.rmm.outbox.v1",
+    event_id: event.id,
+    dispatch_key: event.dispatch_key,
+    aggregate_type: event.aggregate_type,
+    aggregate_id: event.aggregate_id,
+    event_type: event.event_type,
+    created_at: event.created_at || new Date().toISOString()
+  };
+}
+
 export async function publishOutboxEventToSqs(event) {
   const status = integrationRuntimeStatus().sqs;
   if (!status.configured) {
@@ -159,16 +178,7 @@ export async function publishOutboxEventToSqs(event) {
   }
   const { SQSClient, SendMessageCommand } = await import("@aws-sdk/client-sqs");
   const client = new SQSClient({ region: status.region || env("AWS_REGION") || env("AWS_DEFAULT_REGION") });
-  const envelope = {
-    schema: "acme.rmm.outbox.v1",
-    event_id: event.id,
-    dispatch_key: event.dispatch_key,
-    aggregate_type: event.aggregate_type,
-    aggregate_id: event.aggregate_id,
-    event_type: event.event_type,
-    created_at: event.created_at || new Date().toISOString(),
-    payload: event.payload || {}
-  };
+  const envelope = outboxEventEnvelope(event);
   const response = await client.send(new SendMessageCommand({
     QueueUrl: env("SQS_OUTBOX_QUEUE_URL"),
     MessageBody: JSON.stringify(envelope),
@@ -187,6 +197,10 @@ export async function sendEmail({ to, subject, text, html, attachments = [] }) {
     return { sent: false, provider: status.provider || "smtp", skipped: true, reason: "email_not_configured" };
   }
   try {
+    if (status.provider === "ses") {
+      return await new SesEmailProvider({ region: env("AWS_REGION"), from: env("EMAIL_FROM") })
+        .send({ to, subject, text, html, attachments });
+    }
     if (status.provider === "sendgrid") {
       const encodedAttachments = attachments.map((attachment) => {
         const content = attachment.content

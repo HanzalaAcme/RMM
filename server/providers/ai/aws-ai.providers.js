@@ -132,6 +132,7 @@ export class SageMakerScoringProvider {
   constructor({ env = process.env, client = null } = {}) {
     const root = awsAiConfig(env);
     this.config = root.sagemaker;
+    this.timeoutMs = Math.max(1000, Math.min(30000, Number(env.SAGEMAKER_TIMEOUT_MS || 5000)));
     this.client = client || new SageMakerRuntimeClient({ region: root.region });
   }
 
@@ -142,8 +143,9 @@ export class SageMakerScoringProvider {
       ContentType: "application/json",
       Accept: "application/json",
       Body: Buffer.from(JSON.stringify(payload))
-    }));
+    }), { abortSignal: AbortSignal.timeout(this.timeoutMs) });
     const raw = new TextDecoder().decode(response.Body || new Uint8Array());
+    if (raw.length > 262144) throw new Error("SageMaker response exceeds the ranking contract limit.");
     return {
       provider: "amazon-sagemaker",
       endpoint: this.config.endpointName,

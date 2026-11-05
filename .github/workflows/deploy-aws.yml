@@ -32,25 +32,42 @@ jobs:
       AWS_REGION: ${{ vars.AWS_REGION }}
       ECR_REPOSITORY: ${{ vars.ECR_REPOSITORY }}
       ECS_CLUSTER: ${{ vars.ECS_CLUSTER }}
-      ECS_SERVICE: ${{ vars.ECS_SERVICE }}
+      ECS_PUBLIC_SERVICE: ${{ vars.ECS_PUBLIC_SERVICE }}
+      ECS_PRIVATE_SERVICE: ${{ vars.ECS_PRIVATE_SERVICE }}
+      ECS_WORKER_SERVICE: ${{ vars.ECS_WORKER_SERVICE }}
       ECS_CONTAINER_NAME: ${{ vars.ECS_CONTAINER_NAME }}
       ECS_SUBNETS: ${{ vars.ECS_SUBNETS }}
       ECS_SECURITY_GROUPS: ${{ vars.ECS_SECURITY_GROUPS }}
       APP_HEALTHCHECK_URL: ${{ vars.APP_HEALTHCHECK_URL }}
+      STAFF_WORKSPACE_URL: ${{ vars.STAFF_WORKSPACE_URL }}
     steps:
       - uses: actions/checkout@v5
 
       - name: Validate deployment configuration
+        env:
+          AWS_DEPLOY_ROLE_ARN: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
         shell: bash
         run: |
           set -euo pipefail
-          for name in AWS_REGION ECR_REPOSITORY ECS_CLUSTER ECS_SERVICE ECS_CONTAINER_NAME ECS_SUBNETS ECS_SECURITY_GROUPS; do
+          for name in AWS_REGION ECR_REPOSITORY ECS_CLUSTER ECS_PUBLIC_SERVICE ECS_PRIVATE_SERVICE ECS_WORKER_SERVICE ECS_CONTAINER_NAME ECS_SUBNETS ECS_SECURITY_GROUPS STAFF_WORKSPACE_URL; do
             if [ -z "${!name:-}" ]; then
               echo "Missing GitHub environment variable: $name" >&2
               exit 1
             fi
           done
-          if [ -z "${{ secrets.AWS_DEPLOY_ROLE_ARN }}" ]; then
+          if [ "$AWS_REGION" != "eu-west-1" ]; then
+            echo "Approved AGH-RMM deployment region is eu-west-1 (Ireland)" >&2
+            exit 1
+          fi
+          if [[ "$STAFF_WORKSPACE_URL" != https://* ]]; then
+            echo "STAFF_WORKSPACE_URL must be an HTTPS URL for the private staff workspace" >&2
+            exit 1
+          fi
+          if [ "${{ inputs.environment }}" = production ] && [[ "${APP_HEALTHCHECK_URL:-}" != https://* ]]; then
+            echo "Production requires an HTTPS APP_HEALTHCHECK_URL for the public portal" >&2
+            exit 1
+          fi
+          if [ -z "${AWS_DEPLOY_ROLE_ARN:-}" ]; then
             echo "Missing GitHub environment secret: AWS_DEPLOY_ROLE_ARN" >&2
             exit 1
           fi
@@ -73,6 +90,8 @@ jobs:
           push: true
           provenance: true
           sbom: true
+          build-args: |
+            VITE_STAFF_WORKSPACE_URL=${{ env.STAFF_WORKSPACE_URL }}
           tags: |
             ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
             ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ inputs.environment }}
@@ -90,86 +109,11 @@ jobs:
           test -n "$DIGEST"
           echo "image=$REGISTRY/$ECR_REPOSITORY@$DIGEST" >> "$GITHUB_OUTPUT"
 
-      - name: Download active task definition
-        id: active-task
-        shell: bash
-        run: |
-          set -euo pipefail
-          active_task_definition="$(aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" --query 'services[0].taskDefinition' --output text)"
-          test -n "$active_task_definition"
-          test "$active_task_definition" != "None"
-          echo "arn=$active_task_definition" >> "$GITHUB_OUTPUT"
-          aws ecs describe-task-definition \
-            --task-definition "$active_task_definition" \
-            --query taskDefinition > task-definition.json
-          jq 'del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy)' \
-            task-definition.json > task-definition.clean.json
-
-      - id: render
-        uses: aws-actions/amazon-ecs-render-task-definition@v1
-        with:
-          task-definition: task-definition.clean.json
-          container-name: ${{ env.ECS_CONTAINER_NAME }}
-          image: ${{ steps.image.outputs.image }}
-
-      - name: Register task definition
-        shell: bash
-        run: |
-          set -euo pipefail
-          task_definition_arn="$(aws ecs register-task-definition \
-            --cli-input-json "file://${{ steps.render.outputs.task-definition }}" \
-            --query 'taskDefinition.taskDefinitionArn' --output text)"
-          echo "TASK_DEFINITION_ARN=$task_definition_arn" >> "$GITHUB_ENV"
-
-      - name: Run database migration
-        shell: bash
-        run: |
-          set -euo pipefail
-          subnet_json="$(printf '%s' "$ECS_SUBNETS" | jq -R 'split(",") | map(gsub("^\\s+|\\s+$"; ""))')"
-          sg_json="$(printf '%s' "$ECS_SECURITY_GROUPS" | jq -R 'split(",") | map(gsub("^\\s+|\\s+$"; ""))')"
-          network="$(jq -cn --argjson subnets "$subnet_json" --argjson groups "$sg_json" \
-            '{awsvpcConfiguration:{subnets:$subnets,securityGroups:$groups,assignPublicIp:"DISABLED"}}')"
-          overrides="$(jq -cn --arg name "$ECS_CONTAINER_NAME" \
-            '{containerOverrides:[{name:$name,command:["npm","run","migrate:postgres"]}]}')"
-          task_arn="$(aws ecs run-task --cluster "$ECS_CLUSTER" --launch-type FARGATE \
-            --task-definition "$TASK_DEFINITION_ARN" --network-configuration "$network" \
-            --overrides "$overrides" --query 'tasks[0].taskArn' --output text)"
-          test "$task_arn" != "None"
-          aws ecs wait tasks-stopped --cluster "$ECS_CLUSTER" --tasks "$task_arn"
-          exit_code="$(aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$task_arn" \
-            --query "tasks[0].containers[?name=='$ECS_CONTAINER_NAME'].exitCode | [0]" --output text)"
-          if [ "$exit_code" != "0" ]; then
-            aws ecs describe-tasks --cluster "$ECS_CLUSTER" --tasks "$task_arn"
-            exit 1
-          fi
-
-      - name: Deploy, verify, and roll back on failure
+      - name: Migrate and deploy public, private, and worker services
         env:
-          PREVIOUS_TASK_DEFINITION_ARN: ${{ steps.active-task.outputs.arn }}
+          IMAGE_URI: ${{ steps.image.outputs.image }}
         shell: bash
-        run: |
-          set -euo pipefail
-          aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" \
-            --task-definition "$TASK_DEFINITION_ARN" >/dev/null
-          deployment_failed=0
-          if ! aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"; then
-            deployment_failed=1
-          fi
-          if [ "$deployment_failed" -eq 0 ] && [ -n "${APP_HEALTHCHECK_URL:-}" ]; then
-            if ! curl --fail --silent --show-error --retry 12 --retry-all-errors \
-              --retry-delay 10 --max-time 20 "$APP_HEALTHCHECK_URL" >/dev/null; then
-              deployment_failed=1
-            fi
-          fi
-          if [ "$deployment_failed" -ne 0 ]; then
-            echo "Deployment verification failed; restoring $PREVIOUS_TASK_DEFINITION_ARN" >&2
-            aws ecs update-service --cluster "$ECS_CLUSTER" --service "$ECS_SERVICE" \
-              --task-definition "$PREVIOUS_TASK_DEFINITION_ARN" >/dev/null
-            aws ecs wait services-stable --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE"
-            aws ecs describe-services --cluster "$ECS_CLUSTER" --services "$ECS_SERVICE" \
-              --query 'services[0].events[0:10]' --output table
-            exit 1
-          fi
+        run: bash scripts/deploy-ecs-services.sh
 
       - name: Publish deployment summary
         shell: bash
@@ -179,6 +123,6 @@ jobs:
             echo "- Environment: ${{ inputs.environment }}"
             echo "- Commit: \`${{ github.sha }}\`"
             echo "- Image: \`${{ steps.image.outputs.image }}\`"
-            echo "- ECS cluster/service: \`$ECS_CLUSTER/$ECS_SERVICE\`"
-            echo "- Task definition: \`$TASK_DEFINITION_ARN\`"
+            echo "- ECS cluster: \`$ECS_CLUSTER\`"
+            echo "- Services: \`$ECS_PUBLIC_SERVICE\`, \`$ECS_PRIVATE_SERVICE\`, \`$ECS_WORKER_SERVICE\`"
           } >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,15 @@
+environment             = "production"
+public_zone_name        = "example.com"
+public_host             = "clients.example.com"
+origin_host             = "origin.example.com"
+private_host            = "staff.example.com"
+document_bucket_name   = "replace-with-globally-unique-document-bucket"
+transcript_bucket_name = "replace-with-globally-unique-transcript-bucket"
+ses_sender_email       = "notifications@example.com"
+bedrock_model_id       = "replace-with-approved-claude-inference-profile-id"
+bedrock_resume_model_id = "replace-with-approved-nova-inference-profile-id"
+# sagemaker_scoring_endpoint_name = "approved-ranking-endpoint"
+
+# Set only after the office network and public peer have been approved.
+# vpn_customer_gateway_ip = "203.0.113.10"
+# office_cidr             = "10.50.0.0/16"

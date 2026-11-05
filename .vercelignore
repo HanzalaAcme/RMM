@@ -15,3 +15,8 @@ tmp/
 *.sqlite-shm
 *.sqlite-wal
 node_modules/
+infra/aws/
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan

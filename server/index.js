@@ -11,6 +11,10 @@ import { z } from "zod";
 import { databaseDescription, getDb, insert, json, nowIso, parseJson, update } from "./db.js";
 import { generateAssistantJson, generateMatchExplanation, integrationRuntimeStatus, publishOutboxEventToSqs, sendEmail, sendOfferForSignature, testPostgresConnection } from "./integrations.js";
 import { createDocumentStorageProvider } from "./services/document.service.js";
+import { createAwsOutboxConsumer } from "./services/aws-outbox-consumer.service.js";
+import { SageMakerScoringProvider } from "./providers/ai/aws-ai.providers.js";
+import { scoreWithSageMaker } from "./services/ai/sagemaker-ranking.service.js";
+import { resolveRuntimeRole, runtimeRoleMiddleware } from "./runtime-role.js";
 import { canSeeCandidatePii, maskAuditPayload, maskCandidateRecord, maskEmail, maskOfferRecord, maskPhone } from "./services/pii-masking.service.js";
 import { providerReadiness } from "./services/provider-readiness.service.js";
 import { createTwilioNotificationProvider } from "./services/notification.service.js";
@@ -47,6 +51,7 @@ dotenv.config({ path: path.resolve(__dirname, "..", ".env.local"), override: fal
 dotenv.config({ path: path.resolve(__dirname, "..", ".env"), override: false, quiet: true });
 
 const app = express();
+const runtimeRole = resolveRuntimeRole();
 const db = getDb();
 const port = Number(process.env.PORT || 4141);
 const isDirectNodeEntrypoint = process.argv[1] && path.resolve(process.argv[1]) === __filename;
@@ -149,6 +154,7 @@ const upload = multer({
 
 app.use(correlationMiddleware);
 app.use(securityHeadersMiddleware);
+app.use(runtimeRoleMiddleware(runtimeRole));
 app.use(noStoreApiMiddleware);
 app.use(corsAllowlistMiddleware);
 app.use(express.json({
@@ -1052,6 +1058,9 @@ function rateLimitMiddleware(req, res, next) {
 }
 
 function requireAuth(req, res, next) {
+  // The container serves the web shell as well as the API. Page assets and
+  // client-side routes must load before an API session exists.
+  if (!req.path.startsWith("/api/")) return next();
   const publicPaths = [
     "/api/health",
     "/api/ready",
@@ -1082,6 +1091,7 @@ function requireAuth(req, res, next) {
 }
 
 function requireTenantContext(req, res, next) {
+  if (!req.path.startsWith("/api/")) return next();
   if (req.path.startsWith("/api/webhooks/")) return next();
   if (req.path.startsWith("/api/candidate/ai-screening/")) {
     const installedTenant = one("SELECT id FROM tenants ORDER BY id LIMIT 1");
@@ -1512,8 +1522,8 @@ async function dispatchServiceEmailOutbox({ limit = 10, req = null } = {}) {
     try {
       let attachments = [];
       if (payload.attachment?.storage_path) {
-        if (payload.attachment.storage_provider === "vercel-blob") {
-          const provider = documentProviderFor("vercel-blob");
+        if (["vercel-blob", "s3"].includes(payload.attachment.storage_provider)) {
+          const provider = documentProviderFor(payload.attachment.storage_provider);
           const object = await provider.getObject({ storagePath: payload.attachment.storage_path });
           attachments = [{
             filename: payload.attachment.name,
@@ -1543,7 +1553,7 @@ async function dispatchServiceEmailOutbox({ limit = 10, req = null } = {}) {
       }, "id = ?", [row.id]);
       if (req) {
         providerCallLog(req, {
-          provider_key: "smtp-email",
+          provider_key: integrationRuntimeStatus().email.provider === "ses" ? "aws-ses" : "smtp-email",
           operation: row.event_type,
           status: delivery.sent ? "sent" : delivery.skipped ? "skipped" : "failed",
           latency_ms: Date.now() - started,
@@ -1568,7 +1578,7 @@ async function dispatchServiceEmailOutbox({ limit = 10, req = null } = {}) {
       }, "id = ?", [row.id]);
       if (req) {
         providerCallLog(req, {
-          provider_key: "smtp-email",
+          provider_key: integrationRuntimeStatus().email.provider === "ses" ? "aws-ses" : "smtp-email",
           operation: row.event_type,
           status: "failed",
           latency_ms: Date.now() - started,
@@ -5250,6 +5260,7 @@ function applyRankProbabilities(results) {
 async function rankRequisition(requisitionId, req, optimizerSettings = optimizerSettingsFromBody()) {
   const detail = requisitionDetail(requisitionId, roleFromReq(req));
   if (!detail) return null;
+  const scoringProvider = process.env.SAGEMAKER_ENABLED === "true" ? new SageMakerScoringProvider() : null;
   const activeModel = one("SELECT * FROM model_registry WHERE tenant_id = ? AND is_active = 1 ORDER BY id DESC LIMIT 1", tenantId());
   const policy = {
     protected_features_excluded: ["age", "gender", "religion", "nationality", "marital_status", "photo", "name"],
@@ -5262,9 +5273,9 @@ async function rankRequisition(requisitionId, req, optimizerSettings = optimizer
   const runId = insert(db, "recommendation_runs", {
     tenant_id: tenantId(),
     requisition_id: Number(requisitionId),
-    model_name: activeModel?.model_name || "rules-ranker",
+    model_name: scoringProvider?.config.configured ? "sagemaker-scoring" : activeModel?.model_name || "rules-ranker",
     model_version: activeModel?.model_version || "2026.05-rules-v1",
-    mode: activeModel?.mode || "deterministic",
+    mode: scoringProvider?.config.configured ? "external-inference" : activeModel?.mode || "deterministic",
     created_by_user_id: req.auth?.user_id || actorId(req),
     created_at: nowIso()
   });
@@ -5314,7 +5325,44 @@ async function rankRequisition(requisitionId, req, optimizerSettings = optimizer
       + optimizerSettings.weights.semantic_resume_match * semanticMatch
       + optimizerSettings.weights.resume_recency * recencyScore
       - budgetPenalty;
-    const score = hardFailures.length ? Math.min(49, Math.round(raw)) : Math.max(0, Math.min(100, Math.round(raw)));
+    const baselineScore = hardFailures.length ? Math.min(49, Math.round(raw)) : Math.max(0, Math.min(100, Math.round(raw)));
+    const modelStarted = Date.now();
+    const modelScore = await scoreWithSageMaker({
+      provider: scoringProvider,
+      baselineScore,
+      hardFailures,
+      features: {
+        skills_match: skillsMatch,
+        experience_fit: experienceFit,
+        assessment_score: assessmentScore,
+        profile_quality: profileQuality,
+        semantic_match: semanticMatch,
+        resume_recency: recencyScore,
+        budget_penalty: Math.round(budgetPenalty)
+      }
+    });
+    const score = modelScore.score;
+    if (scoringProvider) {
+      providerCallLog(req, {
+        provider_key: "amazon-sagemaker",
+        operation: "recommendation.score",
+        status: modelScore.source === "sagemaker" ? "completed" : modelScore.errorCode ? "failed" : "skipped",
+        latency_ms: Date.now() - modelStarted,
+        error_code: modelScore.errorCode
+      });
+      recordAiUsage(db, {
+        tenantId: tenantId(),
+        feature: "recommendation.scoring",
+        entityType: "application",
+        entityId: application.id,
+        model: modelScore.modelVersion || scoringProvider.config.endpointName || "deterministic-fallback",
+        requestId: modelScore.requestId || null,
+        latencyMs: Date.now() - modelStarted,
+        status: modelScore.source === "sagemaker" ? "completed" : "fallback",
+        errorCode: modelScore.errorCode,
+        metadata: { run_id: runId, requisition_id: Number(requisitionId), human_review_required: true }
+      });
+    }
     const topFactors = [
         { factor: "skills_match", value: skillsMatch, weight: optimizerSettings.weights.skills_match },
         { factor: "experience_fit", value: experienceFit, weight: optimizerSettings.weights.experience_fit },
@@ -5341,7 +5389,10 @@ async function rankRequisition(requisitionId, req, optimizerSettings = optimizer
       advanced_scoring: {
         ensemble: "semantic-vector + weighted-feature-rank-fusion",
         semantic_mode: policy.semantic_match_mode,
-        protected_feature_policy: "excluded_before_scoring"
+        protected_feature_policy: "excluded_before_scoring",
+        score_source: modelScore.source,
+        model_version: modelScore.modelVersion,
+        fallback_code: modelScore.errorCode
       }
     };
     const confidence = calibratedRecommendationConfidence({
@@ -5432,7 +5483,9 @@ async function rankRequisition(requisitionId, req, optimizerSettings = optimizer
   audit(req, "RecommendationRun", runId, "ranked", null, { requisition_id: Number(requisitionId), result_count: results.length });
   return {
     run_id: runId,
-    model: activeModel ? { name: activeModel.model_name, version: activeModel.model_version, mode: activeModel.mode } : { name: "rules-ranker", version: "2026.05-rules-v1", mode: "deterministic" },
+    model: scoringProvider?.config.configured
+      ? { name: "sagemaker-scoring", version: "endpoint-managed", mode: "external-inference-with-deterministic-fallback" }
+      : activeModel ? { name: activeModel.model_name, version: activeModel.model_version, mode: activeModel.mode } : { name: "rules-ranker", version: "2026.05-rules-v1", mode: "deterministic" },
     policy,
     results
   };
@@ -15251,6 +15304,11 @@ app.post("/api/webhooks/:provider", (req, res) => {
 });
 
 const distDir = path.resolve(__dirname, "..", "dist");
+app.get("/runtime-config.js", (_req, res) => {
+  res.type("application/javascript");
+  res.set("Cache-Control", "no-store");
+  res.send(`window.__RMM_RUNTIME_ROLE__=${JSON.stringify(runtimeRole)};`);
+});
 if (existsSync(distDir)) {
   app.use(express.static(distDir));
   app.get(/^\/(?!api\/).*/, (_req, res) => {
@@ -15281,7 +15339,10 @@ app.use((error, req, res, _next) => {
 });
 
 let outboxWorkerBusy = false;
-const outboxWorkerEnabled = !isVercelRuntime && process.env.RMM_OUTBOX_WORKER !== "false";
+const awsOutboxConsumer = runtimeRole === "worker" ? createAwsOutboxConsumer() : null;
+const outboxWorkerEnabled = !isVercelRuntime
+  && process.env.RMM_OUTBOX_WORKER !== "false"
+  && (runtimeRole === "worker" || runtimeRole === "combined");
 const outboxWorkerIntervalMs = Number(process.env.RMM_OUTBOX_INTERVAL_MS || 30_000);
 const outboxWorkerBatchSize = Number(process.env.RMM_OUTBOX_BATCH_SIZE || 10);
 
@@ -15293,6 +15354,10 @@ if (outboxWorkerEnabled) {
       await dispatchServiceEmailOutbox({ limit: outboxWorkerBatchSize });
       await dispatchPlannerEmailReminders({ limit: outboxWorkerBatchSize });
       await dispatchDueManagementReports({ limit: outboxWorkerBatchSize });
+      if (awsOutboxConsumer) {
+        const delivery = await awsOutboxConsumer.drain({ limit: outboxWorkerBatchSize });
+        if (delivery.failed) console.warn("AWS outbox delivery deferred", { failed: delivery.failed, received: delivery.received });
+      }
     } catch (error) {
       console.warn("Outbox worker dispatch failed:", error?.message || error);
     } finally {

@@ -21,3 +21,8 @@ export function bedrockConfig(env = process.env) {
     temperature: Number(env.BEDROCK_TEMPERATURE || 0.1)
   };
 }
+
+export function resumeBedrockEnvironment(env = process.env) {
+  const modelId = String(env.BEDROCK_RESUME_MODEL_ID || "").trim();
+  return modelId ? { ...env, BEDROCK_MODEL_ID: modelId } : env;
+}

@@ -1,7 +1,7 @@
 variable "aws_region" {
   description = "AWS region for the RMM deployment."
   type        = string
-  default     = "me-central-1"
+  default     = "eu-west-1"
 }
 
 variable "environment" {
@@ -21,8 +21,9 @@ variable "vpc_cidr_block" {
 }
 
 variable "alb_arn" {
-  description = "ARN of the internet-facing Application Load Balancer to protect with WAF."
+  description = "ARN of the public ALB, or empty when the application stack associates the Web ACL."
   type        = string
+  default     = ""
 }
 
 variable "app_port" {

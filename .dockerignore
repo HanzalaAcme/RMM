@@ -2,6 +2,10 @@
 .github
 .codex
 .vercel
+infra/aws
+**/.terraform
+tests
+server/tests
 .env
 .env.*
 !.env.example

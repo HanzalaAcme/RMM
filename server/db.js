@@ -61,6 +61,13 @@ export function getDb() {
 
 function ensureRuntimeMigrations(dbRef) {
   if (dbRef.dialect === "postgres") {
+    dbRef.exec(`
+      CREATE TABLE IF NOT EXISTS service_approval_policies (
+        tenant_id BIGINT PRIMARY KEY REFERENCES tenants(id) ON DELETE CASCADE,
+        policy_json TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    `);
     dbRef.exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT");
     dbRef.exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS job_title TEXT");
     dbRef.exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_salt TEXT");

@@ -155,12 +155,12 @@ export const PROVIDER_CATALOG = [
   },
   {
     key: "smtp",
-    name: "SMTP / SendGrid Email",
+    name: "Amazon SES / SMTP / SendGrid Email",
     category: "Messaging",
     adapter_contract: "IEmailProvider",
     feature_flag: null,
     local_mode: "notification outbox and disabled-send safety",
-    env_groups: [["SMTP_HOST", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM"], ["SENDGRID_API_KEY", "EMAIL_FROM"]]
+    env_groups: [["EMAIL_PROVIDER", "AWS_REGION", "EMAIL_FROM"], ["SMTP_HOST", "SMTP_USER", "SMTP_PASS", "EMAIL_FROM"], ["SENDGRID_API_KEY", "EMAIL_FROM"]]
   },
   {
     key: "docusign",

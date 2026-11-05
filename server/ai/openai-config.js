@@ -8,7 +8,8 @@ function hasUsableValue(env, name) {
 }
 
 export function openAiConfig(env = process.env) {
-  const enabled = envValue(env, "OPENAI_ENABLED") === "true" || hasUsableValue(env, "OPENAI_API_KEY");
+  const awsNativeOnly = envValue(env, "RMM_AWS_NATIVE_ONLY") === "true";
+  const enabled = !awsNativeOnly && (envValue(env, "OPENAI_ENABLED") === "true" || hasUsableValue(env, "OPENAI_API_KEY"));
   return {
     enabled,
     configured: enabled && hasUsableValue(env, "OPENAI_API_KEY"),

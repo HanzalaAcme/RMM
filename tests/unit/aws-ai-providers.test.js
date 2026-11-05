@@ -7,7 +7,9 @@ import {
   TranscribeInterviewProvider
 } from "../../server/providers/ai/aws-ai.providers.js";
 import { awsAiConfig } from "../../server/ai/aws-ai-config.js";
+import { openAiConfig } from "../../server/ai/openai-config.js";
 import { BedrockAiProvider } from "../../server/providers/ai/bedrock.provider.js";
+import { resumeBedrockEnvironment } from "../../server/ai/bedrock-config.js";
 
 const env = {
   AWS_REGION: "me-central-1",
@@ -22,6 +24,7 @@ const env = {
 };
 
 const config = awsAiConfig(env);
+assert.equal(resumeBedrockEnvironment({ BEDROCK_MODEL_ID: "claude", BEDROCK_RESUME_MODEL_ID: "nova-pro" }).BEDROCK_MODEL_ID, "nova-pro");
 assert.equal(config.textract.configured, true);
 assert.equal(config.comprehend.configured, true);
 assert.equal(config.transcribe.configured, true);
@@ -88,6 +91,7 @@ assert.deepEqual((await sagemaker.score({ candidate_id: 42 })).result, { score: 
 const disabled = awsAiConfig({ AWS_REGION: "me-central-1" });
 assert.equal(disabled.textract.configured, false);
 assert.equal(disabled.sagemaker.configured, false);
+assert.equal(openAiConfig({ OPENAI_API_KEY: "sk-test", RMM_AWS_NATIVE_ONLY: "true" }).configured, false);
 
 let bedrockCommand;
 const bedrock = new BedrockAiProvider({

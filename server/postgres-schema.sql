@@ -11,6 +11,12 @@ CREATE TABLE IF NOT EXISTS tenants (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS service_approval_policies (
+  tenant_id BIGINT PRIMARY KEY,
+  policy_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS companies (
   id BIGSERIAL PRIMARY KEY,
   tenant_id BIGINT NOT NULL,
@@ -1848,6 +1854,14 @@ CREATE INDEX IF NOT EXISTS idx_requisitions_tenant_status_updated ON requisition
 CREATE INDEX IF NOT EXISTS idx_audit_tenant_created ON audit_logs(tenant_id, created_at DESC, id DESC);
 
 CREATE INDEX IF NOT EXISTS idx_notifications_tenant_user_created ON notifications(tenant_id, user_id, created_at DESC, id DESC);
+
+
+DO $$
+BEGIN
+  ALTER TABLE service_approval_policies ADD CONSTRAINT fk_service_approval_policies_tenant_id_tenants
+    FOREIGN KEY (tenant_id) REFERENCES tenants(id) ON DELETE CASCADE;
+EXCEPTION WHEN duplicate_object THEN NULL;
+END $$;
 
 
 DO $$

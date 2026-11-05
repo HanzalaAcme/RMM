@@ -18,12 +18,12 @@
     "vercel:check": "npm run build && node --no-warnings scripts/vercel-smoke.js",
     "vercel:check:prod": "npm run build && node --no-warnings scripts/vercel-smoke.js --production",
     "preview": "vite preview --host 127.0.0.1",
-    "test": "node --no-warnings tests/unit/services.test.js && node --no-warnings tests/unit/aws-ai-providers.test.js && node --no-warnings tests/unit/resume-parser.test.js && node --no-warnings server/tests/api-smoke.test.js && node --no-warnings server/tests/requisition-create-regression.test.js && node --no-warnings server/tests/planner-regression.test.js && node --no-warnings server/tests/security-access.test.js && node --no-warnings server/tests/recruitment-services-shell.test.js && node --no-warnings server/tests/recruitment-services-foundation.test.js && node --no-warnings server/tests/recruitment-services-assignment.test.js && node --no-warnings server/tests/recruitment-services-delivery.test.js && node --no-warnings server/tests/recruitment-services-finance.test.js && npm run test:ui",
+    "test": "node --no-warnings tests/unit/runtime-role.test.js && node --no-warnings tests/unit/aws-outbox-consumer.test.js && node --no-warnings tests/unit/ses-email.test.js && node --no-warnings tests/unit/sagemaker-ranking.test.js && node --no-warnings tests/unit/services.test.js && node --no-warnings tests/unit/aws-ai-providers.test.js && node --no-warnings tests/unit/resume-parser.test.js && node --no-warnings server/tests/api-smoke.test.js && node --no-warnings server/tests/requisition-create-regression.test.js && node --no-warnings server/tests/planner-regression.test.js && node --no-warnings server/tests/ai-agents-workflow.test.js && node --no-warnings server/tests/client-contract-decision.test.js && node --no-warnings server/tests/approval-policy-persistence.test.js && node --no-warnings server/tests/security-access.test.js && node --no-warnings server/tests/recruitment-services-shell.test.js && node --no-warnings server/tests/recruitment-services-foundation.test.js && node --no-warnings server/tests/recruitment-services-assignment.test.js && node --no-warnings server/tests/recruitment-services-delivery.test.js && node --no-warnings server/tests/recruitment-services-finance.test.js && npm run test:ui",
     "test:resume-parser": "node --no-warnings tests/unit/resume-parser.test.js",
     "test:ui": "vitest run --environment jsdom tests/react",
     "test:e2e": "playwright test",
     "test:security": "node --no-warnings server/tests/security-access.test.js",
-    "test:api": "node --no-warnings server/tests/api-smoke.test.js && node --no-warnings server/tests/requisition-create-regression.test.js && node --no-warnings server/tests/planner-regression.test.js && node --no-warnings server/tests/ai-agents-workflow.test.js && node --no-warnings server/tests/recruitment-services-shell.test.js && node --no-warnings server/tests/recruitment-services-foundation.test.js && node --no-warnings server/tests/recruitment-services-assignment.test.js && node --no-warnings server/tests/recruitment-services-delivery.test.js && node --no-warnings server/tests/recruitment-services-finance.test.js && node --no-warnings server/tests/client-contract-decision.test.js",
+    "test:api": "node --no-warnings server/tests/api-smoke.test.js && node --no-warnings server/tests/requisition-create-regression.test.js && node --no-warnings server/tests/planner-regression.test.js && node --no-warnings server/tests/ai-agents-workflow.test.js && node --no-warnings server/tests/recruitment-services-shell.test.js && node --no-warnings server/tests/recruitment-services-foundation.test.js && node --no-warnings server/tests/recruitment-services-assignment.test.js && node --no-warnings server/tests/recruitment-services-delivery.test.js && node --no-warnings server/tests/recruitment-services-finance.test.js && node --no-warnings server/tests/client-contract-decision.test.js && node --no-warnings server/tests/approval-policy-persistence.test.js",
     "migrate:mysql": "node --no-warnings scripts/migrate.js mysql --dry-run",
     "migrate:postgres": "node --no-warnings scripts/migrate.js postgres",
     "migrate:postgres:dry-run": "node --no-warnings scripts/migrate.js postgres --dry-run",
@@ -54,13 +54,15 @@
     "@aws-sdk/client-bedrock-agent-runtime": "^3.1095.0",
     "@aws-sdk/client-bedrock-runtime": "^3.1081.0",
     "@aws-sdk/client-comprehend": "^3.1095.0",
+    "@aws-sdk/client-eventbridge": "^3.1162.0",
     "@aws-sdk/client-s3": "^3.1081.0",
     "@aws-sdk/client-sagemaker-runtime": "^3.1095.0",
+    "@aws-sdk/client-sesv2": "^3.1162.0",
     "@aws-sdk/client-sqs": "^3.1081.0",
     "@aws-sdk/client-textract": "^3.1095.0",
     "@aws-sdk/client-transcribe": "^3.1095.0",
     "@aws-sdk/s3-request-presigner": "^3.1081.0",
-    "@vercel/blob": "^2.4.1",
+    "@vercel/blob": "2.4.0",
     "docusign-esign": "^9.0.0",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
@@ -68,24 +70,32 @@
     "lucide-react": "^0.561.0",
     "mammoth": "^1.12.0",
     "morgan": "^1.10.1",
-    "multer": "^2.1.1",
-    "nodemailer": "^10.0.16",
+    "multer": "2.5.0",
+    "nodemailer": "10.3.1",
     "openai": "^6.38.0",
     "pdf-parse": "^2.4.5",
     "pdfkit": "^0.19.1",
     "pg": "^8.21.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
-    "zod": "^4.1.13"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@playwright/test": "^1.60.0",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
     "@vitejs/plugin-react": "^5.2.0",
-    "concurrently": "^9.2.4",
+    "concurrently": "^9.2.5",
     "jsdom": "^29.1.1",
-    "vite": "^7.3.6",
-    "vitest": "^4.1.8"
+    "vite": "^7.3.7",
+    "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "body-parser": "2.4.0",
+    "follow-redirects": "1.16.2",
+    "qs": "6.17.1",
+    "@vercel/blob": {
+      "undici": "6.29.1"
+    }
   }
 }

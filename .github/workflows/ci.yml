@@ -15,6 +15,22 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  terraform-validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: 1.16.6
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive infra/aws
+      - name: Initialize provider schemas without an AWS backend
+        working-directory: infra/aws/application
+        run: terraform init -backend=false -input=false
+      - name: Validate Ireland application stack
+        working-directory: infra/aws/application
+        run: terraform validate -no-color
+
   build-test:
     runs-on: ubuntu-latest
     services:

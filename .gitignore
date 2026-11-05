@@ -21,3 +21,10 @@ tmp_*.txt
 !.env.aws.example
 
 .vercel
+.terraform/
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+crash.log

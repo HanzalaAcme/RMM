@@ -1323,10 +1323,6 @@ export function createRecruitmentServicesRouter({
     return salesClientScope(req, alias);
   }
 
-  function approvalPolicyPath(req) {
-    return path.resolve(process.cwd(), "data", "service-approval-policies", `${currentTenant(req)}.json`);
-  }
-
   function mergeApprovalPolicy(base, override) {
     return Object.fromEntries(Object.entries(base).map(([area, actions]) => [
       area,
@@ -1336,16 +1332,22 @@ export function createRecruitmentServicesRouter({
 
   function readApprovalPolicy(req) {
     try {
-      return mergeApprovalPolicy(defaultApprovalPolicy, JSON.parse(fs.readFileSync(approvalPolicyPath(req), "utf8")));
+      const row = one("SELECT policy_json FROM service_approval_policies WHERE tenant_id = ?", currentTenant(req));
+      return mergeApprovalPolicy(defaultApprovalPolicy, parseJson(row?.policy_json, {}));
     } catch {
       return defaultApprovalPolicy;
     }
   }
 
   function writeApprovalPolicy(req, policy) {
-    const filePath = approvalPolicyPath(req);
-    fs.mkdirSync(path.dirname(filePath), { recursive: true });
-    fs.writeFileSync(filePath, JSON.stringify(policy, null, 2));
+    one(`
+      INSERT INTO service_approval_policies (tenant_id, policy_json, updated_at)
+      VALUES (?, ?, ?)
+      ON CONFLICT (tenant_id) DO UPDATE SET
+        policy_json = EXCLUDED.policy_json,
+        updated_at = EXCLUDED.updated_at
+      RETURNING tenant_id
+    `, currentTenant(req), json(policy), nowIso());
     return policy;
   }
 
