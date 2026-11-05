@@ -10,6 +10,7 @@ process.env.RMM_TEST_SCHEMA = path.join(mkdtempSync(path.join(os.tmpdir(), "rmm-
 process.env.RMM_SUPPRESS_LISTEN = "true";
 process.env.RMM_OUTBOX_WORKER = "false";
 process.env.RMM_ENABLE_DEV_AUTH = "true";
+process.env.RMM_SEED_DEMO = "false";
 delete process.env.SMTP_HOST;
 delete process.env.SENDGRID_API_KEY;
 

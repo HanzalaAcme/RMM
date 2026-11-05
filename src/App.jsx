@@ -2559,6 +2559,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
 }
 
 export default function App() {
+  const mainShellRef = useRef(null);
   const mainContentScrollRef = useRef(null);
   const [routeState, setRouteState] = useState(() => parseAppRoute());
   const [active, setActive] = useState(() => parseAppRoute().module);
@@ -2645,6 +2646,13 @@ export default function App() {
     if (!scroller || Math.abs(event.deltaY) < 1 || shouldLetNestedScroll(event.target, event.deltaY, scroller)) return;
     if (scrollMainContent(scroller, event.deltaY)) event.preventDefault();
   }, []);
+
+  useEffect(() => {
+    const shell = mainShellRef.current;
+    if (!shell) return undefined;
+    shell.addEventListener("wheel", relayWheelToMainScroll, { capture: true, passive: false });
+    return () => shell.removeEventListener("wheel", relayWheelToMainScroll, { capture: true });
+  }, [relayWheelToMainScroll]);
 
   const relayKeyboardToMainScroll = useCallback((event) => {
     const scroller = mainContentScrollRef.current;
@@ -3666,10 +3674,10 @@ export default function App() {
       {navOpen && <button className="mobile-nav-scrim" type="button" aria-label="Close navigation" onClick={() => setNavOpen(false)} />}
       <Sidebar active={active} setActive={navigateForRole} role={role} open={navOpen} onClose={() => setNavOpen(false)} />
       <main
+        ref={mainShellRef}
         className="main-shell"
         id="main-content"
         tabIndex={-1}
-        onWheelCapture={relayWheelToMainScroll}
         onKeyDownCapture={relayKeyboardToMainScroll}
       >
         <CommandBar

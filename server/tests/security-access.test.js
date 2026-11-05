@@ -163,6 +163,9 @@ try {
   const candidateCookie = `rmm_session=${encodeURIComponent(candidateToken)}`;
   const recruiterCookie = `rmm_session=${encodeURIComponent(recruiterToken)}`;
 
+  const careerJobs = await fetch(`http://127.0.0.1:${port}/api/careers/jobs`);
+  assert.equal(careerJobs.status, 200, "public career jobs must load against PostgreSQL");
+
   const staffOnly = await fetch(`http://127.0.0.1:${port}/api/candidates`, { headers: { cookie: candidateCookie } });
   assert.equal(staffOnly.status, 403, "candidate session must be blocked from staff candidate directory");
   assert.equal((await staffOnly.json()).error.code, "STAFF_ACCESS_REQUIRED");

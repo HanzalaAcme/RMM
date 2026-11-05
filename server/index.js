@@ -2302,10 +2302,10 @@ function careerJobRows() {
     WHERE r.tenant_id = ?
       AND jp.channel = 'Career Site'
       AND jp.status = 'Published'
-      AND (jp.expires_at IS NULL OR jp.expires_at > CURRENT_TIMESTAMP)
+      AND (jp.expires_at IS NULL OR jp.expires_at > ?)
       AND r.status NOT IN ('Cancelled', 'Closed')
     ORDER BY jp.posted_at DESC, r.target_start_date
-  `, installedTenant.id).map((job) => {
+  `, installedTenant.id, nowIso()).map((job) => {
     const content = parseJson(job.content_json, {});
     return {
       ...job,
