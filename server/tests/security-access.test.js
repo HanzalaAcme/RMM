@@ -111,6 +111,54 @@ assert.ok(adminUser?.id, "seeded admin user should exist");
 const adminToken = "admin-security-session-token";
 createSession({ token: adminToken, actorType: "staff", userId: adminUser.id });
 
+const serviceTestAt = nowIso();
+const serviceClientId = insert(db, "service_clients", {
+  tenant_id: tenant.id,
+  client_code: "SVC-CLI-SECURITY-DETAIL",
+  name: "Security Detail Client",
+  industry: "Technology",
+  region: "UAE",
+  status: "Active",
+  metadata_json: json({}),
+  created_at: serviceTestAt,
+  updated_at: serviceTestAt
+});
+function seedServiceRequirement(code) {
+  return insert(db, "service_requirements", {
+    tenant_id: tenant.id,
+    service_client_id: serviceClientId,
+    requirement_code: code,
+    title: "Security Detail Requirement",
+    department: "Technology",
+    location: "Dubai, UAE",
+    headcount: 1,
+    priority: "Medium",
+    status: "Approved for Recruitment",
+    required_skills_json: json(["Testing"]),
+    experience_level: "Mid",
+    work_mode: "Hybrid",
+    currency: "AED",
+    fulfillment_strategy_json: json({}),
+    risk_summary_json: json({}),
+    created_at: serviceTestAt,
+    updated_at: serviceTestAt
+  });
+}
+const assignedServiceRequirementId = seedServiceRequirement("SVC-REQ-SECURITY-ASSIGNED");
+const unassignedServiceRequirementId = seedServiceRequirement("SVC-REQ-SECURITY-UNASSIGNED");
+insert(db, "service_recruiter_assignments", {
+  tenant_id: tenant.id,
+  service_requirement_id: assignedServiceRequirementId,
+  primary_recruiter_id: recruiterUser.id,
+  priority: "Medium",
+  status: "Active",
+  workload_snapshot_json: json({}),
+  recommendation_json: json({}),
+  assigned_at: serviceTestAt,
+  created_at: serviceTestAt,
+  updated_at: serviceTestAt
+});
+
 const company = db.prepare("SELECT id FROM companies WHERE tenant_id = ? ORDER BY id LIMIT 1").get(tenant.id);
 const interviewerRole = db.prepare("SELECT id FROM roles WHERE name = 'Interviewer' LIMIT 1").get() || {
   id: insert(db, "roles", { code: "INTERVIEWER_TEST", name: "Interviewer" })
@@ -169,6 +217,14 @@ try {
   const staffOnly = await fetch(`http://127.0.0.1:${port}/api/candidates`, { headers: { cookie: candidateCookie } });
   assert.equal(staffOnly.status, 403, "candidate session must be blocked from staff candidate directory");
   assert.equal((await staffOnly.json()).error.code, "STAFF_ACCESS_REQUIRED");
+
+  const assignedDetail = await fetch(`http://127.0.0.1:${port}/api/records/service_requirement/${assignedServiceRequirementId}`, { headers: { cookie: recruiterCookie } });
+  assert.equal(assignedDetail.status, 200, "recruiter must open an assigned service requirement");
+  assert.equal((await assignedDetail.json()).record.id, assignedServiceRequirementId);
+  const unassignedDetail = await fetch(`http://127.0.0.1:${port}/api/records/service_requirement/${unassignedServiceRequirementId}`, { headers: { cookie: recruiterCookie } });
+  assert.equal(unassignedDetail.status, 404, "recruiter must not open an unassigned service requirement");
+  const recruiterClientDetail = await fetch(`http://127.0.0.1:${port}/api/records/service_client/${serviceClientId}`, { headers: { cookie: recruiterCookie } });
+  assert.equal(recruiterClientDetail.status, 403, "recruiter requirement access must not grant client record access");
 
   const ownWorkspace = await fetch(`http://127.0.0.1:${port}/api/candidate/me`, { headers: { cookie: candidateCookie } });
   assert.equal(ownWorkspace.status, 200, "candidate session should access own workspace");

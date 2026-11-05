@@ -825,7 +825,7 @@ export function createWorkspaceRouter({
     if (auditTypes.has(type) && !["Admin", "Divisional Manager"].includes(role)) {
       return res.status(403).json({ error: "Audit record access requires an authorized leadership role" });
     }
-    if (serviceTypes.has(type) && !["Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager", "Finance"].includes(role)) {
+    if (serviceTypes.has(type) && !["Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager", "Finance"].includes(role) && !(role === "Recruiter" && type === "service_requirement")) {
       return res.status(403).json({ error: "Service record access is not permitted for this role" });
     }
     if (financeTypes.has(type) && !["Admin", "Divisional Manager", "Finance"].includes(role)) {
@@ -947,12 +947,20 @@ export function createWorkspaceRouter({
       });
     }
     if (type === "service_requirement") {
+      const recruiterScope = role === "Recruiter" ? `
+          AND sr.status NOT IN ('Pending Client Registration Approval', 'Archived Registration Draft', 'Draft', 'Submitted', 'Sales Review', 'Clarification Required', 'Clarification Response', 'Client Rejection Response', 'On Hold')
+          AND EXISTS (
+            SELECT 1 FROM service_recruiter_assignments sra
+            WHERE sra.tenant_id = sr.tenant_id
+              AND sra.service_requirement_id = sr.id
+              AND (sra.primary_recruiter_id = ? OR sra.sourcer_id = ? OR sra.secondary_recruiter_id = ?)
+          )` : "";
       const record = one(`
         SELECT sr.*, sc.name AS service_client_name, sc.client_code
         FROM service_requirements sr
         JOIN service_clients sc ON sc.id = sr.service_client_id
-        WHERE sr.tenant_id = ? AND sr.id = ?
-      `, tenantId(), id);
+        WHERE sr.tenant_id = ? AND sr.id = ? ${recruiterScope}
+      `, tenantId(), id, ...(role === "Recruiter" ? [actorId(req), actorId(req), actorId(req)] : []));
       if (!record) return res.status(404).json({ error: "Record not found" });
       return res.json({
         type,

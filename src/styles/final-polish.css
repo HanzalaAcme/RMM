@@ -1739,6 +1739,17 @@ body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-gr
   overflow-wrap: anywhere !important;
 }
 
+/* The AI scoring sidebar is narrower than a full record panel: stack long values below their labels. */
+.focused-layout .cv-optimizer-detail-layout .candidate-profile-facts > .operational-fact-card {
+  grid-template-columns: 42px minmax(0, 1fr) !important;
+}
+
+.focused-layout .cv-optimizer-detail-layout .candidate-profile-facts > .operational-fact-card > strong {
+  grid-column: 2 !important;
+  overflow-wrap: break-word !important;
+  word-break: normal !important;
+}
+
 .focused-layout.module-interviews .candidate-profile-panel .mini-section {
   padding: 0 !important;
   border: 0 !important;
@@ -5793,16 +5804,19 @@ body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-gr
 /* Planner weekly workload: keep values readable instead of squeezed into the glossy bar knob. */
 .planner-activity-card .planner-bar-chart {
   align-items: end !important;
-  grid-template-columns: repeat(7, minmax(54px, 1fr)) !important;
-  gap: 14px !important;
+  grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+  gap: clamp(2px, 1vw, 10px) !important;
   min-height: 220px !important;
   max-height: none !important;
-  overflow: visible !important;
-  padding: 18px 8px 8px !important;
+  overflow: hidden !important;
+  min-width: 0 !important;
+  width: 100% !important;
+  padding: 18px 0 8px !important;
 }
 
 .planner-activity-card .planner-bar-column {
   display: grid !important;
+  min-width: 0 !important;
   grid-template-rows: 136px auto auto !important;
   justify-items: center !important;
   align-items: end !important;
@@ -5812,7 +5826,7 @@ body .focused-layout[class*="module-requisitions"] .focused-main > .workspace-gr
 
 .planner-activity-card .planner-bar-track {
   position: relative !important;
-  width: 44px !important;
+  width: min(44px, 100%) !important;
   height: 136px !important;
   padding: 7px !important;
   overflow: visible !important;
