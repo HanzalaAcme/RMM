@@ -20,7 +20,6 @@
     "RMM_OUTBOX_WORKER": "false",
     "RMM_COOKIE_SECURE": "true",
     "RMM_COOKIE_SAME_SITE": "lax",
-    "RMM_ALLOWED_ORIGINS": "https://recruitment-model.vercel.app,https://recruitment-model-abdulhaizain175-2477s-projects.vercel.app",
     "DOCUMENT_STORAGE_PROVIDER": "vercel-blob",
     "BLOB_ACCESS": "private",
     "RECRUITMENT_SERVICES_ENABLED": "true",

@@ -120,10 +120,21 @@ const roleCompatibility = {
   "Sales - Business Development Manager": new Set(["Sales - Business Development Manager", "Sales"]),
   Recruiter: new Set(["Recruiter"])
 };
-const allowedOrigins = (process.env.RMM_ALLOWED_ORIGINS || "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:4173,http://localhost:4173")
+const configuredOrigins = (process.env.RMM_ALLOWED_ORIGINS || "")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
+const vercelOrigins = process.env.VERCEL === "1"
+  ? [
+      process.env.VERCEL_ENV === "production" && process.env.VERCEL_PROJECT_PRODUCTION_URL,
+      process.env.VERCEL_BRANCH_URL,
+      process.env.VERCEL_URL,
+    ].filter(Boolean).map((host) => `https://${host}`)
+  : [];
+const allowedOrigins = [...new Set([...configuredOrigins, ...vercelOrigins])];
+if (!allowedOrigins.length) {
+  allowedOrigins.push("http://127.0.0.1:5173", "http://localhost:5173", "http://127.0.0.1:4173", "http://localhost:4173");
+}
 const cspConnectOrigins = Array.from(new Set([
   ...allowedOrigins,
   `http://127.0.0.1:${port}`,
