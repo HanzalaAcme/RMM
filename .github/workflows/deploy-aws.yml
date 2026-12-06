@@ -41,7 +41,7 @@ jobs:
       APP_HEALTHCHECK_URL: ${{ vars.APP_HEALTHCHECK_URL }}
       STAFF_WORKSPACE_URL: ${{ vars.STAFF_WORKSPACE_URL }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       - name: Validate deployment configuration
         env:
