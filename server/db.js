@@ -26,8 +26,9 @@ export function getDb() {
       `Unsupported RMM_DB_DRIVER "${dbDriver}". ACME RMM now requires PostgreSQL; set RMM_DB_DRIVER=postgres and DATABASE_URL.`
     );
   }
-  if (!process.env.DATABASE_URL) {
-    throw new Error("DATABASE_URL is required. ACME RMM uses PostgreSQL for local and deployed runtimes.");
+  const connectionString = process.env.RMM_DATABASE_URL || process.env.DATABASE_URL;
+  if (!connectionString) {
+    throw new Error("Set DATABASE_URL or RMM_DATABASE_URL. ACME RMM requires PostgreSQL.");
   }
   const isTestRuntime = process.env.NODE_ENV === "test";
   const testIdentity = process.env.RMM_TEST_SCHEMA || process.env.RMM_DB_PATH || `${process.pid}`;
@@ -35,7 +36,7 @@ export function getDb() {
     ? `rmm_test_${crypto.createHash("sha256").update(testIdentity).digest("hex").slice(0, 16)}`
     : undefined;
   db = createPostgresSyncDatabase({
-    connectionString: process.env.DATABASE_URL,
+    connectionString,
     ssl: process.env.PGSSL === "false" ? false : true,
     schema: testSchema,
     resetSchema: isTestRuntime && process.env.RMM_TEST_RESET !== "false",

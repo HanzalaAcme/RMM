@@ -5566,6 +5566,9 @@ app.all("/api/cron/dispatch", async (req, res) => {
   if (!timingSafeStringEqual(req.get("authorization"), `Bearer ${cronSecret}`)) {
     return res.status(401).json({ ok: false, error: "Unauthorized" });
   }
+  if (process.env.RMM_SCHEDULED_DISPATCH === "false") {
+    return res.json({ ok: true, purpose: "scheduled-dispatch", enabled: false });
+  }
   const limit = Math.max(1, Math.min(50, Number(req.query.limit || req.body?.limit || 10)));
   const [serviceEmail, plannerReminders, managementReports] = await Promise.all([
     dispatchServiceEmailOutbox({ limit }),
