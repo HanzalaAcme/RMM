@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import {
   BellRing,
   BriefcaseBusiness,
@@ -8,6 +9,7 @@ import {
 } from "lucide-react";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
+import { getNotifications } from "../../services/staffApi.js";
 
 function notificationTime(value) {
   if (!value) return "No timestamp";
@@ -79,9 +81,20 @@ function buildWorkflowCards(bootstrap = {}) {
   ];
 }
 
-export default function ClientNotificationsModule({ bootstrap = {}, notifications = {}, onNavigate }) {
-  const rows = notifications.notifications || [];
-  const unreadCount = Number(notifications.unread_count || rows.filter((row) => !row.read_at).length || 0);
+export default function ClientNotificationsModule({ bootstrap = {}, onNavigate }) {
+  const [inbox, setInbox] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    getNotifications()
+      .then((result) => { if (active) setInbox(result); })
+      .catch(() => { if (active) setError("Notifications could not be loaded."); });
+    return () => { active = false; };
+  }, []);
+
+  const rows = inbox?.notifications || [];
+  const unreadCount = Number(inbox?.unread_count ?? rows.filter((row) => !row.read_at).length);
   const workflowCards = buildWorkflowCards(bootstrap);
   const registrationNotifications = (bootstrap.pendingServiceClients || []).map((client) => ({
     id: `registration-${client.id}`,
@@ -132,6 +145,8 @@ export default function ClientNotificationsModule({ bootstrap = {}, notification
           </div>
           <StatusPill value={unreadCount ? "Review required" : "Healthy"} />
         </div>
+        {error && <p className="error-banner" role="alert">{error}</p>}
+        {!inbox && !error && <p role="status">Loading notifications…</p>}
         {visibleRows.length ? (
           <div className="client-notification-list">
             {visibleRows.map((row) => (
@@ -145,7 +160,7 @@ export default function ClientNotificationsModule({ bootstrap = {}, notification
               </button>
             ))}
           </div>
-        ) : (
+        ) : inbox && (
           <div className="module-empty">
             <BellRing size={24} />
             <div>

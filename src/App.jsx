@@ -1120,6 +1120,7 @@ function CommandBar({ tenant, role, identityOptions = [], onIdentityChange, onRe
         <label className="search-box">
           <Search size={17} />
           <input
+            aria-label="Search workspace"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             onFocus={() => setSearchOpen(Boolean(groupedResults.length))}
@@ -2587,6 +2588,32 @@ export default function App() {
   const [assigningAgencyId, setAssigningAgencyId] = useState(null);
   const [agencyFollowUpResult, setAgencyFollowUpResult] = useState(null);
   const [navOpen, setNavOpen] = useState(false);
+  const closeNavigation = useCallback(() => {
+    setNavOpen(false);
+    const toggle = document.querySelector(".mobile-nav-toggle");
+    if (toggle?.getClientRects().length) toggle.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!navOpen) return undefined;
+    const narrow = window.matchMedia("(max-width: 1180px)");
+    const frame = window.requestAnimationFrame(() => {
+      if (narrow.matches) document.querySelector(".sidebar-close")?.focus();
+    });
+    function closeOnEscape(event) {
+      if (narrow.matches && event.key === "Escape") closeNavigation();
+    }
+    function closeOnDesktop(event) {
+      if (!event.matches) setNavOpen(false);
+    }
+    document.addEventListener("keydown", closeOnEscape);
+    narrow.addEventListener("change", closeOnDesktop);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      document.removeEventListener("keydown", closeOnEscape);
+      narrow.removeEventListener("change", closeOnDesktop);
+    };
+  }, [navOpen, closeNavigation]);
   const [pendingTransition, setPendingTransition] = useState(null);
   const [notice, setNotice] = useState("");
   const [identitySwitching, setIdentitySwitching] = useState(false);
@@ -3438,7 +3465,7 @@ export default function App() {
       />
     );
     if (active === "talent-pools") return <TalentPoolsModule data={moduleData["talent-pools"]} loading={moduleLoading} search={search} onGenerate={generateTalentPool} onNavigate={navigateForRole} />;
-    if (active === "client-notifications") return <ClientNotificationsModule bootstrap={bootstrap} notifications={notifications} onNavigate={navigateForRole} />;
+    if (active === "client-notifications") return <ClientNotificationsModule bootstrap={bootstrap} onNavigate={navigateForRole} />;
     if (active === "integrations") return <IntegrationsModule data={moduleData.integrations} loading={moduleLoading} search={search} />;
     if (active === "operations") return <OperationsModule data={moduleData.operations} loading={moduleLoading} onRefresh={() => loadModuleData("operations", { force: true })} />;
     if (active === "admin") return <AdminModule data={moduleData.admin} loading={moduleLoading} onNavigate={navigateForRole} />;
@@ -3671,8 +3698,8 @@ export default function App() {
   return (
     <div className="app-shell" dir={locale === "ar" ? "rtl" : "ltr"}>
       <a className="skip-link" href="#main-content">Skip to content</a>
-      {navOpen && <button className="mobile-nav-scrim" type="button" aria-label="Close navigation" onClick={() => setNavOpen(false)} />}
-      <Sidebar active={active} setActive={navigateForRole} role={role} open={navOpen} onClose={() => setNavOpen(false)} />
+      {navOpen && <button className="mobile-nav-scrim" type="button" aria-label="Close navigation" onClick={closeNavigation} />}
+      <Sidebar active={active} setActive={navigateForRole} role={role} open={navOpen} onClose={closeNavigation} />
       <main
         ref={mainShellRef}
         className="main-shell"

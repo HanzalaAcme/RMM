@@ -1,6 +1,8 @@
 import crypto from "node:crypto";
 import { expect, test } from "@playwright/test";
 import { getDb, insert, nowIso } from "../../server/db.js";
+import { roleProfiles } from "../../src/config/navigation.js";
+import { displayRoleLabel } from "../../src/utils/roleLabels.js";
 
 const WEB_ORIGIN = process.env.PW_WEB_ORIGIN || "http://127.0.0.1:5173";
 const API_ORIGIN = process.env.PW_API_ORIGIN || "http://127.0.0.1:4141";
@@ -15,7 +17,7 @@ function todayLocalDateTime(hour = "09:30") {
   return `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}T${hour}`;
 }
 
-async function authenticateAsAdmin(page) {
+async function authenticateStaff(page, role = "Admin") {
   const db = getDb();
   const tenant = db.prepare("SELECT id FROM tenants ORDER BY id LIMIT 1").get();
   if (!tenant?.id) return false;
@@ -24,10 +26,10 @@ async function authenticateAsAdmin(page) {
     FROM users u
     JOIN user_roles ur ON ur.user_id = u.id
     JOIN roles r ON r.id = ur.role_id
-    WHERE u.tenant_id = ? AND r.name = 'Admin'
+    WHERE u.tenant_id = ? AND r.name = ?
     ORDER BY u.id
     LIMIT 1
-  `).get(tenant.id) || db.prepare("SELECT id FROM users WHERE tenant_id = ? ORDER BY id LIMIT 1").get(tenant.id);
+  `).get(tenant.id, role);
   if (!user?.id) return false;
   const token = `pw-admin-${crypto.randomUUID()}`;
   insert(db, "user_sessions", {
@@ -72,6 +74,11 @@ async function authenticateAsAdmin(page) {
     }
   });
   const auth = await response.json().catch(() => ({}));
+  if (auth.authenticated) {
+    await page.addInitScript(({ userId, userRole }) => {
+      localStorage.setItem(`rmm:onboarding:${userId}:${userRole}`, "complete");
+    }, { userId: auth.actor.id, userRole: displayRoleLabel(auth.role) });
+  }
   return Boolean(auth.authenticated);
 }
 
@@ -87,9 +94,9 @@ test("loads the enterprise shell or secure setup screen", async ({ page }) => {
 
 test("right-side workspace scrolls without clipping", async ({ page, viewport }) => {
   test.skip((viewport?.width || 0) < 700, "desktop/tablet shell scroll checks are covered above phone width");
-  test.skip(!(await authenticateAsAdmin(page)), "no local tenant available for authenticated shell test");
+  test.skip(!(await authenticateStaff(page)), "no local tenant available for authenticated shell test");
   await page.goto("/app/admin");
-  await expect(page.getByRole("heading", { name: /System Settings/i })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Super Admin Settings" })).toBeVisible();
   const layout = await page.evaluate(() => {
     const scroll = document.querySelector(".main-content-scroll");
     const title = document.querySelector(".module-header h1");
@@ -112,7 +119,7 @@ test("right-side workspace scrolls without clipping", async ({ page, viewport })
 
 test("admin action cards use real route links", async ({ page, viewport }) => {
   test.skip((viewport?.width || 0) < 700, "admin action cards are validated on tablet and desktop layouts");
-  test.skip(!(await authenticateAsAdmin(page)), "no local tenant available for authenticated action-card test");
+  test.skip(!(await authenticateStaff(page)), "no local tenant available for authenticated action-card test");
   await page.goto("/app/admin");
   const adminCard = page.getByRole("link", { name: /Review admin configuration/i });
   const integrationsCard = page.getByRole("link", { name: /Check integration readiness/i });
@@ -125,7 +132,7 @@ test("admin action cards use real route links", async ({ page, viewport }) => {
 
 test("integrations route renders provider readiness instead of a blank page", async ({ page, viewport }) => {
   test.skip((viewport?.width || 0) < 700, "integration route visual coverage is validated above phone width");
-  test.skip(!(await authenticateAsAdmin(page)), "no local tenant available for integrations route test");
+  test.skip(!(await authenticateStaff(page)), "no local tenant available for integrations route test");
   await page.goto("/app/integrations");
   await expect(page.getByRole("heading", { name: /Integrations Hub/i })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Amazon Bedrock", exact: true }).last()).toBeVisible();
@@ -134,7 +141,7 @@ test("integrations route renders provider readiness instead of a blank page", as
 
 test("pipeline filters persist in URL query parameters", async ({ page, viewport }) => {
   test.skip((viewport?.width || 0) < 700, "pipeline filter persistence is validated above phone width");
-  test.skip(!(await authenticateAsAdmin(page)), "no local tenant available for pipeline filter test");
+  test.skip(!(await authenticateStaff(page)), "no local tenant available for pipeline filter test");
   await page.goto("/app/pipeline");
   await page.locator(".pipeline-filterbar select").nth(0).selectOption("Interview");
   await expect(page).toHaveURL(/stage=Interview/);
@@ -144,7 +151,7 @@ test("pipeline filters persist in URL query parameters", async ({ page, viewport
 
 test("new requisition opens the real scrollable form", async ({ page, viewport }) => {
   test.skip((viewport?.width || 0) < 700, "requisition dialog desktop/tablet behavior is covered above phone width");
-  test.skip(!(await authenticateAsAdmin(page)), "no local tenant available for requisition dialog test");
+  test.skip(!(await authenticateStaff(page)), "no local tenant available for requisition dialog test");
   await page.goto("/app/requisitions");
   await page.getByRole("button", { name: /New requisition/i }).click();
   await expect(page.getByRole("heading", { name: /Create requisition/i })).toBeVisible();
@@ -161,7 +168,7 @@ test("new requisition opens the real scrollable form", async ({ page, viewport }
 });
 
 test("interviews page exposes the AI priority queue", async ({ page }) => {
-  test.skip(!(await authenticateAsAdmin(page)), "no local tenant available for priority queue test");
+  test.skip(!(await authenticateStaff(page)), "no local tenant available for priority queue test");
   await page.goto("/app/interviews");
   await expect(page.getByRole("heading", { name: /Interview Management/i })).toBeVisible();
   await expect(page.getByText("AI Interview Priority Planner")).toBeVisible();
@@ -174,7 +181,7 @@ test("interviews page exposes the AI priority queue", async ({ page }) => {
 test("recruitment planner creates tasks and schedules local meetings", async ({ page, viewport }) => {
   test.setTimeout(1_200_000);
   test.skip((viewport?.width || 0) < 700, "planner creation flow is covered above phone width");
-  test.skip(!(await authenticateAsAdmin(page)), "no local tenant available for planner test");
+  test.skip(!(await authenticateStaff(page)), "no local tenant available for planner test");
   const suffix = crypto.randomUUID().slice(0, 8);
   const taskTitle = `E2E planner follow-up ${suffix}`;
   const meetingTitle = `E2E planner meeting ${suffix}`;
@@ -205,7 +212,7 @@ test("recruitment planner creates tasks and schedules local meetings", async ({ 
 
 test("mobile navigation drawer opens when authenticated", async ({ page, viewport }) => {
   test.skip((viewport?.width || 0) > 500, "mobile drawer behavior only applies to phone-width projects");
-  test.skip(!(await authenticateAsAdmin(page)), "no local tenant available for mobile drawer test");
+  test.skip(!(await authenticateStaff(page)), "no local tenant available for mobile drawer test");
   await page.goto("/app/command");
   await dismissOnboardingIfPresent(page);
   await expect(page.locator(".mobile-nav-toggle")).toBeVisible();
@@ -217,31 +224,95 @@ test("mobile navigation drawer opens when authenticated", async ({ page, viewpor
   await expect(page.locator(".sidebar.open")).toHaveCount(0);
 });
 
-test("core authenticated routes fit the available viewport", async ({ page }) => {
-  test.skip(!(await authenticateAsAdmin(page)), "no local tenant available for responsive route test");
-  const routes = [
-    "/app/command",
-    "/app/planner",
-    "/app/requisitions",
-    "/app/candidates",
-    "/app/pipeline",
-    "/app/interviews",
-    "/app/admin"
-  ];
-
-  for (const route of routes) {
-    await page.goto(route);
-    await dismissOnboardingIfPresent(page);
+async function expectWorkspaceFits(page, modules) {
+  for (const key of modules) {
+    const route = `/app/${key}`;
+    await page.goto(route, { waitUntil: "domcontentloaded" });
+    await expect(page.locator(`.focused-layout.module-${key}`)).toBeVisible();
+    await expect(page.locator(".page-loading")).toHaveCount(0);
     await expect(page.locator(".main-content-scroll")).toBeVisible();
     await expect(page.locator(".focused-main")).toBeVisible();
-    const layout = await page.evaluate(() => ({
-      viewportWidth: window.innerWidth,
-      documentWidth: document.documentElement.scrollWidth,
-      mainRight: document.querySelector(".focused-main")?.getBoundingClientRect().right ?? 0,
-      mainLeft: document.querySelector(".focused-main")?.getBoundingClientRect().left ?? -1
+    const layout = await page.locator(".main-content-scroll").evaluate((scroller) => ({
+      pageOverflow: document.documentElement.scrollWidth - window.innerWidth,
+      workspaceOverflow: scroller.scrollWidth - scroller.clientWidth,
+      toolbarOverlap: document.querySelector(".command-bar").getBoundingClientRect().bottom - scroller.getBoundingClientRect().top,
     }));
-    expect(layout.documentWidth, `${route} must not create page-level horizontal overflow`).toBeLessThanOrEqual(layout.viewportWidth + 1);
-    expect(layout.mainLeft, `${route} content must start inside the viewport`).toBeGreaterThanOrEqual(0);
-    expect(layout.mainRight, `${route} content must end inside the viewport`).toBeLessThanOrEqual(layout.viewportWidth + 1);
+    expect(layout.pageOverflow, `${route} page overflow`).toBeLessThanOrEqual(2);
+    expect(layout.workspaceOverflow, `${route} workspace overflow`).toBeLessThanOrEqual(2);
+    expect(layout.toolbarOverlap, `${route} toolbar overlaps the scrollable content`).toBeLessThanOrEqual(2);
   }
+}
+
+test("authenticated modules fit the available viewport", async ({ page }) => {
+  test.setTimeout(360_000);
+  expect(await authenticateStaff(page)).toBeTruthy();
+  await expectWorkspaceFits(page, roleProfiles.Admin.nav);
+});
+
+test("manager and sales modules fit the available viewport", async ({ page }) => {
+  let managerAuthenticated = await authenticateStaff(page, "Divisional Manager");
+  if (!managerAuthenticated) {
+    const db = getDb();
+    const company = db.prepare("SELECT id, tenant_id FROM companies ORDER BY id LIMIT 1").get();
+    const role = db.prepare("SELECT id FROM roles WHERE name = 'Divisional Manager'").get();
+    const userId = insert(db, "users", {
+      tenant_id: company.tenant_id,
+      full_name: "Responsive Layout Manager",
+      email: "responsive-manager@acme.example",
+      external_subject: "fixture|responsive-layout-manager",
+      status: "active",
+      avatar_initials: "RM",
+    });
+    insert(db, "user_roles", { user_id: userId, role_id: role.id });
+    insert(db, "tenant_users", {
+      tenant_id: company.tenant_id,
+      company_id: company.id,
+      user_id: userId,
+      status: "active",
+      created_at: nowIso(),
+    });
+    managerAuthenticated = await authenticateStaff(page, "Divisional Manager");
+  }
+  expect(managerAuthenticated).toBeTruthy();
+  await expectWorkspaceFits(page, ["dm-approvals", "client-notifications"]);
+  expect(await authenticateStaff(page, "Sales - Business Development Manager")).toBeTruthy();
+  await expectWorkspaceFits(page, ["sales-command"]);
+});
+
+test("client registration stays usable while resizing and submits for approval", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.goto("/client-register");
+  await expect(page.getByRole("heading", { name: "Client recruitment portal" })).toBeVisible();
+  const menu = page.getByRole("button", { name: "Menu", exact: true });
+  await menu.click();
+  await expect(menu).toHaveAttribute("aria-expanded", "true");
+  await page.getByRole("navigation", { name: "Access your account" }).getByRole("button", { name: "Register company" }).click();
+  await expect(page).toHaveURL(/view=signup/);
+  await expect(page.getByRole("heading", { name: "Contact details" })).toBeVisible();
+
+  const email = `responsive-${crypto.randomUUID()}@example.com`;
+  const password = "Test-password-42!";
+  await page.getByLabel("Full Name").fill("Responsive Test");
+  await page.getByLabel("Email", { exact: true }).fill(email);
+  await page.getByLabel("Your Role").selectOption("Recruiter");
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: /Continue to company details/ }).click();
+  await expect(page.getByRole("heading", { name: "Company details" })).toBeFocused();
+
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(menu).toBeHidden();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(page.getByLabel("Email", { exact: true })).toHaveValue(email);
+  await page.getByRole("button", { name: /Continue to company details/ }).click();
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.getByLabel("Company Name").fill("Responsive Test Company");
+  await page.getByLabel("Client Type").selectOption("Corporate Client");
+  await page.getByLabel("Sector").fill("Technology");
+  await page.getByLabel("Phone Number").fill("+971501234567");
+  await page.getByLabel("City").fill("Dubai");
+  await page.getByLabel("Country").fill("UAE");
+  await page.getByRole("button", { name: "Create Account" }).click();
+  await expect(page).toHaveURL(/view=pending/);
+  await expect(page.getByRole("heading", { name: "Your registration is waiting for approval" })).toBeVisible();
 });

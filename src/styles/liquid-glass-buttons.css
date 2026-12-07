@@ -117,26 +117,6 @@ button:not(.nav-item):not(.sidebar button) {
     transform 180ms ease;
 }
 
-button:not(.nav-item):not(.sidebar button)::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  pointer-events: none;
-  border-radius: inherit;
-  background: linear-gradient(
-    112deg,
-    transparent 20%,
-    rgba(255, 255, 255, 0.08) 32%,
-    rgba(255, 255, 255, 0.56) 46%,
-    rgba(255, 255, 255, 0.14) 61%,
-    transparent 80%
-  );
-  transform: translateX(76%);
-  opacity: 0.4;
-  transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
-}
-
 button:not(.nav-item):not(.sidebar button) > * {
   position: relative;
   z-index: 1;
@@ -155,12 +135,6 @@ button:not(.nav-item):not(.sidebar button):focus-visible:not(:disabled) {
   filter: brightness(1.025) saturate(1.05);
 }
 
-button:not(.nav-item):not(.sidebar button):hover:not(:disabled)::after,
-button:not(.nav-item):not(.sidebar button):focus-visible:not(:disabled)::after {
-  transform: translateX(-76%);
-  opacity: 0.86;
-}
-
 button:not(.nav-item):not(.sidebar button):active:not(:disabled),
 button:not(.nav-item):not(.sidebar button).active:not(:disabled),
 button:not(.nav-item):not(.sidebar button).selected:not(:disabled),
@@ -175,14 +149,6 @@ button:not(.nav-item):not(.sidebar button)[aria-current]:not(:disabled) {
     0 0 0 2px rgba(96, 165, 250, 0.18);
 }
 
-button:not(.nav-item):not(.sidebar button):active:not(:disabled)::after,
-button:not(.nav-item):not(.sidebar button).active:not(:disabled)::after,
-button:not(.nav-item):not(.sidebar button).selected:not(:disabled)::after,
-button:not(.nav-item):not(.sidebar button)[aria-pressed="true"]:not(:disabled)::after,
-button:not(.nav-item):not(.sidebar button)[aria-current]:not(:disabled)::after {
-  transform: translateX(-12%);
-  opacity: 0.62;
-}
 
 button:not(.nav-item):not(.sidebar button):disabled,
 button:not(.nav-item):not(.sidebar button)[aria-disabled="true"] {

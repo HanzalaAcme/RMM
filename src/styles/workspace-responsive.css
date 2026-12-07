@@ -1,0 +1,315 @@
+/* Let each workspace shrink inside the sidebar and keep wide data in its own scroller. */
+.app-shell .main-shell,
+.app-shell .main-content-scroll,
+.app-shell .focused-layout > *,
+.app-shell .focused-main > *,
+.app-shell .ai-sidecar {
+  min-inline-size: 0 !important;
+}
+
+.app-shell .main-content-scroll {
+  touch-action: pan-x pan-y pinch-zoom;
+}
+
+.focused-main :is(.table-wrap, .table-scroll, .scroll-table, .provider-values-table-wrap),
+:is(.focused-main, .client-site-workspace, .client-portal-shell) :where(div, section):has(> table) {
+  min-inline-size: 0 !important;
+  max-inline-size: 100% !important;
+  overflow-x: auto !important;
+  overscroll-behavior-inline: contain;
+  touch-action: pan-x pan-y pinch-zoom !important;
+}
+
+.app-shell .sidebar {
+  background: #102442 !important;
+  animation: none !important;
+}
+
+.app-shell .sidebar .nav-item > span:not(.nav-icon-frame) {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+
+.app-shell .command-bar {
+  grid-template-columns: minmax(8rem, auto) minmax(0, 1fr) minmax(0, auto);
+  gap: clamp(0.5rem, 1.2vw, 1rem);
+}
+
+.command-bar :is(.tenant-block, .header-role-select, .global-search-wrap, .search-box input) {
+  min-inline-size: 0 !important;
+}
+
+.command-bar .tenant-block strong {
+  font-size: clamp(0.9rem, 1.5vw, 1.125rem);
+  overflow-wrap: anywhere;
+}
+
+.command-bar .command-actions {
+  min-inline-size: 0;
+  flex-wrap: wrap;
+}
+
+.command-bar .header-role-select {
+  max-inline-size: min(15rem, 100%);
+}
+
+.command-bar .header-role-select select {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  text-overflow: ellipsis;
+}
+
+.app-shell .command-bar :is(.header-drawer, .search-results-popover) {
+  max-inline-size: min(100%, calc(100vw - 1rem));
+}
+
+.app-shell .focused-main :is(.module-header, .page-header) > div {
+  min-inline-size: 0;
+}
+
+.app-shell .focused-main .candidate-filter-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)) !important;
+}
+
+.app-shell .focused-main .candidate-filter-summary {
+  white-space: normal !important;
+}
+
+.module-planner .planner-toolbar-dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.module-planner .planner-summary-strip-dashboard {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)) !important;
+}
+
+.module-planner .planner-toolbar-dashboard > .small-action {
+  justify-self: start;
+  width: auto !important;
+  max-width: 100%;
+}
+
+.module-planner .planner-kpi {
+  min-width: 0;
+  white-space: normal !important;
+}
+
+.app-shell .module-planner .planner-main-grid-dashboard {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  grid-template-areas:
+    "overview tasks"
+    "calendar calendar"
+    "activity meetings"
+    "timeline timeline"
+    "recommendations recommendations" !important;
+}
+
+.module-planner .planner-calendar-dashboard .planner-calendar-topbar {
+  flex-wrap: wrap;
+}
+
+.module-planner .planner-calendar-dashboard :is(.planner-calendar-weekdays, .planner-calendar-orb-grid) {
+  grid-template-columns: repeat(7, minmax(0, 1fr)) !important;
+}
+
+body .focused-layout:is(.module-ai-insights, .module-ai-screening-tests, .module-ai-interview-calls) :is(.ai-agent-layout, .ai-automation-layout, .ai-screening-layout, .ai-send-options) > * {
+  min-width: 0 !important;
+}
+
+body .focused-layout.module-ai-insights :is(.ai-workbench-grid, .ai-send-action-grid) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)) !important;
+}
+
+body .focused-layout:is(.module-ai-screening-tests, .module-ai-interview-calls) :is(.ai-screening-setup-panel, .ai-call-setup-panel) :is(.ai-automation-layout, .ai-screening-layout) {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)) !important;
+}
+
+body .focused-layout :is(.ai-queue-table.ai-call-queue .ai-call-queue-row, .ai-queue-table.ai-screening-queue .ai-screening-queue-row) {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 0.75fr) minmax(0, 1.2fr);
+}
+
+.focused-layout :is(.ai-call-queue-actions, .ai-screening-queue-actions) {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.focused-layout :is(.ai-call-queue-actions, .ai-screening-queue-actions, .ai-inline-form) button {
+  white-space: normal !important;
+}
+
+.focused-layout.module-audit .audit-filter-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)) !important;
+}
+
+.audit-filter-grid :is(label, input, select) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Provider settings are available in the detail panel and in the native title. */
+.focused-layout.module-integrations .provider-config-pill::after {
+  content: none !important;
+}
+
+.module-integrations .integration-card .panel-heading > .status-pill {
+  min-width: 0;
+  padding-block: 0.25rem;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+
+/* Public routes own their scrolling even when the workspace shell is fixed-height. */
+:is(.login-shell, .career-site-shell, .candidate-ai-page) {
+  height: 100dvh;
+  min-height: 0 !important;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+.candidate-ai-page :is(.candidate-ai-shell, .candidate-ai-card, input, select, textarea) {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.login-shell {
+  place-items: start center;
+}
+
+.login-shell .login-panel {
+  min-width: 0;
+  margin-block: auto;
+  padding: clamp(1rem, 5vw, 2.25rem);
+}
+
+.career-site-shell :is(.applicant-portal, .applicant-portal-board, .applicant-layout, .applicant-form-panel, .applicant-jobs, .job-summary, .form-grid) {
+  min-width: 0 !important;
+  max-width: 100% !important;
+}
+
+.public-careers :is(.applicant-layout, .form-grid) > * {
+  min-width: 0;
+}
+
+@media (max-width: 1400px) {
+  body .focused-layout.module-ai-insights :is(.ai-agent-layout, .ai-automation-layout) {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr)) !important;
+  }
+}
+
+@media (max-width: 1180px) {
+  .app-shell .sidebar:not(.open) {
+    visibility: hidden;
+  }
+
+  .app-shell .command-bar {
+    grid-template:
+      "navigation brand actions" auto
+      "search search search" auto /
+      auto minmax(0, 1fr) minmax(0, auto) !important;
+  }
+
+  .command-bar .mobile-nav-toggle { grid-area: navigation; }
+  .command-bar .tenant-block { grid-area: brand; }
+  .command-bar .command-actions { grid-area: actions !important; }
+  .command-bar .global-search-wrap { grid-area: search; }
+
+  .app-shell .command-bar .command-actions {
+    justify-content: flex-end !important;
+  }
+
+  body .app-shell .focused-layout .focused-main > :is(.candidate-workspace, .job-postings-workspace, .priority-workspace),
+  body .app-shell .focused-layout.module-preboarding .candidate-workspace.preboarding-workspace {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media (max-width: 820px) {
+  .app-shell .command-bar {
+    grid-template:
+      "navigation brand"
+      "search search"
+      "actions actions" /
+      auto minmax(0, 1fr) !important;
+  }
+
+  .app-shell .command-bar .command-actions {
+    justify-content: flex-start !important;
+  }
+
+  .command-actions .header-role-select {
+    flex: 1 1 9rem;
+  }
+
+  .command-actions .icon-button {
+    flex: 0 0 auto;
+    min-height: 44px;
+  }
+
+  .app-shell .focused-main .module-header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .app-shell .focused-main .module-header h1 {
+    font-size: clamp(1.55rem, 5vw, 2.15rem) !important;
+    overflow-wrap: anywhere;
+  }
+
+  .app-shell .module-planner .planner-main-grid-dashboard {
+    grid-template-columns: minmax(0, 1fr) !important;
+    grid-template-areas: "overview" "tasks" "calendar" "activity" "meetings" "timeline" "recommendations" !important;
+  }
+
+  .focused-layout :is(.ai-queue-table.ai-call-queue .ai-call-queue-row, .ai-queue-table.ai-screening-queue .ai-screening-queue-row) {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 0.625rem;
+  }
+
+  .career-site-shell .public-careers :is(.applicant-layout, .form-grid, .job-detail-grid, .portal-process-strip) {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .career-site-shell .public-careers .portal-stats {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)) !important;
+  }
+}
+
+@media (max-width: 540px) {
+  .app-shell .recent-requisitions-panel .panel-heading {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .module-planner .planner-calendar-dashboard {
+    padding-inline: 0.5rem !important;
+  }
+
+  .module-planner .planner-calendar-dashboard :is(.planner-calendar-orb-grid, .planner-calendar-weekdays) {
+    gap: 0.125rem !important;
+  }
+
+  .module-planner .planner-calendar-dashboard .planner-calendar-heading {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .module-planner .planner-calendar-dashboard .planner-calendar-toolbar {
+    justify-self: start !important;
+    margin-inline: 0 !important;
+  }
+
+  .module-planner .planner-calendar-dashboard :is(.planner-calendar-orb, .planner-calendar-orb-core) {
+    min-inline-size: 0 !important;
+    inline-size: min(100%, 2.25rem) !important;
+  }
+
+  .module-planner .planner-calendar-dashboard .planner-calendar-orb-meta {
+    min-inline-size: 0 !important;
+    max-inline-size: 100% !important;
+  }
+
+  .career-site-shell .public-careers :is(.applicant-portal-board, .job-summary-head, .portal-filter-row) {
+    min-width: 0 !important;
+    flex-wrap: wrap;
+  }
+}

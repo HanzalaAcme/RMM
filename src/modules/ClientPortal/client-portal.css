@@ -1,0 +1,438 @@
+.client-site-shell {
+  --client-ink: #132641;
+  --client-muted: #465970;
+  --client-border: #dce5ef;
+  --client-blue: #174db7;
+  --client-gutter: clamp(1rem, 4vw, 4rem);
+}
+
+.client-site-header.client-public-header {
+  grid-template-columns: auto minmax(0, 1fr);
+  min-height: 4.5rem;
+  gap: clamp(0.75rem, 2vw, 2rem);
+  padding: 0.625rem var(--client-gutter);
+  background: #fff;
+  box-shadow: none;
+}
+
+.client-public-header .client-site-logo {
+  width: clamp(9rem, 18vw, 12.5rem);
+  height: 3rem;
+  justify-self: start;
+  margin: 0;
+}
+
+.client-public-header .client-site-logo img {
+  object-fit: contain;
+  transform: scale(1.3);
+  transform-origin: left center;
+}
+
+.client-public-menu {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.client-public-header .client-public-menu nav {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+.client-public-header .client-public-menu nav:last-child {
+  justify-content: flex-end;
+}
+
+.client-public-header .client-public-menu nav button,
+.client-public-header .client-public-menu-toggle,
+.client-landing-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 44px;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid transparent;
+  border-radius: 0.625rem;
+  background: transparent;
+  color: var(--client-ink);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+  box-shadow: none;
+  transform: none;
+}
+
+.client-public-header .client-public-menu-toggle {
+  display: none;
+}
+
+.client-public-header .client-public-menu-toggle,
+.client-landing-actions .client-portal-secondary {
+  border-color: var(--client-border);
+  background: #fff;
+}
+
+.client-public-header .client-public-menu nav button:hover,
+.client-public-header .client-public-menu nav button[aria-current="page"],
+.client-public-header .client-public-menu-toggle:hover,
+.client-landing-actions .client-portal-secondary:hover {
+  background: #edf4ff;
+  color: var(--client-blue);
+}
+
+.client-public-header .client-public-menu nav .client-portal-cta,
+.client-landing-actions .client-portal-cta {
+  background: var(--client-blue);
+  border-color: var(--client-blue);
+  color: #fff;
+}
+
+.client-public-header .client-public-menu nav .client-portal-cta:hover,
+.client-public-header .client-public-menu nav .client-portal-cta[aria-current="page"],
+.client-landing-actions .client-portal-cta:hover {
+  background: #103c93;
+  color: #fff;
+}
+
+.client-landing {
+  color: var(--client-ink);
+  background: #fff;
+}
+
+.client-site-shell .client-landing-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+  align-items: center;
+  gap: clamp(1.5rem, 5vw, 5rem);
+  padding: clamp(2.5rem, 7vw, 6rem) max(var(--client-gutter), calc((100% - 76rem) / 2)) !important;
+  border-radius: 0 !important;
+  background: #f1f6fd;
+}
+
+.client-landing-copy .client-portal-label {
+  margin: 0 0 0.75rem;
+  color: var(--client-blue);
+  font-size: 0.875rem !important;
+  font-weight: 700;
+}
+
+.client-site-shell .client-landing-copy h1 {
+  margin: 0 0 1rem;
+  font-size: clamp(2rem, 4.4vw, 3.35rem) !important;
+  line-height: 1.07 !important;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.client-landing-copy p {
+  max-width: 38ch;
+  margin: 0;
+  color: var(--client-muted);
+  font-size: clamp(1rem, 1.5vw, 1.18rem);
+  line-height: 1.6;
+}
+
+.client-landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.625rem;
+  margin-top: 1.5rem;
+}
+
+.client-landing-actions button {
+  padding-inline: 1.125rem;
+}
+
+.client-landing-preview {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--client-border);
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 1rem 2.5rem rgb(19 38 65 / 12%);
+}
+
+.client-landing-preview img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.client-site-shell .client-landing-process {
+  max-width: 80rem !important;
+  margin-inline: auto;
+  padding: clamp(2rem, 5vw, 4rem) var(--client-gutter) !important;
+}
+
+.client-landing-process h2 {
+  margin: 0 0 1.25rem;
+  font-size: clamp(1.4rem, 3vw, 2rem);
+}
+
+.client-landing-process ol {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.client-landing-process li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.875rem;
+  min-width: 0;
+  padding: 1.15rem;
+  border: 1px solid var(--client-border);
+  border-radius: 0.875rem;
+}
+
+.client-landing-process li > svg {
+  flex: none;
+  color: var(--client-blue);
+}
+
+.client-landing-process h3 {
+  margin: 0 0 0.375rem;
+  font-size: 1rem;
+}
+
+.client-landing-process li p {
+  margin: 0;
+  color: var(--client-muted);
+  font-size: 0.9rem !important;
+  line-height: 1.55;
+}
+
+.client-site-shell .client-site-footer {
+  gap: 1.5rem;
+  padding: clamp(1.5rem, 5vw, 4rem) var(--client-gutter);
+}
+
+.client-site-shell .client-site-footer-inner {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: clamp(1.25rem, 4vw, 3.5rem);
+}
+
+.client-site-shell .client-site-footer-bottom {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.client-site-shell .client-site-header-dashboard {
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 4.5rem;
+  gap: 0.5rem;
+  padding: 0.625rem var(--client-gutter);
+}
+
+.client-site-header-dashboard .client-site-logo {
+  width: min(12rem, 100%);
+  min-width: 0;
+  height: 3rem;
+  justify-self: start;
+}
+
+.client-site-header-dashboard .client-site-logo img {
+  transform: scale(1.2);
+  transform-origin: left center;
+}
+
+.client-site-workspace .client-dashboard-tabs {
+  overflow-wrap: anywhere;
+}
+
+.client-site-workspace .client-dashboard-tabs button {
+  min-height: 44px;
+  min-width: 0;
+  white-space: normal;
+}
+
+.client-site-shell .client-registration,
+.client-site-shell .client-site-login-page {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  min-height: calc(100dvh - 4.5rem);
+  padding: clamp(1rem, 5vw, 3.5rem) var(--client-gutter);
+  background: #f1f6fd;
+}
+
+.client-site-shell .client-registration-card,
+.client-site-shell .client-site-login-card {
+  width: min(100%, 38rem);
+  min-width: 0;
+  padding: clamp(1rem, 4vw, 2.5rem) !important;
+  border: 1px solid var(--client-border);
+  border-radius: 1rem !important;
+  background: #fff;
+  box-shadow: 0 0.5rem 1.5rem rgb(19 38 65 / 7%);
+  color: var(--client-ink);
+}
+
+.client-site-shell .client-registration-card h1,
+.client-site-shell .client-site-login-card h1 {
+  margin: 0.5rem 0;
+  font-size: clamp(1.6rem, 4vw, 2.2rem) !important;
+  line-height: 1.12 !important;
+}
+
+.client-registration-card > p {
+  margin: 0 0 1.25rem;
+  color: var(--client-muted);
+}
+
+.client-registration-steps {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin: 0 0 1.125rem;
+  padding: 0;
+  list-style: none;
+}
+
+.client-registration-steps li {
+  padding: 0.55rem;
+  border-bottom: 2px solid var(--client-border);
+  color: var(--client-muted);
+  font-size: 0.85rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.client-registration-steps [aria-current="step"] {
+  border-color: var(--client-blue);
+  color: var(--client-blue);
+}
+
+.client-registration-card h2 {
+  margin: 0 0 0.875rem;
+  font-size: 1.1rem;
+}
+
+.client-site-shell .client-registration-card form,
+.client-site-shell .client-site-login-card form {
+  gap: 0.875rem;
+  padding: 0 !important;
+}
+
+.client-registration-card :is(.client-account-two, .client-account-actions) {
+  gap: 0.875rem;
+}
+
+.client-registration-card :is(input, select),
+.client-site-shell .client-site-login-card input {
+  min-width: 0;
+  min-height: 44px;
+  padding-inline: 0.75rem;
+  border: 1px solid #bccbdb;
+  border-radius: 0.5rem;
+  background: #fff;
+  color: var(--client-ink);
+  font-size: 1rem;
+  font-weight: 500;
+}
+
+.client-registration-card label {
+  gap: 0.4rem;
+  font-weight: 650;
+}
+
+.client-registration-card .client-registration-signin {
+  margin: 1rem 0 0;
+}
+
+.client-site-shell .client-registration-card .client-site-link {
+  width: auto !important;
+  min-height: 44px;
+  padding: 0 0.35rem;
+  border: 0;
+  color: var(--client-blue);
+  box-shadow: none;
+}
+
+:is(.client-public-header, .client-landing, .client-registration, .client-site-login-page) :is(a, button, input, select):focus-visible {
+  outline: 2px solid #165ac9;
+  outline-offset: 3px;
+}
+
+@media (max-width: 900px) {
+  .client-site-header.client-public-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+
+  .client-public-header .client-public-menu-toggle {
+    display: inline-flex;
+    width: auto !important;
+  }
+
+  .client-public-menu {
+    grid-column: 1 / -1;
+    display: none;
+    padding-block: 0.625rem;
+    border-top: 1px solid var(--client-border);
+  }
+
+  .client-public-menu[data-open="true"] {
+    display: grid;
+  }
+
+  .client-public-header .client-public-menu nav,
+  .client-public-header .client-public-menu nav:last-child {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    justify-content: stretch;
+  }
+
+  .client-public-header .client-public-menu nav button {
+    justify-content: flex-start;
+    width: 100%;
+    text-align: start;
+  }
+
+  .client-site-shell .client-landing-hero {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .client-site-workspace .client-dashboard-tabs,
+  .client-site-workspace .client-dashboard-kpis {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)) !important;
+  }
+
+  .client-site-header-dashboard :is(.client-site-dashboard-actions, .client-site-notification-wrap) {
+    position: static;
+  }
+
+  .client-site-header-dashboard .client-site-notification-menu {
+    inset-inline-end: var(--client-gutter);
+    max-height: 60dvh;
+    overflow-y: auto;
+  }
+
+  .client-site-header-dashboard nav button.client-site-employee-login {
+    padding-inline: 0.75rem;
+  }
+
+  .client-landing-process ol,
+  .client-registration-card .client-account-two,
+  .client-registration-card .client-account-actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .client-landing-actions {
+    display: grid;
+  }
+}

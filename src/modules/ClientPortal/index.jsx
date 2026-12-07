@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, BarChart3, Bell, BriefcaseBusiness, Building2, CalendarDays, CheckCircle2, Clock, Eye, EyeOff, FileText, Linkedin, Loader2, LogIn, Mail, MapPin, MessageSquareMore, Phone, Send, ShieldCheck, UserCheck, Users, X } from "lucide-react";
+import { ArrowRight, Bell, BriefcaseBusiness, Building2, CalendarDays, CheckCircle2, Clock, Eye, EyeOff, FileText, Linkedin, Loader2, LogIn, Mail, MapPin, Menu, MessageSquareMore, Phone, Send, ShieldCheck, UserCheck, Users, X } from "lucide-react";
 import { API_BASE, api } from "../../services/api.js";
 import StatusPill from "../../components/Common/StatusPill.jsx";
+import "./client-portal.css";
 
 const rememberedStaffKey = "rmm_remembered_staff";
 const staffHandoffKey = "rmm_staff_handoff";
@@ -688,6 +689,18 @@ function ClientAccountSignupForm({ onCreated, onBack, onSignIn }) {
   const [form, setForm] = useState(emptyClientAccountForm);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const stepHeading = useRef(null);
+  const stepChanged = useRef(false);
+
+  useEffect(() => {
+    if (stepChanged.current) stepHeading.current?.focus();
+  }, [step]);
+
+  function goToStep(next) {
+    stepChanged.current = true;
+    setError("");
+    setStep(next);
+  }
 
   function updateField(name, value) {
     setForm((current) => ({ ...current, [name]: value }));
@@ -719,8 +732,7 @@ function ClientAccountSignupForm({ onCreated, onBack, onSignIn }) {
       setError(message);
       return;
     }
-    setError("");
-    setStep(2);
+    goToStep(2);
   }
 
   async function submitAccount(event) {
@@ -766,55 +778,26 @@ function ClientAccountSignupForm({ onCreated, onBack, onSignIn }) {
   }
 
   return (
-    <main className="client-account-auth-page">
-      <section className="client-account-orbit">
-        <img src="/acme-global-logo.png" alt="ACME Global Hub" />
-        <div className="client-account-rings" aria-hidden="true">
-          {[
-            ["D", "Divisional Manager", "top"],
-            ["R", "Recruiter", "left"],
-            ["S", "Senior Sales - Business Development Manager", "center"],
-            ["S", "Sales - Business Development Manager", "right"],
-            ["R", "Recruiter", "lower"],
-            ["R", "Recruiter", "lower-right"]
-          ].map(([letter, label, position]) => (
-            <div className={`client-account-node ${position}`} key={`${letter}-${label}`}>
-              <strong>{letter}</strong>
-              <span>{label}</span>
-            </div>
-          ))}
-        </div>
-        <div className="client-account-orbit-copy">
-          <h2>Enterprise Recruitment Management</h2>
-          <p>Streamline client onboarding, requisition intake, approval routing, and recruitment delivery through ACME Global Hub.</p>
-        </div>
-      </section>
-
-      <section className="client-account-form-panel">
-        <button className="client-site-link client-account-back" type="button" onClick={onBack}>Back to website</button>
-        <div className="client-account-form-head">
-          <span>Welcome</span>
-          <h1>Create your client account</h1>
-          <p>Please enter your details to continue.</p>
-        </div>
-        <div className="client-account-toggle" aria-label="Client account mode">
-          <button className={step === 1 ? "active" : ""} type="button" onClick={() => setStep(1)}>Sign Up</button>
-          <button type="button" onClick={onSignIn}>Sign In</button>
-        </div>
-        <div className="client-account-progress">
-          <strong>Step {step}: {step === 1 ? "Personal Details" : "Company Information"}</strong>
-          <span><i style={{ width: step === 1 ? "50%" : "100%" }} /></span>
-        </div>
-        {error && <div className="error-banner">{error}</div>}
+    <main className="client-registration" id="client-main">
+      <section className="client-registration-card" aria-labelledby="client-registration-title">
+        <button className="client-site-link client-registration-back" type="button" onClick={onBack}>Back to client portal</button>
+        <h1 id="client-registration-title">Register your company</h1>
+        <p>Enter your contact and company details so ACME can review your account.</p>
+        <ol className="client-registration-steps" aria-label="Registration progress">
+          <li aria-current={step === 1 ? "step" : undefined}>Contact details</li>
+          <li aria-current={step === 2 ? "step" : undefined}>Company details</li>
+        </ol>
+        <h2 ref={stepHeading} tabIndex={-1}>{step === 1 ? "Contact details" : "Company details"}</h2>
+        {error && <div className="error-banner" role="alert">{error}</div>}
         {step === 1 ? (
           <form className="client-account-fields" onSubmit={nextStep}>
             <label>
               <span>Full Name</span>
-              <input value={form.full_name} onChange={(event) => updateField("full_name", event.target.value)} placeholder="John Smith" />
+              <input value={form.full_name} onChange={(event) => updateField("full_name", event.target.value)} autoComplete="name" placeholder="John Smith" />
             </label>
             <label>
               <span>Email</span>
-              <input type="email" value={form.email} onChange={(event) => updateField("email", event.target.value)} placeholder="john.smith@company.com" />
+              <input type="email" value={form.email} onChange={(event) => updateField("email", event.target.value)} autoComplete="email" placeholder="john.smith@company.com" />
             </label>
             <label>
               <span>Your Role</span>
@@ -829,14 +812,15 @@ function ClientAccountSignupForm({ onCreated, onBack, onSignIn }) {
             <div className="client-account-two">
               <label>
                 <span>Password</span>
-                <input type="password" value={form.password} onChange={(event) => updateField("password", event.target.value)} placeholder="Create a password" />
+                <input type="password" value={form.password} onChange={(event) => updateField("password", event.target.value)} autoComplete="new-password" aria-describedby="client-registration-password-help" placeholder="Create a password" />
               </label>
               <label>
                 <span>Confirm Password</span>
-                <input type="password" value={form.confirm_password} onChange={(event) => updateField("confirm_password", event.target.value)} placeholder="Confirm your password" />
+                <input type="password" value={form.confirm_password} onChange={(event) => updateField("confirm_password", event.target.value)} autoComplete="new-password" placeholder="Confirm your password" />
               </label>
             </div>
-            <button className="client-site-primary" type="submit">Next</button>
+            <small id="client-registration-password-help">Use at least 12 characters with uppercase and lowercase letters, a number, and a symbol.</small>
+            <button className="client-site-primary" type="submit">Continue to company details <ArrowRight size={17} /></button>
           </form>
         ) : (
           <form className="client-account-fields" onSubmit={submitAccount}>
@@ -887,11 +871,12 @@ function ClientAccountSignupForm({ onCreated, onBack, onSignIn }) {
               </label>
             </div>
             <div className="client-account-actions">
-              <button className="client-site-secondary" type="button" onClick={() => setStep(1)}>Back</button>
+              <button className="client-site-secondary" type="button" onClick={() => goToStep(1)}>Back</button>
               <button className="client-site-primary" type="submit" disabled={busy}>{busy ? <Loader2 className="spin" size={18} /> : null} Create Account</button>
             </div>
           </form>
         )}
+        <p className="client-registration-signin">Already registered? <button className="client-site-link" type="button" onClick={onSignIn}>Client sign in</button></p>
       </section>
     </main>
   );
@@ -902,36 +887,6 @@ const clientMotion = {
   hidden: { opacity: 0, y: 22 },
   show: { opacity: 1, y: 0, transition: { duration: 0.62, ease: "easeOut" } }
 };
-const clientImageUrls = {
-  hero: "https://images.unsplash.com/photo-1551836022-d5d88e9218df?auto=format&fit=crop&w=1200&q=80",
-  collaboration: "https://images.unsplash.com/photo-1556761175-b413da4baf72?auto=format&fit=crop&w=1000&q=80",
-  interview: "https://images.unsplash.com/photo-1560264280-88b68371db39?auto=format&fit=crop&w=1000&q=80"
-};
-const rmmDashboardScreens = [
-  {
-    src: "/rmm-live-command-center-v2.png",
-    label: "Command Center"
-  },
-  {
-    src: "/rmm-live-analytics-v2.png",
-    label: "Analytics"
-  },
-  {
-    src: "/rmm-live-requisitions-v2.png",
-    label: "Requisitions"
-  }
-];
-
-function RmmDashboardPreview({ screen, index }) {
-  return (
-    <img
-      className={`client-site-rmm-shot client-site-rmm-shot-${index + 1}`}
-      src={screen.src}
-      alt={`${screen.label} live screenshot from the current ACME Global Hub RMM`}
-    />
-  );
-}
-
 function readClientSession() {
   try {
     return JSON.parse(window.localStorage.getItem(clientSessionKey) || "null");
@@ -955,69 +910,6 @@ function clientRegisterUrlForView(view) {
   const token = new URLSearchParams(window.location.search).get("token");
   return `/client-register?view=${encodeURIComponent(view)}${token && ["reset-password", "verify-email"].includes(view) ? `&token=${encodeURIComponent(token)}` : ""}`;
 }
-
-const clientStageFeatures = [
-  {
-    key: "register",
-    label: "Register",
-    eyebrow: "Client account setup",
-    title: "Register once and open a controlled client workspace",
-    description: "The client creates an account with company, sponsor, contact, region, billing, and first-demand details before ACME Global Hub starts delivery.",
-    cards: [
-      ["Company profile", "Capture client type, sector, region, sponsor, contact email, phone, and commercial context."],
-      ["Approval routing", "New accounts enter ACME Global Hub review before they can send live recruitment demand."],
-      ["Workspace access", "Approved clients return to a private workspace for future requisitions and shortlist decisions."]
-    ]
-  },
-  {
-    key: "requisitions",
-    label: "Requisitions",
-    eyebrow: "Demand creation",
-    title: "Create hiring demand directly into the RMM workflow",
-    description: "Clients submit role requirements that become service requirements for internal review, recruiter assignment, and delivery planning.",
-    cards: [
-      ["Role intake", "Role title, department, location, grade, work mode, headcount, target date, and SLA are captured."],
-      ["Budget and skills", "Budget range, currency, required skills, nice-to-have skills, and JD summary are sent with the demand."],
-      ["RMM handoff", "Submitted demand appears inside Client Requirements for ACME Global Hub teams to review and progress."]
-    ]
-  },
-  {
-    key: "shortlists",
-    label: "Shortlists",
-    eyebrow: "Client review",
-    title: "Review shortlisted candidates without entering the staff RMM",
-    description: "Recruiters send curated shortlist packets to the client portal, where clients can record decisions against each profile.",
-    cards: [
-      ["Profile packet", "Client-facing packets show masked candidate details, match signals, skills, summaries, and attached documents."],
-      ["Decision buttons", "Shortlist, reject, hold, request clarification, request interview, or ask for more profiles."],
-      ["Pipeline update", "Each client decision writes back to the same recruitment pipeline so staff see the movement instantly."]
-    ]
-  },
-  {
-    key: "interviews",
-    label: "Interviews",
-    eyebrow: "Interview coordination",
-    title: "Turn client interest into scheduled interview activity",
-    description: "Interview requests collect notes and preferred availability, then route the profile to the interview workflow inside RMM.",
-    cards: [
-      ["Availability capture", "Clients can add interview notes, timing preferences, and requested panel context."],
-      ["Recruiter follow-up", "The recruitment team receives the client action and can schedule, confirm, and track feedback."],
-      ["Status visibility", "Interview status stays tied to the requisition, candidate, and client shortlist packet."]
-    ]
-  },
-  {
-    key: "offers",
-    label: "Offers",
-    eyebrow: "Offer and placement",
-    title: "Move selected candidates into offer, onboarding, and finance",
-    description: "Once the client selects a candidate, ACME Global Hub can prepare the offer, manage acceptance, and trigger placement finance.",
-    cards: [
-      ["Offer trigger", "Accepted client decisions can move candidates into offer management with package and approval details."],
-      ["Onboarding readiness", "Pre-boarding tasks and document collection are connected after offer acceptance."],
-      ["Finance handoff", "Joined placements can create billing instructions, invoices, and collection follow-up."]
-    ]
-  }
-];
 
 function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
   const clientEmail = session?.portal_user?.email || session?.client?.primary_contact_email || "";
@@ -1442,7 +1334,7 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
 
       <nav id="client-dashboard-sections" className="client-dashboard-tabs" aria-label="Client dashboard sections">
         {tabs.map(([key, label]) => (
-          <button key={key} className={activeTab === key ? "active" : ""} type="button" onClick={() => setActiveTab(key)}>{label}</button>
+          <button key={key} className={activeTab === key ? "active" : ""} type="button" aria-pressed={activeTab === key} onClick={() => setActiveTab(key)}>{label}</button>
         ))}
       </nav>
 
@@ -2027,8 +1919,7 @@ function ClientRegistrationWebsite() {
     const existing = readClientSession();
     return existing?.client && existing.client.status !== "Active" ? existing : null;
   });
-  const [activeStageKey, setActiveStageKey] = useState(clientStageFeatures[0].key);
-  const activeStage = clientStageFeatures.find((stage) => stage.key === activeStageKey) || clientStageFeatures[0];
+
 
   useEffect(() => {
     const initialView = clientRegisterViewFromUrl();
@@ -2184,6 +2075,7 @@ function ClientRegistrationWebsite() {
   }
 
   const headerProps = {
+    view,
     onAbout: () => navigateClientView("about"),
     onRaas: () => navigateClientView("raas"),
     onLogin: () => navigateClientView("login"),
@@ -2408,153 +2300,32 @@ function ClientRegistrationWebsite() {
   return (
     <div className="client-site-shell">
       <ClientSiteHeader {...headerProps} />
-      <main>
-        <section className="client-site-hero">
-          <motion.div className="client-site-hero-copy" initial="hidden" animate="show" variants={clientMotion}>
-            <span>Intelligent hiring now</span>
-            <h1>Transform your hiring lifecycle with ACME Global Hub Recruitment Management.</h1>
-            <p>Register once, create requisitions, review shortlisted candidates, and move hiring decisions through one connected recruitment-service workflow.</p>
-            <div className="client-site-hero-actions">
-              <button className="client-site-primary" type="button" onClick={() => navigateClientView("signup")}>Get Started <ArrowRight size={18} /></button>
-              <button className="client-site-secondary" type="button" onClick={() => navigateClientView("login")}>Client Login</button>
+      <main className="client-landing" id="client-main">
+        <section className="client-landing-hero" aria-labelledby="client-landing-title">
+          <div className="client-landing-copy">
+            <p className="client-portal-label">ACME Global Hub</p>
+            <h1 id="client-landing-title">Client recruitment portal</h1>
+            <p>Submit hiring requirements, review shortlisted candidates, and track progress from one workspace.</p>
+            <div className="client-landing-actions">
+              <button className="client-portal-cta" type="button" onClick={() => navigateClientView("signup")}>Register your company <ArrowRight size={18} /></button>
+              <button className="client-portal-secondary" type="button" onClick={() => navigateClientView("login")}>Client sign in</button>
             </div>
-            <div className="client-site-hero-proof">
-              <div><strong>24h</strong><span>intake routing</span></div>
-              <div><strong>1 view</strong><span>client decisions</span></div>
-              <div><strong>100%</strong><span>workflow trace</span></div>
-            </div>
-          </motion.div>
-          <motion.div className="client-site-hero-visual" initial={{ opacity: 0, x: 34, scale: 0.98 }} animate={{ opacity: 1, x: 0, scale: 1 }} transition={{ duration: 0.72, ease: "easeOut", delay: 0.12 }}>
-            <div className="client-site-rmm-shot-frame">
-              <div className="client-site-rmm-shot-topbar">
-                <span /><span /><span />
-                <strong>Live RMM dashboards</strong>
-              </div>
-              <div className="client-site-rmm-shot-stage">
-                {rmmDashboardScreens.map((screen, index) => (
-                  <RmmDashboardPreview key={screen.label} screen={screen} index={index} />
-                ))}
-              </div>
-              <div className="client-site-rmm-shot-tabs" aria-label="Displayed RMM dashboards">
-                {rmmDashboardScreens.map((screen, index) => (
-                  <span key={screen.label} className={index === 0 ? "active" : ""}>{screen.label}</span>
-                ))}
-              </div>
-            </div>
-          </motion.div>
+          </div>
+          <figure className="client-landing-preview">
+            <img src="/rmm-client-overview-dashboard.png" width={1440} height={950} alt="Example RMM service overview showing hiring requirements and candidate activity" />
+          </figure>
         </section>
 
-        <motion.section className="client-site-section" initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.22 }} variants={clientMotion}>
-          <span>Eliminate recruitment complexity. Embrace automation.</span>
-          <h2>A cleaner way for clients to request and track hiring demand</h2>
-          <div className="client-site-two-column client-site-image-column">
-            <div className="client-site-panel">
-              <strong>Current pain points</strong>
-              {["Manual ranking across spreadsheets", "Fragmented updates between teams", "Slow approvals and unclear ownership"].map((item) => (
-                <div className="client-site-mini-row" key={item}><X size={18} /> {item}</div>
-              ))}
-            </div>
-            <div className="client-site-panel accent">
-              <strong>Platform benefits</strong>
-              {["Centralized workflow for every demand", "Real-time requirement movement", "Transparent compliance and audit trail"].map((item) => (
-                <div className="client-site-mini-row" key={item}><CheckCircle2 size={18} /> {item}</div>
-              ))}
-            </div>
-          </div>
-          <div className="client-site-photo-strip">
-            <img src={clientImageUrls.collaboration} alt="Business team collaborating on hiring plans" />
-            <img src={clientImageUrls.interview} alt="Professional interview and client discussion" />
-          </div>
-          <div className="client-site-stats">
-            <div><strong>60%</strong><span>time saved</span></div>
-            <div><strong>2x</strong><span>faster hiring intake</span></div>
-            <div><strong>95%</strong><span>workflow visibility</span></div>
-            <div><strong>40%</strong><span>less manual follow-up</span></div>
-          </div>
-        </motion.section>
-
-        <motion.section className="client-site-section client-site-platform" initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.22 }} variants={clientMotion}>
-          <span>One platform. Every stage of hiring.</span>
-          <h2>From client registration to requisition creation</h2>
-          <div className="client-site-stage-tabs" aria-label="Client workflow stages">
-            {clientStageFeatures.map((stage) => (
-              <button
-                className={activeStage.key === stage.key ? "active" : ""}
-                type="button"
-                key={stage.key}
-                onClick={() => setActiveStageKey(stage.key)}
-              >
-                {stage.label}
-              </button>
-            ))}
-          </div>
-          <div className="client-site-platform-window">
-            <div className="client-site-window-bar"><span /><span /><span /></div>
-            <div className="client-site-platform-stage">
-              <span>{activeStage.eyebrow}</span>
-              <h3>{activeStage.title}</h3>
-              <p>{activeStage.description}</p>
-            </div>
-            <div className="client-site-platform-grid">
-              {activeStage.cards.map(([title, text]) => (
-                <div key={title}>
-                  <strong>{title}</strong>
-                  <p>{text}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </motion.section>
-
-        <motion.section className="client-site-section client-site-impact" initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.22 }} variants={clientMotion}>
-          <span>Built for efficiency, transparency, and compliance</span>
-          <h2>Client-facing intake that writes directly into RMM</h2>
-          <div className="client-site-feature-grid">
-            <div><BriefcaseBusiness size={24} /><strong>Requirement intake</strong><p>Capture role, budget, SLA, skills, and start date.</p></div>
-            <div><ShieldCheck size={24} /><strong>Approval routing</strong><p>New clients move to onboarding and sales review.</p></div>
-            <div><BarChart3 size={24} /><strong>Operational visibility</strong><p>Each demand lands in the company RMM workflow.</p></div>
-          </div>
-        </motion.section>
-        <motion.section className="client-site-section client-site-workflow-showcase" initial="hidden" whileInView="show" viewport={{ once: true, amount: 0.22 }} variants={clientMotion}>
-          <div className="client-site-showcase-copy">
-            <span>Connected client operations</span>
-            <h2>Every client action feeds the recruitment model.</h2>
-            <p>New demand, shortlist approval, interview requests, holds, clarifications, offers, and finance handoff stay tied to the same requirement record.</p>
-          </div>
-          <div className="client-site-flow-cards">
-            {[
-              ["01", "Register client", "Company profile, sponsor, commercial context"],
-              ["02", "Create demand", "Role, skills, budget, SLA and location"],
-              ["03", "Review shortlist", "Accept, reject, hold or request interviews"],
-              ["04", "Track outcome", "Placement and billing movement stay visible"]
-            ].map(([step, title, text]) => (
-              <div key={step}>
-                <span>{step}</span>
-                <strong>{title}</strong>
-                <p>{text}</p>
-              </div>
-            ))}
-          </div>
-        </motion.section>
-        <section className="client-site-dark-cta">
-          <span>Ready to start</span>
-          <h2>Create your client account and send your first requisition.</h2>
-          <button className="client-site-primary" type="button" onClick={() => navigateClientView("signup")}>Create Client Account <ArrowRight size={18} /></button>
+        <section className="client-landing-process" aria-labelledby="client-process-title">
+          <h2 id="client-process-title">How it works</h2>
+          <ol>
+            <li><Building2 size={22} aria-hidden="true" /><div><h3>Register your company</h3><p>Enter your contact and company details. ACME reviews your account before you can submit requests.</p></div></li>
+            <li><BriefcaseBusiness size={22} aria-hidden="true" /><div><h3>Submit a hiring request</h3><p>Tell us the role, skills, location, budget, and target start date.</p></div></li>
+            <li><UserCheck size={22} aria-hidden="true" /><div><h3>Review candidates</h3><p>Share feedback, request interviews, and follow each requirement through to placement.</p></div></li>
+          </ol>
         </section>
       </main>
       <ClientSiteFooter />
-      <footer className="client-site-footer legacy-client-site-footer">
-        <div className="client-site-footer-brand">
-          <img src="/acme-global-logo-reversed.png" alt="ACME Global Hub" />
-          <strong>ACME Global Hub</strong>
-          <p>Recruitment management, client intake, candidate review, and placement workflows.</p>
-        </div>
-        <a className="client-site-footer-cta" href="https://www.acmeglobal.tech/" target="_blank" rel="noreferrer">
-          Check out other ACME Global Hub Services
-          <ArrowRight size={20} />
-        </a>
-        <small>© {new Date().getFullYear()} ACME Global. All rights reserved.</small>
-      </footer>
     </div>
   );
 }
@@ -2912,7 +2683,9 @@ function ClientSiteFooter() {
   );
 }
 
-function ClientSiteHeader({ onAbout, onRaas, onLogin, onSignup, onEmployeeLogin, dashboard = false, dashboardClient = null, onSignOut }) {
+function ClientSiteHeader({ onAbout, onRaas, onLogin, onSignup, onEmployeeLogin, view, dashboard = false, dashboardClient = null, onSignOut }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButton = useRef(null);
   const [notificationOpen, setNotificationOpen] = useState(false);
   const [dashboardNotifications, setDashboardNotifications] = useState([]);
   const clientEmail = dashboardClient?.primary_contact_email || "";
@@ -2940,8 +2713,20 @@ function ClientSiteHeader({ onAbout, onRaas, onLogin, onSignup, onEmployeeLogin,
     };
   }, [dashboard, clientEmail, dashboardClient?.id]);
 
+  function openView(navigate) {
+    setMenuOpen(false);
+    navigate();
+  }
+
   return (
-    <header className={dashboard ? "client-site-header client-site-header-dashboard" : "client-site-header"}>
+    <header className={dashboard ? "client-site-header client-site-header-dashboard" : "client-site-header client-public-header"}
+      onKeyDown={(event) => {
+        if (event.key === "Escape" && menuOpen) {
+          setMenuOpen(false);
+          menuButton.current?.focus();
+        }
+      }}
+    >
       <a className="client-site-logo" href="/client-register" aria-label="ACME Global Hub client registration">
         <img src="/acme-global-logo.png" alt="ACME Global Hub" />
       </a>
@@ -2970,18 +2755,21 @@ function ClientSiteHeader({ onAbout, onRaas, onLogin, onSignup, onEmployeeLogin,
         </nav>
       ) : (
         <>
-          <nav className="client-site-main-nav" aria-label="ACME Global Hub pages">
-            <button type="button" onClick={onAbout}>About us</button>
-            <button className="client-site-raas-link" type="button" onClick={onRaas}>
-              <span><Users size={18} /></span>
-              <strong>Recruitment as a Service <small>RaaS 360</small></strong>
-            </button>
-          </nav>
-          <nav>
-            <button type="button" onClick={onLogin}>Login</button>
-            <button type="button" onClick={onSignup}>Sign Up</button>
-            <button className="client-site-employee-login" type="button" onClick={onEmployeeLogin}>Employee Login</button>
-          </nav>
+          <button ref={menuButton} className="client-public-menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="client-public-navigation" onClick={() => setMenuOpen((open) => !open)}>
+            {menuOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+            Menu
+          </button>
+          <div className="client-public-menu" id="client-public-navigation" data-open={menuOpen}>
+            <nav aria-label="Client portal information">
+              <button type="button" aria-current={view === "about" ? "page" : undefined} onClick={() => openView(onAbout)}>About ACME</button>
+              <button type="button" aria-current={view === "raas" ? "page" : undefined} onClick={() => openView(onRaas)}>Recruitment services</button>
+            </nav>
+            <nav aria-label="Access your account">
+              <button type="button" aria-current={view === "login" ? "page" : undefined} onClick={() => openView(onLogin)}>Client sign in</button>
+              <button type="button" onClick={() => openView(onEmployeeLogin)}>Staff sign in</button>
+              <button className="client-portal-cta" type="button" aria-current={view === "signup" ? "page" : undefined} onClick={() => openView(onSignup)}>Register company</button>
+            </nav>
+          </div>
         </>
       )}
     </header>
