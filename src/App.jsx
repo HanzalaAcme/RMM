@@ -3468,7 +3468,7 @@ export default function App() {
     if (active === "client-notifications") return <ClientNotificationsModule bootstrap={bootstrap} onNavigate={navigateForRole} />;
     if (active === "integrations") return <IntegrationsModule data={moduleData.integrations} loading={moduleLoading} search={search} />;
     if (active === "operations") return <OperationsModule data={moduleData.operations} loading={moduleLoading} onRefresh={() => loadModuleData("operations", { force: true })} />;
-    if (active === "admin") return <AdminModule data={moduleData.admin} loading={moduleLoading} onNavigate={navigateForRole} />;
+    if (active === "admin") return <AdminModule data={moduleData.admin} loading={moduleLoading} onNavigate={navigateForRole} currentUserId={auth?.actor?.id} onStaffChanged={loadBootstrap} />;
     if (active === "ai-insights") return <AiInsightsModule data={moduleData["ai-insights"] || bootstrap.aiInsights} requisitions={bootstrap.requisitions} onNavigate={navigateForRole} onRefresh={() => loadModuleData("ai-insights", { force: true })} />;
     if (active === "ai-screening-tests") return <AiScreeningModule data={moduleData["ai-screening-tests"] || bootstrap.aiInsights} onNavigate={navigateForRole} onRefresh={() => loadModuleData("ai-screening-tests", { force: true })} />;
     if (active === "ai-interview-calls") return <AiCallsModule data={moduleData["ai-interview-calls"] || bootstrap.aiInsights} onNavigate={navigateForRole} onRefresh={() => loadModuleData("ai-interview-calls", { force: true })} />;
@@ -3604,7 +3604,7 @@ export default function App() {
         )}
       </>
     );
-  }, [active, bootstrap, dashboardPreferences, detail, detailLoading, filter, moduleData, moduleLoading, role, routeState.detailId, routeState.detailType, savedViews, search, selectedId]);
+  }, [active, auth?.actor?.id, bootstrap, dashboardPreferences, detail, detailLoading, filter, moduleData, moduleLoading, role, routeState.detailId, routeState.detailType, savedViews, search, selectedId]);
 
   if (isPublicClientPortal) {
     return (

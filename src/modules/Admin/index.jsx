@@ -1,9 +1,10 @@
-import { startTransition, useEffect, useState } from "react";
-import { ArrowRight, Database, Globe2, LogOut, ShieldCheck, Users } from "lucide-react";
+import { startTransition, useEffect, useRef, useState } from "react";
+import { ArrowRight, Database, Globe2, LogOut, ShieldCheck, UserPlus, Users } from "lucide-react";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
 import { adminActions, routeForActionTarget } from "../../config/actions.js";
-import { getMasterData, revokeStaffSessions, updateStaffAccess } from "../../services/adminApi.js";
+import { createStaffEmployee, getMasterData, revokeStaffSessions, updateStaffAccess, updateStaffRole } from "../../services/adminApi.js";
+import { STAFF_ROLE_HIERARCHY } from "../../utils/roleLabels.js";
 
 function cx(...values) {
   return values.filter(Boolean).join(" ");
@@ -53,12 +54,87 @@ function MasterDataButton({ icon: Icon, label, value, helper, active, onClick })
   );
 }
 
-export default function AdminModule({ data, loading, onNavigate }) {
+function staffRoleLabel(role) {
+  return role === "Admin" ? "Super Admin" : role;
+}
+
+function StaffEmployeeForm({ employee, companies, currentUserId, busy, error, onSave, onCancel }) {
+  const editing = Boolean(employee.id);
+  const [role, setRole] = useState(employee.role || "Recruiter");
+  const firstField = useRef(null);
+  useEffect(() => {
+    firstField.current?.scrollIntoView({ block: "nearest" });
+    firstField.current?.focus({ preventScroll: true });
+  }, []);
+
+  function submit(event) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const job_title = String(fields.get("job_title") || "").trim() || null;
+    if (editing) {
+      onSave({ job_title, ...(role !== employee.role ? { role } : {}) });
+      return;
+    }
+    onSave({
+      full_name: fields.get("full_name"),
+      email: fields.get("email"),
+      job_title,
+      role,
+      password: fields.get("password"),
+      ...(fields.get("company_id") ? { company_id: Number(fields.get("company_id")) } : {})
+    });
+  }
+
+  return (
+    <form className="staff-employee-form" onSubmit={submit} aria-labelledby="staff-employee-form-title">
+      <h3 ref={firstField} tabIndex={-1} id="staff-employee-form-title">
+        {editing ? `Edit role and designation for ${employee.full_name}` : "Add employee"}
+      </h3>
+      {editing
+        ? <p>Changing the role signs the employee out. Their new permissions apply when they sign back in.</p>
+        : <p>Choose the employee’s access role and give them their initial password securely.</p>}
+      {error && <p className="error-banner" role="alert">{error}</p>}
+      <fieldset disabled={busy}>
+        {!editing && <>
+          <label>Full name<input name="full_name" autoComplete="off" required minLength={2} maxLength={120} /></label>
+          <label>Work email<input name="email" type="email" autoComplete="off" required maxLength={254} /></label>
+        </>}
+        <label>Role
+          <select aria-label="Role" value={role} onChange={(event) => setRole(event.target.value)} disabled={editing && employee.id === currentUserId}>
+            {!STAFF_ROLE_HIERARCHY.includes(role) && <option value={role}>{staffRoleLabel(role)}</option>}
+            {STAFF_ROLE_HIERARCHY.map((value) => <option key={value} value={value}>{staffRoleLabel(value)}</option>)}
+          </select>
+        </label>
+        <label>Designation <small>Optional</small><input name="job_title" defaultValue={employee.job_title || ""} maxLength={120} /></label>
+        {!editing && companies.length > 1 && (
+          <label>Company<select name="company_id" required>
+            {companies.map((company) => <option value={company.id} key={company.id}>{company.name}</option>)}
+          </select></label>
+        )}
+        {!editing && (
+          <label>Initial password <small>At least 12 characters</small>
+            <input name="password" type="password" autoComplete="new-password" required minLength={12} maxLength={200} />
+          </label>
+        )}
+      </fieldset>
+      <div className="staff-employee-form-actions">
+        <button className="secondary-button" type="button" disabled={busy} onClick={onCancel}>Cancel</button>
+        <button className="primary-button" type="submit" disabled={busy}>
+          {busy ? "Saving…" : editing ? "Save changes" : "Create employee"}
+        </button>
+      </div>
+    </form>
+  );
+}
+
+export default function AdminModule({ data, loading, onNavigate, currentUserId, onStaffChanged }) {
   const departments = data?.master_data?.departments || [];
   const locations = data?.master_data?.locations || [];
   const [users, setUsers] = useState(data?.master_data?.users || []);
   const [accessAction, setAccessAction] = useState("");
   const [accessMessage, setAccessMessage] = useState("");
+  const [employeeForm, setEmployeeForm] = useState(null);
+  const [employeeError, setEmployeeError] = useState("");
   const flags = data?.flags || [];
   const [selectedMasterKey, setSelectedMasterKey] = useState("departments");
   const masterDataGroups = {
@@ -101,6 +177,34 @@ export default function AdminModule({ data, loading, onNavigate }) {
     setUsers(response?.master_data?.users || []);
   }
 
+  function openEmployee(employee) {
+    setEmployeeError("");
+    setEmployeeForm(employee);
+  }
+
+  async function saveEmployee(changes) {
+    setAccessAction("employee");
+    setEmployeeError("");
+    setAccessMessage("");
+    try {
+      const response = employeeForm.id
+        ? await updateStaffRole(employeeForm.id, changes)
+        : await createStaffEmployee(changes);
+      setEmployeeForm(null);
+      try {
+        await refreshUsers();
+        onStaffChanged?.();
+        setAccessMessage(employeeForm.id ? `Access details saved for ${response.user.full_name}.` : `${response.user.full_name} can now sign in.`);
+      } catch {
+        setAccessMessage("Employee saved. Reload this page to refresh the staff list.");
+      }
+    } catch (error) {
+      setEmployeeError(error.message);
+    } finally {
+      setAccessAction("");
+    }
+  }
+
   async function changeAccess(user, access) {
     const actionKey = `access-${user.id}`;
     const verb = access === "active" ? "restore" : "disable";
@@ -110,6 +214,7 @@ export default function AdminModule({ data, loading, onNavigate }) {
     try {
       const response = await updateStaffAccess(user.id, access);
       await refreshUsers();
+      onStaffChanged?.();
       setAccessMessage(access === "active"
         ? `${user.full_name}'s access was restored.`
         : `${user.full_name}'s access was disabled and ${response.sessions_revoked || 0} session(s) were revoked.`);
@@ -148,15 +253,30 @@ export default function AdminModule({ data, loading, onNavigate }) {
           <div>
             <span>Identity and access</span>
             <h2>Staff access management</h2>
-            <p className="panel-subcopy">Disable or restore tenant access and revoke active sessions. Every action is enforced by the API and recorded in the audit trail.</p>
+            <p className="panel-subcopy">Add employees, assign roles, or revoke workspace access. Changes are recorded in the audit trail.</p>
           </div>
-          <StatusPill value={`${users.filter((user) => user.status === "active" && user.tenant_status === "active").length} active`} />
+          <div className="staff-access-header-actions">
+            <StatusPill value={`${users.filter((user) => user.status === "active" && user.tenant_status === "active").length} active`} />
+            <button className="primary-button" type="button" disabled={Boolean(accessAction)} onClick={() => openEmployee({})}>
+              <UserPlus size={17} /> Add employee
+            </button>
+          </div>
         </div>
         {accessMessage && <div className="access-management-message" role="status">{accessMessage}</div>}
+        {employeeForm && <StaffEmployeeForm
+          key={employeeForm.id || "new"}
+          employee={employeeForm}
+          companies={data?.master_data?.companies || []}
+          currentUserId={currentUserId}
+          busy={Boolean(accessAction)}
+          error={employeeError}
+          onSave={saveEmployee}
+          onCancel={() => setEmployeeForm(null)}
+        />}
         <div className="staff-access-list">
           {users.map((user) => {
             const active = user.status === "active" && user.tenant_status === "active";
-            const roleLabel = user.role === "Admin" ? "Super Admin" : user.role;
+            const roleLabel = staffRoleLabel(user.role);
             return (
               <article className="staff-access-row" key={user.id}>
                 <div className="staff-access-identity">
@@ -172,10 +292,13 @@ export default function AdminModule({ data, loading, onNavigate }) {
                   <small>{Number(user.active_sessions || 0)} active session(s)</small>
                 </div>
                 <div className="staff-access-actions">
+                  <button className="small-action" type="button" disabled={Boolean(accessAction)} onClick={() => openEmployee(user)}>
+                    Edit role
+                  </button>
                   <button
                     className="small-action"
                     type="button"
-                    disabled={accessAction === `sessions-${user.id}` || Number(user.active_sessions || 0) === 0}
+                    disabled={Boolean(accessAction) || Number(user.active_sessions || 0) === 0}
                     onClick={() => revokeSessions(user)}
                   >
                     <LogOut size={15} />
@@ -184,11 +307,11 @@ export default function AdminModule({ data, loading, onNavigate }) {
                   <button
                     className={cx("small-action", active ? "danger-action" : "success-action")}
                     type="button"
-                    disabled={accessAction === `access-${user.id}`}
+                    disabled={Boolean(accessAction) || (active && user.id === currentUserId)}
                     onClick={() => changeAccess(user, active ? "inactive" : "active")}
                   >
                     <ShieldCheck size={15} />
-                    {accessAction === `access-${user.id}` ? "Saving…" : active ? "Disable access" : "Restore access"}
+                    {accessAction === `access-${user.id}` ? "Saving…" : active ? "Revoke access" : "Restore access"}
                   </button>
                 </div>
               </article>

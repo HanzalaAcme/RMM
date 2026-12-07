@@ -130,6 +130,37 @@ test("admin action cards use real route links", async ({ page, viewport }) => {
   await expect(page).toHaveURL(/\/app\/audit$/);
 });
 
+test("Super Admin manages employee access on a narrow screen", async ({ page }) => {
+  expect(await authenticateStaff(page)).toBeTruthy();
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.goto("/app/admin");
+  await page.getByRole("button", { name: "Add employee" }).click();
+  const employee = `Staff Test ${crypto.randomUUID().slice(0, 8)}`;
+  let form = page.getByRole("form", { name: "Add employee" });
+  await form.getByLabel("Full name").fill(employee);
+  await form.getByLabel("Work email").fill(`staff-${crypto.randomUUID()}@example.com`);
+  await form.getByLabel("Role", { exact: true }).selectOption("Recruiter");
+  await form.getByLabel(/Designation/).fill("Recruitment Specialist");
+  await form.getByLabel(/Initial password/).fill("Test-staff-password!2026");
+  const overflow = await page.locator(".main-content-scroll").evaluate((node) => node.scrollWidth - node.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(2);
+  await form.getByRole("button", { name: "Create employee" }).click();
+  const row = page.locator(".staff-access-row").filter({ hasText: employee });
+  await expect(row).toContainText("Recruiter");
+
+  await row.getByRole("button", { name: "Edit role" }).click();
+  form = page.getByRole("form", { name: `Edit role and designation for ${employee}` });
+  await form.getByLabel("Role", { exact: true }).selectOption("Divisional Manager");
+  await form.getByRole("button", { name: "Save changes" }).click();
+  await expect(row).toContainText("Divisional Manager");
+  page.once("dialog", (dialog) => dialog.accept());
+  await row.getByRole("button", { name: "Revoke access" }).click();
+  await expect(row).toContainText("Disabled");
+  page.once("dialog", (dialog) => dialog.accept());
+  await row.getByRole("button", { name: "Restore access" }).click();
+  await expect(row.getByRole("button", { name: "Revoke access" })).toBeEnabled();
+});
+
 test("integrations route renders provider readiness instead of a blank page", async ({ page, viewport }) => {
   test.skip((viewport?.width || 0) < 700, "integration route visual coverage is validated above phone width");
   test.skip(!(await authenticateStaff(page)), "no local tenant available for integrations route test");

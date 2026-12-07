@@ -708,10 +708,10 @@ function userContext(userId) {
     SELECT u.id, u.full_name, u.email, u.avatar_initials, u.job_title, tu.tenant_id,
            COALESCE(r.name, 'Recruiter') AS role
     FROM users u
-    JOIN tenant_users tu ON tu.user_id = u.id
+    JOIN tenant_users tu ON tu.user_id = u.id AND tu.tenant_id = u.tenant_id
     LEFT JOIN user_roles ur ON ur.user_id = u.id
     LEFT JOIN roles r ON r.id = ur.role_id
-    WHERE u.id = ? AND tu.status = 'active'
+    WHERE u.id = ? AND u.status = 'active' AND tu.status = 'active'
     ORDER BY CASE r.name
       WHEN 'Admin' THEN 0
       WHEN 'Divisional Manager' THEN 1
@@ -739,7 +739,7 @@ function sessionFromRequest(req) {
   if (!sessionToken) return null;
   const sessionTokenHash = sha256(sessionToken);
   const cached = sessionContextCache.get(sessionTokenHash);
-  if (cached && cached.expiresAt > Date.now()) return cached.context;
+  if (cached?.context.actor_type === "candidate" && cached.expiresAt > Date.now()) return cached.context;
   if (cached) sessionContextCache.delete(sessionTokenHash);
   const session = one(`
     SELECT * FROM user_sessions
@@ -749,11 +749,15 @@ function sessionFromRequest(req) {
       AND (actor_type <> 'staff' OR last_seen_at >= ?)
   `, sessionTokenHash, nowIso(), new Date(Date.now() - (Number(process.env.RMM_STAFF_SESSION_IDLE_SECONDS || 1800) * 1000)).toISOString());
   if (!session) return null;
-  update(db, "user_sessions", { last_seen_at: nowIso() }, "id = ?", [session.id]);
   if (session.actor_type === "staff") {
+    // Staff access can change on another server instance, so never cache its authorization.
+    const idleMs = Number(process.env.RMM_STAFF_SESSION_IDLE_SECONDS || 1800) * 1000;
+    if (Date.now() - Date.parse(session.last_seen_at) >= Math.min(10_000, idleMs / 2)) {
+      update(db, "user_sessions", { last_seen_at: nowIso() }, "id = ? AND status = 'active'", [session.id]);
+    }
     const user = userContext(session.user_id);
-    if (!user) return null;
-    const context = {
+    if (!user || user.tenant_id !== session.tenant_id) return null;
+    return {
       session_id: session.id,
       actor_type: "staff",
       tenant_id: session.tenant_id,
@@ -761,9 +765,8 @@ function sessionFromRequest(req) {
       role: user.role,
       actor: user
     };
-    sessionContextCache.set(sessionTokenHash, { context, expiresAt: Date.now() + sessionContextCacheTtlMs });
-    return context;
   }
+  update(db, "user_sessions", { last_seen_at: nowIso() }, "id = ?", [session.id]);
   const candidate = candidateContext(session.candidate_id);
   if (!candidate) return null;
   const context = {
@@ -7343,6 +7346,7 @@ app.post("/api/auth/staff/password-login", (req, res) => {
   }
 
   const context = userContext(user.id);
+  if (!context) return res.status(401).json({ error: "Invalid employee email or password" });
   const issued = issueSession({ req, tenant_id: user.tenant_id, actor_type: "staff", user_id: user.id, provider: "employee-password", role: context.role });
   setAuthCookies(res, issued);
   res.json({ authenticated: true, actor_type: "staff", role: context.role, actor: context });
@@ -7500,12 +7504,13 @@ app.post("/api/auth/refresh", (req, res) => {
   const refreshToken = parseCookies(req)[refreshCookie];
   if (!refreshToken) return res.status(401).json({ error: "Refresh token required" });
   const current = one(`
-    SELECT rt.*, us.tenant_id, us.actor_type, us.user_id, us.candidate_id
+    SELECT rt.*, us.tenant_id, us.actor_type, us.user_id, us.candidate_id, us.status AS session_status
     FROM refresh_tokens rt
     JOIN user_sessions us ON us.id = rt.session_id
     WHERE rt.token_hash = ?
   `, sha256(refreshToken));
-  if (!current || current.expires_at < nowIso() || current.status !== "active") {
+  if (!current || current.expires_at < nowIso() || current.status !== "active"
+    || (current.actor_type === "staff" && (current.session_status !== "active" || !userContext(current.user_id)))) {
     if (current?.token_family) {
       db.prepare("UPDATE refresh_tokens SET status = 'revoked', revoked_at = ? WHERE token_family = ?").run(nowIso(), current.token_family);
       insert(db, "token_revocations", {
@@ -11180,163 +11185,201 @@ app.get("/api/admin/master-data", requireStaff, requireAdmin, (_req, res) => {
   res.json(adminSettingsRows());
 });
 
-app.patch("/api/admin/users/:id/access", requireStaff, requireAdmin, (req, res) => {
-  const targetUserId = Number(req.params.id);
-  if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
-    return res.status(400).json(apiError(req, "INVALID_USER_ID", "A valid staff user is required"));
-  }
-  const body = z.object({
-    access: z.enum(["active", "inactive"]),
-    revoke_sessions: z.boolean().optional().default(true)
-  }).parse(req.body);
-  const target = one(`
-    SELECT
-      u.id,
-      u.full_name,
-      u.email,
-      u.status,
-      u.credential_status,
-      u.password_hash,
-      tu.status AS tenant_status,
-      COALESCE(r.name, 'Recruiter') AS role
-    FROM users u
-    JOIN tenant_users tu ON tu.user_id = u.id AND tu.tenant_id = ?
-    LEFT JOIN user_roles ur ON ur.user_id = u.id
-    LEFT JOIN roles r ON r.id = ur.role_id
-    WHERE u.id = ? AND u.tenant_id = ?
-    ORDER BY CASE r.name WHEN 'Admin' THEN 0 ELSE 1 END
-    LIMIT 1
-  `, tenantId(req), targetUserId, tenantId(req));
-  if (!target) {
-    return res.status(404).json(apiError(req, "STAFF_USER_NOT_FOUND", "Staff user was not found in this tenant"));
-  }
-  if (body.access === "inactive" && target.id === actorId(req)) {
-    return res.status(409).json(apiError(req, "SELF_ACCESS_REVOCATION_DENIED", "You cannot disable your own Super Admin account"));
-  }
-  if (body.access === "inactive" && target.role === "Admin") {
-    const activeAdminCount = Number(one(`
-      SELECT COUNT(DISTINCT u.id) AS count
-      FROM users u
-      JOIN tenant_users tu ON tu.user_id = u.id AND tu.tenant_id = u.tenant_id
-      JOIN user_roles ur ON ur.user_id = u.id
-      JOIN roles r ON r.id = ur.role_id
-      WHERE u.tenant_id = ?
-        AND u.status = 'active'
-        AND tu.status = 'active'
-        AND r.name = 'Admin'
-    `, tenantId(req))?.count || 0);
-    if (activeAdminCount <= 1) {
-      return res.status(409).json(apiError(req, "LAST_SUPER_ADMIN_REQUIRED", "At least one active Super Admin must remain"));
-    }
-  }
+const staffProfileFields = {
+  role: z.enum(staffRoleHierarchy),
+  job_title: z.string().trim().max(120).nullable().optional()
+};
 
-  const changedAt = nowIso();
-  const nextCredentialStatus = body.access === "active"
-    ? (target.password_hash ? "active" : "unset")
-    : "disabled";
+function staffAccessError(req, status, code, message) {
+  return { status, payload: apiError(req, code, message) };
+}
+
+function manageStaffAccess(req, res, change) {
+  const tenant = tenantId(req);
   db.exec("BEGIN");
   try {
-    update(db, "users", {
-      status: body.access,
-      credential_status: nextCredentialStatus
-    }, "id = ? AND tenant_id = ?", [target.id, tenantId(req)]);
-    update(db, "tenant_users", {
-      status: body.access
-    }, "user_id = ? AND tenant_id = ?", [target.id, tenantId(req)]);
-    let revokedSessions = 0;
-    if (body.access === "inactive" || body.revoke_sessions) {
-      const sessionIds = all(`
-        SELECT id
-        FROM user_sessions
-        WHERE tenant_id = ? AND user_id = ? AND status = 'active'
-      `, tenantId(req), target.id);
-      sessionIds.forEach((session) => {
-        update(db, "refresh_tokens", {
-          status: "revoked",
-          revoked_at: changedAt
-        }, "session_id = ? AND status = 'active'", [session.id]);
-      });
-      const revokeResult = db.prepare(`
-        UPDATE user_sessions
-        SET status = 'revoked', revoked_at = ?
-        WHERE tenant_id = ? AND user_id = ? AND status = 'active'
-      `).run(changedAt, tenantId(req), target.id);
-      revokedSessions = Number(revokeResult.changes || 0);
-    }
-    audit(req, "StaffAccess", target.id, body.access === "active" ? "access.restored" : "access.revoked", {
-      status: target.status,
-      tenant_status: target.tenant_status,
-      credential_status: target.credential_status,
-      role: target.role
-    }, {
-      status: body.access,
-      tenant_status: body.access,
-      credential_status: nextCredentialStatus,
-      role: target.role,
-      sessions_revoked: revokedSessions
-    });
+    // Serialize staff changes within the tenant and recheck the acting administrator.
+    one("SELECT id FROM tenants WHERE id = ? FOR UPDATE", tenant);
+    const admin = userContext(actorId(req));
+    const result = admin?.role === "Admin" && admin.tenant_id === tenant
+      ? change(tenant)
+      : staffAccessError(req, 403, "ADMIN_ACCESS_REQUIRED", "Super Admin access is required");
     db.exec("COMMIT");
-    sessionContextCache.clear();
-    return res.json({
-      user: {
-        id: target.id,
-        full_name: target.full_name,
-        email: target.email,
-        role: target.role === "Admin" ? "Super Admin" : target.role,
-        status: body.access,
-        credential_status: nextCredentialStatus,
-        active_sessions: 0
-      },
-      sessions_revoked: revokedSessions
-    });
+    return res.status(result.status || 200).json(result.payload);
   } catch (error) {
     db.exec("ROLLBACK");
     throw error;
   }
+}
+
+function revokeStaffUserSessions(tenant, userId, changedAt) {
+  const result = db.prepare(`
+    UPDATE user_sessions SET status = 'revoked', revoked_at = ?
+    WHERE tenant_id = ? AND user_id = ? AND actor_type = 'staff' AND status = 'active'
+  `).run(changedAt, tenant, userId);
+  db.prepare(`
+    UPDATE refresh_tokens SET status = 'revoked', revoked_at = ?
+    WHERE status = 'active' AND session_id IN (
+      SELECT id FROM user_sessions
+      WHERE tenant_id = ? AND user_id = ? AND actor_type = 'staff' AND status = 'revoked'
+    )
+  `).run(changedAt, tenant, userId);
+  return Number(result.changes || 0);
+}
+
+app.post("/api/admin/users", requireStaff, requireAdmin, (req, res) => {
+  const body = z.object({
+    ...staffProfileFields,
+    full_name: z.string().trim().min(2).max(120),
+    email: z.string().trim().email().max(254).toLowerCase(),
+    password: z.string().min(12).max(200),
+    company_id: z.number().int().positive().optional()
+  }).parse(req.body);
+  const credential = hashEmployeePassword(body.password);
+
+  return manageStaffAccess(req, res, (tenant) => {
+    // Staff sign-in uses a global email identifier.
+    one("SELECT pg_advisory_xact_lock(hashtext(?))", `rmm-staff-email:${body.email}`);
+    if (one("SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1", body.email)) {
+      return staffAccessError(req, 409, "STAFF_EMAIL_EXISTS", "An employee with this email already exists");
+    }
+    const company = body.company_id
+      ? one("SELECT id FROM companies WHERE id = ? AND tenant_id = ?", body.company_id, tenant)
+      : one("SELECT id FROM companies WHERE tenant_id = ? ORDER BY id LIMIT 1", tenant);
+    if (!company) {
+      return staffAccessError(req, 400, "STAFF_COMPANY_REQUIRED", "Choose a company in this workspace");
+    }
+    const role = one("SELECT id FROM roles WHERE name = ?", body.role);
+    if (!role) return staffAccessError(req, 409, "STAFF_ROLE_UNAVAILABLE", "The selected role is unavailable");
+    const createdAt = nowIso();
+    const userId = insert(db, "users", {
+      tenant_id: tenant,
+      full_name: body.full_name,
+      email: body.email,
+      external_subject: `local|${body.email}`,
+      status: "active",
+      avatar_initials: body.full_name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase(),
+      job_title: body.job_title || null,
+      password_hash: credential.hash,
+      password_salt: credential.salt,
+      password_iterations: credential.iterations,
+      password_updated_at: createdAt,
+      credential_status: "active"
+    });
+    insert(db, "tenant_users", {
+      tenant_id: tenant, user_id: userId, company_id: company.id,
+      country_scope: "[]", status: "active", created_at: createdAt
+    });
+    insert(db, "user_roles", { user_id: userId, role_id: role.id });
+    const user = {
+      id: userId, full_name: body.full_name, email: body.email, role: body.role,
+      job_title: body.job_title || null, status: "active", tenant_status: "active", active_sessions: 0
+    };
+    audit(req, "StaffAccess", userId, "employee.created", null, user);
+    return { status: 201, payload: { user } };
+  });
+});
+
+app.patch("/api/admin/users/:id/access", requireStaff, requireAdmin, (req, res) => {
+  const targetUserId = Number(req.params.id);
+  if (!Number.isSafeInteger(targetUserId) || targetUserId <= 0) {
+    return res.status(400).json(apiError(req, "INVALID_USER_ID", "A valid staff user is required"));
+  }
+  const body = z.object({
+    access: z.enum(["active", "inactive"]).optional(),
+    role: staffProfileFields.role.optional(),
+    job_title: staffProfileFields.job_title,
+    revoke_sessions: z.boolean().optional().default(true)
+  }).refine((value) => value.access !== undefined || value.role !== undefined || value.job_title !== undefined).parse(req.body);
+
+  return manageStaffAccess(req, res, (tenant) => {
+    const target = one(`
+      SELECT u.id, u.full_name, u.email, u.job_title, u.status, u.credential_status,
+             u.password_hash IS NOT NULL AND u.password_hash <> '' AS has_password,
+             tu.status AS tenant_status, COALESCE(r.name, 'Recruiter') AS role
+      FROM users u
+      JOIN tenant_users tu ON tu.user_id = u.id AND tu.tenant_id = u.tenant_id
+      LEFT JOIN user_roles ur ON ur.user_id = u.id
+      LEFT JOIN roles r ON r.id = ur.role_id
+      WHERE u.id = ? AND u.tenant_id = ?
+      ORDER BY CASE r.name
+        WHEN 'Admin' THEN 0 WHEN 'Divisional Manager' THEN 1
+        WHEN 'Sales - Business Development Manager' THEN 2 WHEN 'Recruiter' THEN 3 ELSE 8
+      END
+      LIMIT 1
+    `, targetUserId, tenant);
+    if (!target) return staffAccessError(req, 404, "STAFF_USER_NOT_FOUND", "Staff user was not found in this workspace");
+
+    const roleChanged = body.role !== undefined && body.role !== target.role;
+    const removesAdmin = target.role === "Admin" && (body.access === "inactive" || roleChanged);
+    if ((body.access === "inactive" || roleChanged) && target.id === actorId(req)) {
+      return staffAccessError(req, 409, "SELF_ACCESS_REVOCATION_DENIED", "You cannot disable your own account or change your own role");
+    }
+    if (removesAdmin && target.status === "active" && target.tenant_status === "active") {
+      const activeAdmins = one(`
+        SELECT COUNT(DISTINCT u.id) AS count FROM users u
+        JOIN tenant_users tu ON tu.user_id = u.id AND tu.tenant_id = u.tenant_id
+        JOIN user_roles ur ON ur.user_id = u.id
+        JOIN roles r ON r.id = ur.role_id
+        WHERE u.tenant_id = ? AND u.status = 'active' AND tu.status = 'active' AND r.name = 'Admin'
+      `, tenant);
+      if (Number(activeAdmins?.count || 0) <= 1) {
+        return staffAccessError(req, 409, "LAST_SUPER_ADMIN_REQUIRED", "At least one active Super Admin must remain");
+      }
+    }
+
+    const nextRole = roleChanged ? one("SELECT id FROM roles WHERE name = ?", body.role) : null;
+    if (roleChanged && !nextRole) {
+      return staffAccessError(req, 409, "STAFF_ROLE_UNAVAILABLE", "The selected role is unavailable");
+    }
+    const changes = {};
+    if (body.access !== undefined) {
+      changes.status = body.access;
+      changes.credential_status = body.access === "active" ? (target.has_password ? "active" : "unset") : "disabled";
+      update(db, "tenant_users", { status: body.access }, "user_id = ? AND tenant_id = ?", [target.id, tenant]);
+    }
+    if (body.job_title !== undefined) changes.job_title = body.job_title || null;
+    if (Object.keys(changes).length) update(db, "users", changes, "id = ? AND tenant_id = ?", [target.id, tenant]);
+    if (roleChanged) {
+      db.prepare("DELETE FROM user_roles WHERE user_id = ?").run(target.id);
+      insert(db, "user_roles", { user_id: target.id, role_id: nextRole.id });
+    }
+    const revoke = roleChanged || body.access === "inactive" || (body.access !== undefined && body.revoke_sessions);
+    const revokedSessions = revoke ? revokeStaffUserSessions(tenant, target.id, nowIso()) : 0;
+    const user = {
+      id: target.id, full_name: target.full_name, email: target.email,
+      job_title: body.job_title === undefined ? target.job_title : changes.job_title,
+      role: body.role || target.role,
+      status: changes.status || target.status, tenant_status: body.access || target.tenant_status,
+      credential_status: changes.credential_status || target.credential_status
+    };
+    const action = body.access === "inactive" ? "access.revoked"
+      : body.access === "active" ? "access.restored"
+      : roleChanged ? "role.changed" : "designation.changed";
+    audit(req, "StaffAccess", target.id, action, {
+      status: target.status, tenant_status: target.tenant_status, credential_status: target.credential_status,
+      role: target.role, job_title: target.job_title
+    }, { ...user, sessions_revoked: revokedSessions });
+    // Keep the response format used by existing access actions.
+    return { payload: {
+      user: { ...user, ...(body.access !== undefined ? { role: user.role === "Admin" ? "Super Admin" : user.role, active_sessions: 0 } : {}) },
+      sessions_revoked: revokedSessions
+    } };
+  });
 });
 
 app.post("/api/admin/users/:id/revoke-sessions", requireStaff, requireAdmin, (req, res) => {
   const targetUserId = Number(req.params.id);
-  if (!Number.isInteger(targetUserId) || targetUserId <= 0) {
+  if (!Number.isSafeInteger(targetUserId) || targetUserId <= 0) {
     return res.status(400).json(apiError(req, "INVALID_USER_ID", "A valid staff user is required"));
   }
-  const target = one(
-    "SELECT id, full_name, email FROM users WHERE id = ? AND tenant_id = ?",
-    targetUserId,
-    tenantId(req)
-  );
-  if (!target) {
-    return res.status(404).json(apiError(req, "STAFF_USER_NOT_FOUND", "Staff user was not found in this tenant"));
-  }
-  const changedAt = nowIso();
-  const sessions = all(
-    "SELECT id FROM user_sessions WHERE tenant_id = ? AND user_id = ? AND status = 'active'",
-    tenantId(req),
-    target.id
-  );
-  db.exec("BEGIN");
-  try {
-    sessions.forEach((session) => {
-      update(db, "refresh_tokens", {
-        status: "revoked",
-        revoked_at: changedAt
-      }, "session_id = ? AND status = 'active'", [session.id]);
-      update(db, "user_sessions", {
-        status: "revoked",
-        revoked_at: changedAt
-      }, "id = ? AND status = 'active'", [session.id]);
-    });
-    audit(req, "StaffAccess", target.id, "sessions.revoked", null, {
-      sessions_revoked: sessions.length,
-      target_email: target.email
-    });
-    db.exec("COMMIT");
-    sessionContextCache.clear();
-    return res.json({ user_id: target.id, sessions_revoked: sessions.length });
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
+  return manageStaffAccess(req, res, (tenant) => {
+    const target = one("SELECT id, email FROM users WHERE id = ? AND tenant_id = ?", targetUserId, tenant);
+    if (!target) return staffAccessError(req, 404, "STAFF_USER_NOT_FOUND", "Staff user was not found in this workspace");
+    const revokedSessions = revokeStaffUserSessions(tenant, target.id, nowIso());
+    audit(req, "StaffAccess", target.id, "sessions.revoked", null, { sessions_revoked: revokedSessions, target_email: target.email });
+    return { payload: { user_id: target.id, sessions_revoked: revokedSessions } };
+  });
 });
 
 function operationsReadiness(req) {

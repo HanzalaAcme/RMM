@@ -686,6 +686,65 @@ try {
   });
   assert.equal(csrfAllowed.status, 200, "browser-origin mutation with valid CSRF should be allowed");
 
+  const staffBase = `http://127.0.0.1:${port}`;
+  const adminCookie = `rmm_session=${encodeURIComponent(adminToken)}`;
+  function staffRequest(route, method, data, session = adminCookie) {
+    return fetch(staffBase + route, {
+      method,
+      headers: { cookie: `${session}; ${csrfCookie}`, origin: csrfOrigin, "x-csrf-token": csrfBody.csrfToken, "content-type": "application/json" },
+      ...(data ? { body: JSON.stringify(data) } : {})
+    });
+  }
+  const newEmployee = {
+    full_name: "Staff Access Test Employee", email: "staff.access@example.com",
+    job_title: "Recruitment Specialist", role: "Recruiter", password: "Test-employee-pass!42"
+  };
+  const deniedStaffCreate = await staffRequest("/api/admin/users", "POST", newEmployee, recruiterCookie);
+  assert.equal(deniedStaffCreate.status, 403, "only Super Admins can create employees");
+  const newStaffResponse = await staffRequest("/api/admin/users", "POST", newEmployee);
+  assert.equal(newStaffResponse.status, 201, "Super Admin should create an employee");
+  const newStaff = (await newStaffResponse.json()).user;
+  assert.equal(newStaff.role, "Recruiter");
+  assert.equal(newStaff.job_title, newEmployee.job_title);
+  assert.equal(Object.hasOwn(newStaff, "password_hash"), false);
+  assert.equal((await staffRequest("/api/admin/users", "POST", { ...newEmployee, email: newEmployee.email.toUpperCase() })).status, 409);
+
+  const staffRoute = `/api/admin/users/${newStaff.id}/access`;
+  async function signInEmployee() {
+    const response = await staffRequest("/api/auth/staff/password-login", "POST", {
+      email: newEmployee.email, password: newEmployee.password
+    }, "");
+    const body = await response.json();
+    const cookie = response.headers.getSetCookie().map((entry) => entry.split(";")[0]).join("; ");
+    return { status: response.status, role: body.role, cookie };
+  }
+  const recruited = await signInEmployee();
+  assert.equal(recruited.status, 200, "employee can use the initial password");
+  assert.equal(recruited.role, "Recruiter");
+  assert.equal((await staffRequest("/api/admin/master-data", "GET", null, recruited.cookie)).status, 403);
+
+  const promoted = await staffRequest(staffRoute, "PATCH", { role: "Admin", job_title: "Operations Lead" });
+  assert.equal(promoted.status, 200);
+  const updated = await promoted.json();
+  assert.equal(updated.user.role, "Admin");
+  assert.equal(updated.user.job_title, "Operations Lead");
+  assert.equal(updated.sessions_revoked, 1);
+  assert.equal((await staffRequest("/api/auth/refresh", "POST", {}, recruited.cookie)).status, 401, "a role change revokes old refresh tokens");
+  const adminEmployee = await signInEmployee();
+  assert.equal(adminEmployee.status, 200);
+  assert.equal(adminEmployee.role, "Admin");
+  assert.equal((await staffRequest("/api/admin/master-data", "GET", null, adminEmployee.cookie)).status, 200);
+  assert.equal((await staffRequest(staffRoute, "PATCH", { role: "Recruiter" }, adminEmployee.cookie)).status, 409, "an admin cannot remove their own admin role");
+  assert.equal((await staffRequest(staffRoute, "PATCH", { access: "inactive" })).status, 200);
+  assert.equal((await staffRequest("/api/admin/master-data", "GET", null, adminEmployee.cookie)).status, 401, "revoked staff cannot reuse a session");
+  assert.equal((await signInEmployee()).status, 401, "revoked staff cannot sign in");
+  assert.equal((await staffRequest(staffRoute, "PATCH", { access: "active" })).status, 200);
+  assert.equal((await signInEmployee()).status, 200, "restored staff can use the original password");
+  const staffAudit = db.prepare("SELECT action, after_json FROM audit_logs WHERE entity = 'StaffAccess' AND entity_id = ?").all(newStaff.id);
+  assert.ok(staffAudit.some((entry) => entry.action === "employee.created"));
+  assert.ok(staffAudit.some((entry) => entry.action === "role.changed"));
+  assert.ok(staffAudit.every((entry) => !(entry.after_json || "").includes(newEmployee.password)));
+
   const interviewerCookie = `rmm_session=${encodeURIComponent(interviewerToken)}`;
   const interviewerCandidates = await fetch(`http://127.0.0.1:${port}/api/candidates`, { headers: { cookie: interviewerCookie } });
   assert.equal(interviewerCandidates.status, 403, "interviewer must not access full candidate directory");
