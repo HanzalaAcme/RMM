@@ -151,6 +151,21 @@ try {
   const assignment = (await (await request(assignmentPath, { cookie: recruiterCookie })).json()).record;
   assert.equal(assignment.linked_requisition_id, requisition.id);
   assert.equal(assignment.location, "Doha, Qatar");
+  assert.equal(assignment.can_work, true);
+  assert.deepEqual(assignment.client_requirement, packet);
+  const dmAssignment = (await (await request(assignmentPath, { cookie: dmCookie })).json()).record;
+  assert.equal(dmAssignment.can_work, false);
+  const salesAssignment = (await (await request(assignmentPath, { cookie: salesCookie })).json()).record;
+  assert.equal(salesAssignment.can_work, false);
+  await request(`/recruitment-services/assignments/${assignmentId}/client-submissions`, {
+    cookie: salesCookie, status: 403, body: { metadata: { application_ids: [999999] } }
+  });
+  const unrelatedSalesCookie = await staffLogin("leila.mansour@acme.example");
+  await request(assignmentPath, { cookie: unrelatedSalesCookie, status: 404 });
+  update(db, "service_recruiter_assignments", { primary_recruiter_id: sales.id }, "id = ?", [assignmentId]);
+  const salesOwned = (await (await request(assignmentPath, { cookie: salesCookie })).json()).record;
+  assert.equal(salesOwned.can_work, true);
+  update(db, "service_recruiter_assignments", { primary_recruiter_id: recruiter.id }, "id = ?", [assignmentId]);
   const otherRecruiterCookie = await staffLogin("omar.siddiqui@acme.example");
   await request(assignmentPath, { cookie: otherRecruiterCookie, status: 404 });
 

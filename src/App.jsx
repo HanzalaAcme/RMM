@@ -109,7 +109,7 @@ const PreboardingModule = lazy(() => import("./modules/Preboarding/index.jsx"));
 const RequisitionsModule = lazy(() => import("./modules/Requisitions/index.jsx"));
 const TalentPoolsModule = lazy(() => import("./modules/TalentPools/index.jsx"));
 const RecruitmentServicesModule = lazy(() => import("./modules/recruitment-services/index.jsx"));
-const RecruiterAssignmentWorkspace = lazy(() => import("./modules/recruitment-services/RecruiterAssignmentWorkspace.jsx"));
+const ServiceAssignmentWorkspace = lazy(() => import("./modules/recruitment-services/ServiceAssignmentWorkspace.jsx"));
 
 const appMode = import.meta.env.VITE_APP_MODE || import.meta.env.MODE || "development";
 const recruitmentServicesRouteKeys = new Set([
@@ -2950,7 +2950,7 @@ export default function App() {
         return;
       }
       if (["requisition", "interview", "job_posting"].includes(routeState.detailType)
-        || (role === "Recruiter" && routeState.detailType === "service_assignment")) return;
+        || routeState.detailType === "service_assignment") return;
       setRouteRecordLoading(true);
       try {
         setRouteRecord(await getRecordDetail(routeState.detailType, routeState.detailId));
@@ -3388,10 +3388,10 @@ export default function App() {
     window.history.pushState({}, "", modulePath(nextModule));
   }
 
-  const recruiterAssignmentPage = active === "service-assignments" && role === "Recruiter" && routeState.detailType === "service_assignment";
+  const assignmentDetailPage = active === "service-assignments" && routeState.detailType === "service_assignment";
   const focusedContent = useMemo(() => {
-    if (recruiterAssignmentPage) {
-      return <RecruiterAssignmentWorkspace key={routeState.detailId} id={routeState.detailId} onNavigate={navigateForRole} />;
+    if (assignmentDetailPage) {
+      return <ServiceAssignmentWorkspace key={`${role}-${auth?.actor?.id}-${routeState.detailId}`} id={routeState.detailId} role={role} onNavigate={navigateForRole} />;
     }
     if (recruitmentServicesRouteKeys.has(active)) {
       return <RecruitmentServicesModule section={active} role={role} onNavigate={navigateForRole} />;
@@ -3771,7 +3771,7 @@ export default function App() {
     }} />;
   }
 
-  const routeOnlyDetail = !recruiterAssignmentPage && Boolean(routeState.detailType && !["requisition", "interview", "job_posting"].includes(routeState.detailType));
+  const routeOnlyDetail = !assignmentDetailPage && Boolean(routeState.detailType && !["requisition", "interview", "job_posting"].includes(routeState.detailType));
   const shouldBlockForBootstrap = loading && !recruitmentServicesRouteKeys.has(active);
 
   return (
@@ -3811,9 +3811,9 @@ export default function App() {
           {shouldBlockForBootstrap ? (
             <div className="page-loading"><Loader2 className="spin" /> Loading ACME Global Hub recruitment workspace</div>
           ) : (
-            <div className={cx("focused-layout", `module-${active}`)}>
+            <div className={cx("focused-layout", `module-${active}`, assignmentDetailPage && "assignment-detail-layout")}>
               <div className="focused-main">
-                {!recruiterAssignmentPage && <RouteRecordPanel
+                {!assignmentDetailPage && <RouteRecordPanel
                   data={routeRecord}
                   loading={routeRecordLoading}
                   fullPage={routeOnlyDetail}

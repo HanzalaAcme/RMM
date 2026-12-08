@@ -696,7 +696,7 @@ export function createWorkspaceRouter({
       id: row.id,
       label: `${row.requirement_code} assignment`,
       subtitle: compact(row.client_name, row.recruiter_name, row.status),
-      route: `/app/service-assignments?assignmentId=${row.id}`
+      route: `/app/service-assignments/${row.id}`
     })));
     const service_submissions = safeRows(() => all(`
       SELECT scs.id, scs.submission_code, scs.title, scs.status, sc.name AS client_name, sr.requirement_code, sr.title AS requirement_title
@@ -995,7 +995,21 @@ export function createWorkspaceRouter({
           ${role === "Recruiter" ? "AND (? IN (sra.primary_recruiter_id, sra.sourcer_id, sra.secondary_recruiter_id))" : ""}
       `, tenantId(), id, ...(role === "Recruiter" ? [recruiter] : []));
       if (!record) return res.status(404).json({ error: "Record not found" });
-      return res.json({ type, record });
+      const clientRequirement = readClientRequirementPacket(record.service_requirement_id, role, actorId(req));
+      const isSales = role === "Sales - Business Development Manager";
+      const salesIsAssigned = isSales && actorId(req) && Number(record.primary_recruiter_id) === Number(actorId(req));
+      if (isSales && !salesIsAssigned && !clientRequirement) {
+        return res.status(404).json({ error: "Record not found" });
+      }
+
+      return res.json({
+        type,
+        record: {
+          ...record,
+          client_requirement: clientRequirement,
+          can_work: role === "Admin" || role === "Recruiter" || Boolean(salesIsAssigned)
+        }
+      });
     }
     if (type === "service_submission") {
       const record = one(`

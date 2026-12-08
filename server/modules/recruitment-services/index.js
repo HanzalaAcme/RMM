@@ -5600,6 +5600,9 @@ function ensureApplicationsForReviewedCandidates(req, requirement, snapshots) {
       if (!assignment) {
         return res.status(404).json(apiError(req, "SERVICE_ASSIGNMENT_NOT_FOUND", "Service assignment not found."));
       }
+      if (isSalesRole(req) && Number(assignment.primary_recruiter_id) !== Number(actorId(req))) {
+        return res.status(403).json(apiError(req, "SERVICE_ASSIGNMENT_NOT_ASSIGNED", "Sales can only move work assigned to them."));
+      }
       const requirement = getRequirementById(req, assignment.service_requirement_id);
       if (!requirement) {
         return res.status(404).json(apiError(req, "SERVICE_REQUIREMENT_NOT_FOUND", "Service requirement not found for this assignment."));
@@ -5610,8 +5613,14 @@ function ensureApplicationsForReviewedCandidates(req, requirement, snapshots) {
 
       const timestamp = nowIso();
       const metadata = note.metadata || {};
+      const applicationIds = normalizeNumericIds(metadata.application_ids);
       const snapshots = reviewedCandidateSnapshots(metadata);
-      let applicationRows = ensureApplicationsForReviewedCandidates(req, requirement, snapshots);
+      let applicationRows = applicationIds.length
+        ? getApplicationCandidateRows(req, requirement, applicationIds)
+        : ensureApplicationsForReviewedCandidates(req, requirement, snapshots);
+      if (applicationIds.length && applicationRows.length !== applicationIds.length) {
+        return res.status(409).json(apiError(req, "SERVICE_SUBMISSION_APPLICATION_MISSING", "Selected applications must belong to this requisition."));
+      }
       if (!applicationRows.length) {
         applicationRows = getTopApplicationsForRequirement(req, requirement, metadata.candidate_count || 3);
       }

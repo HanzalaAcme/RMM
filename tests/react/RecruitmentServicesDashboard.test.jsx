@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import RecruitmentServicesDashboard from "../../src/modules/recruitment-services/RecruitmentServicesDashboard.jsx";
 
 afterEach(cleanup);
@@ -273,11 +273,13 @@ describe("RecruitmentServicesDashboard", () => {
     expect(screen.getByText("DM assigned - view only")).toBeInTheDocument();
   });
 
-  it("shows Divisional Managers assignment ownership without recruiter CV actions", () => {
+  it("opens the Divisional Manager assignment on its own page", () => {
+    const onNavigate = vi.fn();
     render(
       <RecruitmentServicesDashboard
         section="service-assignments"
         role="Divisional Manager"
+        onNavigate={onNavigate}
         status={{ enabled: true }}
         loading={false}
         error=""
@@ -335,15 +337,13 @@ describe("RecruitmentServicesDashboard", () => {
     expect(screen.getByRole("heading", { name: "Assignment oversight" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Assigned assignments" })).toBeInTheDocument();
     expect(screen.getByText("Assigned to Recruiter: Omar Siddiqui")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Open recruiter workspace/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Open assignment workspace/i })).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Leila Mansour - Sales (2 active)" })).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText("Assign to Sales or Recruiter"), { target: { value: "44" } });
     expect(screen.getByRole("button", { name: "Assign to Sales" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Open assignment details for Research Analyst" }));
-    expect(screen.getByRole("dialog", { name: "Research Analyst" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Assigned to Recruiter" })).toBeInTheDocument();
-    expect(screen.getByText("Read-only delivery ownership and assignment details.")).toBeInTheDocument();
-    expect(screen.queryByText("Add CVs to this assignment")).not.toBeInTheDocument();
+    expect(onNavigate).toHaveBeenCalledWith("/app/service-assignments/21");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });
