@@ -2328,12 +2328,14 @@ function ClientRegistrationWebsite() {
     return (
       <div className="client-site-shell client-site-workspace">
         <ClientSiteHeader {...headerProps} dashboard dashboardClient={session.client} onSignOut={resetSession} />
-        {notice && <div className="client-site-notice-wrap"><div className="success-banner">{notice}</div></div>}
-        <ClientWorkspaceDashboard
-          session={session}
-          onSignOut={resetSession}
-          onNotice={setNotice}
-        />
+        <div className="client-workspace-scroll" role="region" aria-label="Client dashboard content" tabIndex={0}>
+          {notice && <div className="client-site-notice-wrap"><div className="success-banner">{notice}</div></div>}
+          <ClientWorkspaceDashboard
+            session={session}
+            onSignOut={resetSession}
+            onNotice={setNotice}
+          />
+        </div>
       </div>
     );
   }

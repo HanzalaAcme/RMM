@@ -228,23 +228,51 @@
   gap: 0.75rem;
 }
 
+.client-site-workspace .client-workspace-scroll {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+  scroll-padding-block-start: 0.75rem;
+}
+
+.client-site-workspace .client-workspace-scroll:focus-visible {
+  outline: 2px solid #165ac9;
+  outline-offset: -2px;
+}
+
 .client-site-shell .client-site-header-dashboard {
+  position: relative;
   grid-template-columns: minmax(0, 1fr) auto;
-  min-height: 4.5rem;
+  min-height: clamp(5rem, 8vw, 5.5rem);
   gap: 0.5rem;
   padding: 0.625rem var(--client-gutter);
 }
 
 .client-site-header-dashboard .client-site-logo {
-  width: min(12rem, 100%);
+  width: min(11rem, 100%);
   min-width: 0;
-  height: 3rem;
+  height: 3.75rem;
   justify-self: start;
 }
 
 .client-site-header-dashboard .client-site-logo img {
-  transform: scale(1.2);
-  transform-origin: left center;
+  height: auto;
+  transform: none;
+}
+
+.client-site-header-dashboard nav.client-site-dashboard-actions {
+  flex-wrap: nowrap;
+}
+
+.client-site-header-dashboard .client-site-dashboard-actions > button {
+  inline-size: auto !important;
+  white-space: nowrap;
+}
+
+.client-site-header-dashboard .client-site-notification-menu {
+  max-height: 60dvh;
+  overflow-y: auto;
 }
 
 .client-site-workspace .client-dashboard-tabs {
@@ -418,12 +446,16 @@
 
   .client-site-header-dashboard .client-site-notification-menu {
     inset-inline-end: var(--client-gutter);
-    max-height: 60dvh;
-    overflow-y: auto;
   }
 
   .client-site-header-dashboard nav button.client-site-employee-login {
     padding-inline: 0.75rem;
+  }
+
+  .client-site-header-dashboard .client-site-dashboard-actions button.client-site-notification-button {
+    inline-size: 2.75rem !important;
+    min-inline-size: 2.75rem !important;
+    block-size: 2.75rem;
   }
 
   .client-landing-process ol,
