@@ -78,6 +78,7 @@
 .module-planner .planner-toolbar-dashboard {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  inline-size: 100%;
 }
 
 .module-planner .planner-summary-strip-dashboard {
@@ -98,9 +99,9 @@
 .app-shell .module-planner .planner-main-grid-dashboard {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   grid-template-areas:
-    "overview tasks"
+    "progress tasks"
     "calendar calendar"
-    "activity meetings"
+    "weekly meetings"
     "timeline timeline"
     "recommendations recommendations" !important;
 }
@@ -259,7 +260,7 @@ body .focused-layout :is(.ai-queue-table.ai-call-queue .ai-call-queue-row, .ai-q
 
   .app-shell .module-planner .planner-main-grid-dashboard {
     grid-template-columns: minmax(0, 1fr) !important;
-    grid-template-areas: "overview" "tasks" "calendar" "activity" "meetings" "timeline" "recommendations" !important;
+    grid-template-areas: "progress" "tasks" "calendar" "weekly" "meetings" "timeline" "recommendations" !important;
   }
 
   .focused-layout :is(.ai-queue-table.ai-call-queue .ai-call-queue-row, .ai-queue-table.ai-screening-queue .ai-screening-queue-row) {
