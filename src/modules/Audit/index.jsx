@@ -1,13 +1,19 @@
-import { useEffect, useState } from "react";
-import { Loader2, RefreshCcw } from "lucide-react";
-import StatusPill from "../../components/Common/StatusPill.jsx";
+import { useEffect, useRef, useState } from "react";
+import { ChevronRight, Loader2, RefreshCcw } from "lucide-react";
 import { api } from "../../services/api.js";
 import "./audit.css";
 
 const emptyFilters = { actor: "", action: "", entity: "", search: "", source: "", from: "", to: "" };
 const pageSize = 40;
 const streams = { authentication: "Sign-in and access", record_change: "Record change", workflow: "Workflow event" };
-const actionNames = { "login.success": "Signed in", "login.failed": "Sign-in failed", "login.failure": "Sign-in failed", logout: "Signed out" };
+const actionNames = {
+  "login.success": "Signed in",
+  "login.failed": "Sign-in failed",
+  "login.failure": "Sign-in failed",
+  logout: "Signed out",
+  "admin.impersonation.started": "Started maintenance view",
+  "admin.impersonation.ended": "Ended maintenance view"
+};
 
 function humanize(value = "") {
   return String(value).replace(/[_\-.]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim().replace(/^./, (letter) => letter.toUpperCase());
@@ -23,7 +29,8 @@ function eventTime(value) {
 }
 
 function eventTitle(row) {
-  return [actionNames[row.action] || humanize(row.action), humanize(row.entity), row.entity_id > 0 ? `#${row.entity_id}` : ""].filter(Boolean).join(" · ");
+  const action = actionNames[row.action] || humanize(row.action);
+  return row.source === "authentication" ? action : `${action} · ${humanize(row.entity)}`;
 }
 
 function employee(row) {
@@ -53,9 +60,11 @@ function queryFor(filters, offset) {
 
 function AuditRecord({ record, loading, error, onBack }) {
   const fields = record ? fieldsFor(record) : [];
+  const backButton = useRef(null);
+  useEffect(() => { backButton.current?.focus(); }, []);
   return (
-    <section className="panel audit-ledger-detail">
-      <button className="small-action" type="button" onClick={onBack}>Back to audit</button>
+    <section className="panel audit-ledger-detail" aria-label="Audit event details">
+      <button className="small-action" type="button" ref={backButton} onClick={onBack}>Back to audit</button>
       {loading && <p role="status">Loading audit entry…</p>}
       {error && <p className="error-banner" role="alert">{error}</p>}
       {record && !loading && <>
@@ -65,10 +74,13 @@ function AuditRecord({ record, loading, error, onBack }) {
         </header>
         <dl className="audit-ledger-facts">
           <div><dt>Event type</dt><dd>{streams[record.source] || "Workflow event"}</dd></div>
+          {record.entity_id > 0 && <div><dt>Record</dt><dd>{humanize(record.entity)} #{record.entity_id}</dd></div>}
           {record.actor_role && <div><dt>Recorded role</dt><dd>{record.actor_role === "Admin" ? "Super Admin" : record.actor_role}</dd></div>}
           {record.details?.acting_as_user_id && <div><dt>Maintenance view</dt><dd>{record.details.acting_as_name || `Employee #${record.details.acting_as_user_id}`}</dd></div>}
+          {record.details?.previous_target_user_id && <div><dt>Previous maintenance account</dt><dd>Employee #{record.details.previous_target_user_id}</dd></div>}
           {record.details?.provider && <div><dt>Provider</dt><dd>{record.details.provider}</dd></div>}
           {record.details?.result && <div><dt>Result</dt><dd>{humanize(record.details.result)}</dd></div>}
+          {record.details?.method && <div><dt>Request method</dt><dd>{record.details.method}</dd></div>}
           {record.correlation_id && <div><dt>Request ID</dt><dd>{record.correlation_id}</dd></div>}
         </dl>
         {fields.length ? (
@@ -184,16 +196,31 @@ export default function AuditPanel({ detailId = null, onNavigate }) {
       {error && <p className="error-banner" role="alert">{error}</p>}
       <div className="audit-ledger-results" aria-busy={loading}>
         <p role="status">{loading ? "Loading audit events…" : `${total.toLocaleString()} matching events`}</p>
-        <div className="audit-record-list">
-          {rows.map((row) => (
-            <button className="audit-ledger-row" type="button" disabled={loading} key={row.id} onClick={() => onNavigate(`/app/audit/${row.id}`)}>
-              <span><strong>{eventTitle(row)}</strong><small>{employee(row)} · {eventTime(row.created_at)}</small>
-                {row.details?.acting_as_name && <small>Acting as {row.details.acting_as_name}</small>}
-              </span>
-              <StatusPill value={streams[row.source] || "Workflow event"} />
-            </button>
-          ))}
-        </div>
+        {!loading && !error && rows.length > 0 && (
+          <ul className="audit-ledger-list" aria-label="Audit events">
+            {rows.map((row) => {
+              const href = `/app/audit/${row.id}`;
+              return (
+                <li key={row.id}>
+                  <a className="audit-ledger-row" href={href} onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    onNavigate(href);
+                  }}>
+                    <span className="audit-ledger-row-copy">
+                      <strong>{eventTitle(row)}</strong>
+                      <span className="audit-ledger-row-meta">
+                        <span>{employee(row)}</span>
+                        <time dateTime={row.created_at}>{eventTime(row.created_at)}</time>
+                      </span>
+                    </span>
+                    <ChevronRight size={18} aria-hidden="true" />
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        )}
         {!loading && !error && !rows.length && <p>No events match these filters.</p>}
         <nav className="audit-ledger-actions" aria-label="Audit pages">
           <button className="small-action" type="button" disabled={loading || offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>Previous</button>
