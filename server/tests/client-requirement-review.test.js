@@ -202,7 +202,44 @@ try {
   assert.equal(retried.scheduled_interviews[0].interview_id, slot.interview_id);
   assert.equal(retried.scheduled_interviews[0].existing, true);
   assert.equal(db.prepare("SELECT COUNT(*) AS count FROM interviews WHERE application_id = ?").get(applicationId).count, 1);
-  console.log("Client approval, recruiter assignment access, interview scheduling, and retry checks passed");
+  const authLedger = (await (await request(`/audit?source=authentication&actor_id=${recruiter.id}&action=login&limit=1`, {
+    cookie: dmCookie
+  })).json()).data;
+  assert.equal(authLedger.audit.length, 1);
+  assert.equal(authLedger.audit[0].action, "login.success");
+  assert.equal(authLedger.audit[0].actor.full_name, recruiter.full_name);
+  assert.ok(authLedger.audit[0].id < 0);
+  await request(`/audit/${authLedger.audit[0].id}`, { cookie: dmCookie });
+
+  const changeFilters = new URLSearchParams({
+    actor: recruiter.full_name, source: "record_change", entity: "interviews", action: "created",
+    from: assignedAt.slice(0, 10), to: assignedAt.slice(0, 10)
+  });
+  const ledger = (await (await request(`/audit?${changeFilters}`, { cookie: dmCookie })).json()).data;
+  assert.equal(ledger.pagination.total, 1, "Only the requested recruiter's interview creation should match");
+  assert.equal(ledger.audit[0].entity_id, slot.interview_id);
+  assert.equal(ledger.audit[0].after.scheduled_start, start);
+  assert.equal(ledger.audit[0].after.outcome, "Scheduled");
+  const changes = (await (await request(`/audit?actor_id=${recruiter.id}&source=record_change&entity=applications&action=updated`, {
+    cookie: dmCookie
+  })).json()).data.audit;
+  assert.ok(changes.some((item) => item.entity_id === applicationId && item.before.stage === "Screening" && item.after.stage === "Interview"));
+  const unauditedFixture = db.prepare("SELECT COUNT(*) AS count FROM audit_logs WHERE entity_id = ? AND entity = 'applications' AND action = 'created'").get(applicationId);
+  assert.equal(unauditedFixture.count, 0, "An unrelated database write must never inherit the last employee identity");
+  const adminLogin = await request("/auth/staff/dev-login", { body: { email: admin.email } });
+  const cookiesFor = (response) => response.headers.getSetCookie().map((cookie) => cookie.split(";")[0]).join("; ");
+  const switched = await request("/auth/admin/impersonate", {
+    cookie: cookiesFor(adminLogin), body: { user_id: recruiter.id }
+  });
+  const maintenanceSchedule = await request(schedulePath, {
+    cookie: cookiesFor(switched), body: { ...scheduleBody, interviewDate: new Date(Date.parse(start) + 3600000).toISOString() }
+  });
+  const maintenanceId = (await maintenanceSchedule.json()).data.scheduled_interviews[0].interview_id;
+  const { data: maintenanceLedger } = await (await request(`/audit?source=record_change&entity=interviews&actor_id=${admin.id}`, { cookie: dmCookie })).json();
+  const maintenanceEntry = maintenanceLedger.audit.find((item) => item.entity_id === maintenanceId);
+  assert.equal(maintenanceEntry.actor.full_name, admin.full_name);
+  assert.equal(maintenanceEntry.details.acting_as_name, recruiter.full_name);
+  console.log("Client approval, assigned interview scheduling, employee sign-ins and audited field changes passed");
 } finally {
   await new Promise((resolve) => server.close(resolve));
   if (documentPath) rmSync(new URL(`../data/applicant-documents/${documentPath.replaceAll("\\", "/")}`, import.meta.url), { force: true });

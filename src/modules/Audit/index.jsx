@@ -1,255 +1,205 @@
-import { useEffect, useMemo, useState } from "react";
-import { Bot, Loader2, PlugZap, RefreshCcw, ShieldCheck, Workflow } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Loader2, RefreshCcw } from "lucide-react";
 import StatusPill from "../../components/Common/StatusPill.jsx";
 import { api } from "../../services/api.js";
+import "./audit.css";
 
-function formatDateTime(value) {
-  if (!value) return "Not set";
-  return new Intl.DateTimeFormat("en", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit"
-  }).format(new Date(value));
+const emptyFilters = { actor: "", action: "", entity: "", search: "", source: "", from: "", to: "" };
+const pageSize = 40;
+const streams = { authentication: "Sign-in and access", record_change: "Record change", workflow: "Workflow event" };
+const actionNames = { "login.success": "Signed in", "login.failed": "Sign-in failed", "login.failure": "Sign-in failed", logout: "Signed out" };
+
+function humanize(value = "") {
+  return String(value).replace(/[_\-.]+/g, " ").replace(/([a-z])([A-Z])/g, "$1 $2").trim().replace(/^./, (letter) => letter.toUpperCase());
 }
 
-function humanizeToken(value = "") {
-  return String(value)
-    .replace(/[_-]+/g, " ")
-    .replace(/\./g, " ")
-    .replace(/([a-z])([A-Z])/g, "$1 $2")
-    .trim()
-    .replace(/\s+/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+function eventTime(value) {
+  const date = new Date(value);
+  if (!value || !Number.isFinite(date.getTime())) return "Time unavailable";
+  return new Intl.DateTimeFormat(undefined, {
+    year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+    second: "2-digit", timeZoneName: "short"
+  }).format(date);
 }
 
-function entityLabel(entity) {
-  return humanizeToken(entity || "Workflow event");
+function eventTitle(row) {
+  return [actionNames[row.action] || humanize(row.action), humanize(row.entity), row.entity_id > 0 ? `#${row.entity_id}` : ""].filter(Boolean).join(" · ");
 }
 
-function actionLabel(action) {
-  return humanizeToken(action || "updated");
+function employee(row) {
+  return row.actor?.full_name || row.actor_name || (row.source === "authentication" ? "Unidentified account" : "System");
 }
 
-function auditEventKind(row) {
-  const text = `${row.entity || ""} ${row.action || ""}`.toLowerCase();
-  if (text.includes("auth") || text.includes("session") || text.includes("login") || text.includes("webhook")) return "security";
-  if (text.includes("ai") || text.includes("recommendation") || text.includes("priority") || text.includes("model")) return "ai";
-  if (text.includes("provider") || text.includes("integration") || text.includes("jobposting") || text.includes("docusign") || text.includes("twilio")) return "integration";
-  return "workflow";
+function fieldsFor(record) {
+  return [...new Set([...Object.keys(record.before || {}), ...Object.keys(record.after || {})])];
 }
 
-function eventKindLabel(kind) {
-  if (kind === "security") return "Security";
-  if (kind === "ai") return "AI";
-  if (kind === "integration") return "Integration";
-  return "Workflow";
+function valueText(value) {
+  if (value == null || value === "") return "—";
+  return typeof value === "object" ? JSON.stringify(value, null, 2) : String(value);
 }
 
-function eventKindIcon(kind) {
-  if (kind === "security") return ShieldCheck;
-  if (kind === "ai") return Bot;
-  if (kind === "integration") return PlugZap;
-  return Workflow;
-}
-
-function summarizeValue(value) {
-  if (value === null || value === undefined || value === "") return "Not set";
-  if (typeof value === "boolean") return value ? "Yes" : "No";
-  if (Array.isArray(value)) return value.length ? `${value.length} items` : "0 items";
-  if (typeof value === "object") return `${Object.keys(value).length} fields`;
-  return String(value);
-}
-
-function compactDetails(row) {
-  const source = row.after || row.details || row.before || null;
-  if (!source || typeof source !== "object" || Array.isArray(source)) return [];
-  return Object.entries(source)
-    .filter(([key]) => !["notes", "message", "description", "body", "content", "html", "text"].includes(String(key).toLowerCase()))
-    .slice(0, 4)
-    .map(([key, value]) => ({
-      key: humanizeToken(key),
-      value: summarizeValue(value)
-    }));
-}
-
-function actorLabel(row) {
-  return row.actor?.full_name || row.actor_name || "System";
-}
-
-function buildNarrative(row) {
-  const entity = entityLabel(row.entity);
-  const action = actionLabel(row.action).toLowerCase();
-  const preview = compactDetails(row);
-  if (preview.length) {
-    const detail = preview.slice(0, 2).map((item) => `${item.key}: ${item.value}`).join(" - ");
-    return `${entity} was ${action}. ${detail}.`;
+function queryFor(filters, offset) {
+  const query = new URLSearchParams({ limit: String(pageSize), offset: String(offset) });
+  for (const [key, value] of Object.entries(filters)) {
+    if (!value.trim()) continue;
+    if (key === "from" || key === "to") {
+      const local = new Date(`${value}T${key === "from" ? "00:00:00.000" : "23:59:59.999"}`);
+      if (Number.isFinite(local.getTime())) query.set(key, local.toISOString());
+    } else query.set(key, value.trim());
   }
-  return `${entity} was ${action} and written to the enterprise audit trail with actor attribution and timestamp evidence.`;
+  return query;
 }
 
-function auditRecordTitle(row) {
-  const entity = entityLabel(row.entity);
-  const action = actionLabel(row.action);
-  const id = row.entity_id ? `#${row.entity_id}` : "";
-  return [entity, id, action].filter(Boolean).join(" · ");
+function AuditRecord({ record, loading, error, onBack }) {
+  const fields = record ? fieldsFor(record) : [];
+  return (
+    <section className="panel audit-ledger-detail">
+      <button className="small-action" type="button" onClick={onBack}>Back to audit</button>
+      {loading && <p role="status">Loading audit entry…</p>}
+      {error && <p className="error-banner" role="alert">{error}</p>}
+      {record && !loading && <>
+        <header>
+          <h2>{eventTitle(record)}</h2>
+          <p>{employee(record)} · {eventTime(record.created_at)}</p>
+        </header>
+        <dl className="audit-ledger-facts">
+          <div><dt>Event type</dt><dd>{streams[record.source] || "Workflow event"}</dd></div>
+          {record.actor_role && <div><dt>Recorded role</dt><dd>{record.actor_role === "Admin" ? "Super Admin" : record.actor_role}</dd></div>}
+          {record.details?.acting_as_user_id && <div><dt>Maintenance view</dt><dd>{record.details.acting_as_name || `Employee #${record.details.acting_as_user_id}`}</dd></div>}
+          {record.details?.provider && <div><dt>Provider</dt><dd>{record.details.provider}</dd></div>}
+          {record.details?.result && <div><dt>Result</dt><dd>{humanize(record.details.result)}</dd></div>}
+          {record.correlation_id && <div><dt>Request ID</dt><dd>{record.correlation_id}</dd></div>}
+        </dl>
+        {fields.length ? (
+          <div className="audit-ledger-changes">
+            <h3>Recorded fields</h3>
+            {fields.map((field) => (
+              <section className="audit-ledger-field" key={field}>
+                <h4>{humanize(field)}</h4>
+                <dl>
+                  {record.before && <div><dt>Before</dt><dd><pre>{valueText(record.before[field])}</pre></dd></div>}
+                  {record.after && <div><dt>After</dt><dd><pre>{valueText(record.after[field])}</pre></dd></div>}
+                </dl>
+              </section>
+            ))}
+          </div>
+        ) : <p>No field changes were recorded for this event.</p>}
+      </>}
+    </section>
+  );
 }
 
-function buildSummary(rows, summary) {
-  const kinds = rows.reduce((accumulator, row) => {
-    const kind = auditEventKind(row);
-    accumulator[kind] = (accumulator[kind] || 0) + 1;
-    return accumulator;
-  }, {});
-  const actorCount = new Set(rows.map((row) => actorLabel(row))).size;
-  const topEntity = summary?.by_entity?.[0]?.entity || rows[0]?.entity || "Workflow";
-  return [
-    { label: "Visible events", value: rows.length, helper: "Loaded from live audit evidence" },
-    { label: "Today", value: summary?.events_today ?? rows.filter((row) => String(row.created_at || "").slice(0, 10) === new Date().toISOString().slice(0, 10)).length, helper: "Actions recorded today" },
-    { label: "Actors", value: actorCount, helper: "Distinct system or staff actors" },
-    { label: "Primary stream", value: entityLabel(topEntity), helper: `${kinds.workflow || 0} workflow - ${kinds.ai || 0} AI - ${kinds.integration || 0} integration` }
-  ];
-}
-
-export default function AuditPanel({ audit, onNavigate }) {
-  const [filters, setFilters] = useState({
-    actor: "",
-    action: "",
-    entity: "",
-    date: "",
-    kind: "all"
-  });
-  const [records, setRecords] = useState(audit || []);
-  const [summary, setSummary] = useState(null);
-  const [loading, setLoading] = useState(false);
+export default function AuditPanel({ detailId = null, onNavigate }) {
+  const [draftFilters, setDraftFilters] = useState(emptyFilters);
+  const [filters, setFilters] = useState(emptyFilters);
+  const [offset, setOffset] = useState(0);
+  const [version, setVersion] = useState(0);
+  const [rows, setRows] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [record, setRecord] = useState(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  async function loadAudit() {
-    setLoading(true);
-    setError("");
-    try {
-      const response = await api("/api/audit?limit=200");
-      setRecords(response.audit || []);
-      setSummary(response.summary || null);
-    } catch (err) {
-      setError(err.message || "Audit evidence could not be refreshed.");
-    } finally {
-      setLoading(false);
-    }
-  }
+  const [filterError, setFilterError] = useState("");
 
   useEffect(() => {
-    loadAudit();
-  }, []);
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    if (detailId) setRecord(null);
+    const path = detailId ? `/api/audit/${detailId}` : `/api/audit?${queryFor(filters, offset)}`;
+    api(path, { signal: controller.signal })
+      .then((response) => {
+        if (controller.signal.aborted) return;
+        if (detailId) setRecord(response);
+        else {
+          setRows(response.audit || []);
+          setTotal(Number(response.pagination?.total || 0));
+        }
+      })
+      .catch((failure) => {
+        if (!controller.signal.aborted) setError(failure.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [detailId, filters, offset, version]);
 
-  const rows = useMemo(() => (records || []).filter((row) => {
-    const actor = actorLabel(row);
-    const createdDate = row.created_at ? new Date(row.created_at).toISOString().slice(0, 10) : "";
-    return actor.toLowerCase().includes(filters.actor.toLowerCase())
-      && String(row.action || "").toLowerCase().includes(filters.action.toLowerCase())
-      && String(row.entity || "").toLowerCase().includes(filters.entity.toLowerCase())
-      && (!filters.date || createdDate === filters.date)
-      && (filters.kind === "all" || auditEventKind(row) === filters.kind);
-  }), [filters, records]);
+  function apply(event) {
+    event.preventDefault();
+    if (draftFilters.from && draftFilters.to && draftFilters.from > draftFilters.to) {
+      setFilterError("The end date must be on or after the start date.");
+      return;
+    }
+    setFilterError("");
+    setOffset(0);
+    setFilters({ ...draftFilters });
+  }
+  function reset() {
+    setFilterError("");
+    setOffset(0);
+    setDraftFilters(emptyFilters);
+    setFilters(emptyFilters);
+  }
+  const update = (key) => (event) => {
+    const value = event.target.value;
+    setDraftFilters((current) => ({ ...current, [key]: value }));
+  };
 
-  const cards = useMemo(() => buildSummary(rows, summary), [rows, summary]);
-  const updateFilter = (key) => (event) => setFilters((current) => ({ ...current, [key]: event.target.value }));
+  if (detailId) {
+    return <AuditRecord record={record} loading={loading} error={error} onBack={() => onNavigate("audit")} />;
+  }
 
   return (
     <section className="panel audit-panel">
       <div className="panel-heading">
         <div>
-          <span>Compliance</span>
-          <h2>Audit trail</h2>
-          <p className="panel-subcopy">Every approval, AI action, workflow change, provider sync, and signature event is captured here with actor attribution and timestamp evidence.</p>
+          <h2>Employee activity</h2>
+          <p className="panel-subcopy">Sign-ins, record changes, and workflow events. Times are shown in your local time zone.</p>
         </div>
-        <div className="audit-toolbar">
-          <StatusPill value={`${rows.length} visible`} />
-          <button className="small-action" type="button" onClick={loadAudit} disabled={loading}>
-            {loading ? <Loader2 className="spin" size={14} /> : <RefreshCcw size={14} />}
-            Refresh
-          </button>
+        <button className="small-action" type="button" disabled={loading} onClick={() => setVersion((current) => current + 1)}>
+          {loading ? <Loader2 className="spin" size={15} /> : <RefreshCcw size={15} />} Refresh
+        </button>
+      </div>
+      <form onSubmit={apply} className="audit-ledger-filters" aria-label="Audit filters">
+        <div className="audit-filter-grid">
+          <label>Employee<input value={draftFilters.actor} onChange={update("actor")} placeholder="Name or email" /></label>
+          <label>Action<input value={draftFilters.action} onChange={update("action")} placeholder="Login, created, updated" /></label>
+          <label>Record type<input value={draftFilters.entity} onChange={update("entity")} placeholder="Requisition, interview, user" /></label>
+          <label>Event type<select value={draftFilters.source} onChange={update("source")}>
+            <option value="">All events</option>
+            {Object.entries(streams).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+          </select></label>
+          <label>From date<input type="date" value={draftFilters.from} onChange={update("from")} /></label>
+          <label>Through date<input type="date" value={draftFilters.to} onChange={update("to")} /></label>
+          <label>Search<input value={draftFilters.search} onChange={update("search")} placeholder="Record ID, action, or request ID" /></label>
         </div>
-      </div>
-
-      <div className="audit-summary-grid">
-        {cards.map((card) => (
-          <article className="audit-summary-card" key={card.label}>
-            <span>{card.label}</span>
-            <strong>{card.value}</strong>
-            <small>{card.helper}</small>
-          </article>
-        ))}
-      </div>
-
-      <div className="audit-filter-grid" aria-label="Audit filters">
-        <label>Actor<input value={filters.actor} onChange={updateFilter("actor")} placeholder="System or user" /></label>
-        <label>Action<input value={filters.action} onChange={updateFilter("action")} placeholder="created, updated, sent" /></label>
-        <label>Entity<input value={filters.entity} onChange={updateFilter("entity")} placeholder="Requisition, AI, Provider" /></label>
-        <label>Date<input type="date" value={filters.date} onChange={updateFilter("date")} /></label>
-        <label>Event type<select value={filters.kind} onChange={updateFilter("kind")}>
-          <option value="all">All events</option>
-          <option value="security">Security events</option>
-          <option value="ai">AI events</option>
-          <option value="integration">Integration events</option>
-          <option value="workflow">Workflow events</option>
-        </select></label>
-      </div>
-
-      {error ? <div className="error-banner">{error}</div> : null}
-
-      <div className="audit-record-list">
-        {rows.map((row) => {
-          const kind = auditEventKind(row);
-          const KindIcon = eventKindIcon(kind);
-          const details = compactDetails(row);
-          return (
-            <button className="audit-record-card record-link" type="button" key={row.id} onClick={() => onNavigate?.(`/app/audit/${row.id}`)}>
-              <div className="audit-record-main">
-                <div className="audit-record-eyebrow">
-                  <div className="audit-record-kind">
-                    <KindIcon size={15} />
-                    <span>{eventKindLabel(kind)}</span>
-                  </div>
-                  <StatusPill value={eventKindLabel(kind)} />
-                </div>
-                <strong>{auditRecordTitle(row)}</strong>
-                <p>{buildNarrative(row)}</p>
-                {details.length ? (
-                  <div className="audit-record-details">
-                    {details.map((detail) => (
-                      <span key={`${row.id}-${detail.key}`}>
-                        <b>{detail.key}</b>
-                        {detail.value}
-                      </span>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-              <div className="audit-record-side">
-                <div>
-                  <small>Actor</small>
-                  <strong>{actorLabel(row)}</strong>
-                </div>
-                <div>
-                  <small>When</small>
-                  <strong>{formatDateTime(row.created_at)}</strong>
-                </div>
-                <div>
-                  <small>Evidence</small>
-                  <strong>{row.ip_address || "System path"}</strong>
-                </div>
-                <div>
-                  <small>Entity</small>
-                  <strong>{entityLabel(row.entity)}</strong>
-                </div>
-              </div>
+        {filterError && <p className="error-banner" role="alert">{filterError}</p>}
+        <div className="audit-ledger-actions">
+          <button className="small-action" data-action-tone="navigate" type="submit">Apply filters</button>
+          <button className="small-action" type="button" onClick={reset}>Clear filters</button>
+        </div>
+      </form>
+      {error && <p className="error-banner" role="alert">{error}</p>}
+      <div className="audit-ledger-results" aria-busy={loading}>
+        <p role="status">{loading ? "Loading audit events…" : `${total.toLocaleString()} matching events`}</p>
+        <div className="audit-record-list">
+          {rows.map((row) => (
+            <button className="audit-ledger-row" type="button" disabled={loading} key={row.id} onClick={() => onNavigate(`/app/audit/${row.id}`)}>
+              <span><strong>{eventTitle(row)}</strong><small>{employee(row)} · {eventTime(row.created_at)}</small>
+                {row.details?.acting_as_name && <small>Acting as {row.details.acting_as_name}</small>}
+              </span>
+              <StatusPill value={streams[row.source] || "Workflow event"} />
             </button>
-          );
-        })}
-        {!rows.length && !loading && <p className="muted-copy">No audit records match the current filters.</p>}
-        {!rows.length && loading && <p className="muted-copy">Loading live audit evidence...</p>}
+          ))}
+        </div>
+        {!loading && !error && !rows.length && <p>No events match these filters.</p>}
+        <nav className="audit-ledger-actions" aria-label="Audit pages">
+          <button className="small-action" type="button" disabled={loading || offset === 0} onClick={() => setOffset(Math.max(0, offset - pageSize))}>Previous</button>
+          {total > 0 && <span>{offset + 1}–{Math.min(offset + rows.length, total)} of {total.toLocaleString()}</span>}
+          <button className="small-action" type="button" disabled={loading || offset + pageSize >= total} onClick={() => setOffset(offset + pageSize)}>Next</button>
+        </nav>
       </div>
     </section>
   );

@@ -934,8 +934,8 @@ function ApplicantPortal({ embedded = false, publicSite = false, onStaffAccess, 
   );
 }
 
-function Sidebar({ active, setActive, role, open = false, onClose = () => {} }) {
-  const items = visibleNavItems(role);
+function Sidebar({ active, setActive, role, canReadAudit, open = false, onClose = () => {} }) {
+  const items = visibleNavItems(role).filter((item) => item.key !== "audit" || canReadAudit);
   const itemByKey = Object.fromEntries(items.map((item) => [item.key, item]));
   const groupedItems = navSections
     .map((section) => ({ ...section, items: section.keys.map((key) => itemByKey[key]).filter(Boolean) }))
@@ -1259,10 +1259,12 @@ function CommandBar({ tenant, role, identityOptions = [], onIdentityChange, onRe
             <UserCheck size={15} />
             Profile and access
           </button>
-          <button className="text-action drawer-wide-action" type="button" onClick={() => { setUserMenuOpen(false); onNavigateRoute?.("/app/audit"); }}>
-            <ShieldCheck size={15} />
-            Session audit
-          </button>
+          {["Admin", "Divisional Manager"].includes(auth?.role) && (
+            <button className="text-action drawer-wide-action" type="button" onClick={() => { setUserMenuOpen(false); onNavigateRoute?.("/app/audit"); }}>
+              <ShieldCheck size={15} />
+              Session audit
+            </button>
+          )}
           <button className="danger-action" type="button" onClick={onLogout}>Sign out</button>
         </div>
       )}
@@ -2949,7 +2951,7 @@ export default function App() {
         setRouteRecord(null);
         return;
       }
-      if (["requisition", "interview", "job_posting"].includes(routeState.detailType)
+      if (["requisition", "interview", "job_posting", "audit"].includes(routeState.detailType)
         || routeState.detailType === "service_assignment") return;
       setRouteRecordLoading(true);
       try {
@@ -3645,6 +3647,9 @@ export default function App() {
       );
     }
     if (active === "audit") {
+      if (!["Admin", "Divisional Manager"].includes(auth?.role)) {
+        return <EmptyModule icon={ShieldCheck} title="Audit access restricted" copy="This module is available to Super Admins and Divisional Managers." />;
+      }
       return (
         <>
           <ModuleHeader
@@ -3652,7 +3657,7 @@ export default function App() {
             title="Audit"
             description="Review immutable activity history, auth events, workflow actions, and actor attribution for enterprise governance."
           />
-          <AuditPanel audit={bootstrap.audit} onNavigate={navigateForRole} />
+          <AuditPanel detailId={routeState.detailType === "audit" ? routeState.detailId : null} onNavigate={navigateForRole} />
         </>
       );
     }
@@ -3683,7 +3688,7 @@ export default function App() {
         )}
       </>
     );
-  }, [active, auth?.actor?.id, bootstrap, dashboardPreferences, detail, detailLoading, filter, moduleData, moduleLoading, role, routeState.detailId, routeState.detailType, savedViews, search, selectedId]);
+  }, [active, auth?.actor?.id, auth?.role, bootstrap, dashboardPreferences, detail, detailLoading, filter, moduleData, moduleLoading, role, routeState.detailId, routeState.detailType, savedViews, search, selectedId]);
 
   if (isPublicClientPortal) {
     return (
@@ -3771,14 +3776,15 @@ export default function App() {
     }} />;
   }
 
-  const routeOnlyDetail = !assignmentDetailPage && Boolean(routeState.detailType && !["requisition", "interview", "job_posting"].includes(routeState.detailType));
+  const routeOnlyDetail = !assignmentDetailPage && Boolean(routeState.detailType && !["requisition", "interview", "job_posting", "audit"].includes(routeState.detailType));
   const shouldBlockForBootstrap = loading && !recruitmentServicesRouteKeys.has(active);
 
   return (
     <div className="app-shell" dir={locale === "ar" ? "rtl" : "ltr"}>
       <a className="skip-link" href="#main-content">Skip to content</a>
       {navOpen && <button className="mobile-nav-scrim" type="button" aria-label="Close navigation" onClick={closeNavigation} />}
-      <Sidebar active={active} setActive={navigateForRole} role={role} open={navOpen} onClose={closeNavigation} />
+      <Sidebar active={active} setActive={navigateForRole} role={role}
+        canReadAudit={["Admin", "Divisional Manager"].includes(auth?.role)} open={navOpen} onClose={closeNavigation} />
       <main
         ref={mainShellRef}
         className="main-shell"

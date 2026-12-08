@@ -16,6 +16,7 @@ export function createWorkspaceRouter({
   requisitionDto,
   requisitionDetail,
   readClientRequirementPacket,
+  auditRecord,
   pipelineRows,
   interviewRows,
   offerRows,
@@ -608,27 +609,23 @@ export function createWorkspaceRouter({
       subtitle: compact(row.category, row.status, row.adapter_contract),
       route: `/app/integrations/${row.id}`
     })));
-    const audit = safeRows(() => all(`
-      SELECT audit_logs.id, audit_logs.entity, audit_logs.entity_id, audit_logs.action, audit_logs.created_at, users.full_name AS actor_name
-      FROM audit_logs
-      LEFT JOIN users ON users.id = audit_logs.actor_user_id
-      WHERE audit_logs.tenant_id = ?
-        AND (
-          LOWER(audit_logs.entity) LIKE ?
-          OR LOWER(audit_logs.action) LIKE ?
-          OR LOWER(COALESCE(users.full_name, '')) LIKE ?
-          OR LOWER(COALESCE(audit_logs.after_json, '')) LIKE ?
-          OR LOWER(COALESCE(audit_logs.before_json, '')) LIKE ?
-        )
-      ORDER BY audit_logs.created_at DESC
+    const audit = ["Admin", "Divisional Manager"].includes(role) ? safeRows(() => all(`
+      SELECT al.id, al.entity, al.entity_id, al.action, al.created_at,
+        COALESCE(al.actor_name_snapshot, users.full_name) AS actor_name
+      FROM rmm_audit_events al
+      LEFT JOIN users ON users.id = al.actor_user_id AND users.tenant_id = al.tenant_id
+      WHERE al.tenant_id = ?
+        AND (LOWER(al.entity) LIKE ? OR LOWER(al.action) LIKE ?
+          OR LOWER(COALESCE(al.actor_name_snapshot, users.full_name, '')) LIKE ?)
+      ORDER BY al.created_at DESC
       LIMIT 8
-    `, tenant, term, term, term, term, term).map((row) => ({
+    `, tenant, term, term, term).map((row) => ({
       type: "audit",
       id: row.id,
       label: `${row.entity} #${row.entity_id} - ${row.action}`,
       subtitle: compact(row.actor_name || "System", row.created_at),
       route: `/app/audit/${row.id}`
-    })));
+    }))) : [];
     const service_clients = safeRows(() => all(`
       SELECT id, client_code, name, industry, region, primary_contact_name, primary_contact_email, status
       FROM service_clients
@@ -888,7 +885,7 @@ export function createWorkspaceRouter({
       return res.json({ type, record });
     }
     if (type === "audit") {
-      const record = all("SELECT * FROM audit_logs WHERE tenant_id = ? AND id = ?", tenantId(), id)[0];
+      const record = auditRecord(req, id);
       if (!record) return res.status(404).json({ error: "Record not found" });
       return res.json({ type, record });
     }

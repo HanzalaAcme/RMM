@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { requestContext } from "./request-context.js";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,7 +98,6 @@ const documentMagicBytes = {
     Buffer.from([0x50, 0x4b, 0x07, 0x08])
   ]
 };
-const requestContext = new AsyncLocalStorage();
 const staffRoleHierarchy = [
   "Admin",
   "Divisional Manager",
@@ -542,12 +541,19 @@ function candidateDto(row, role) {
 }
 
 function audit(req, entity, entityId, action, beforeValue, afterValue) {
+  const principal = requestContext.getStore()?.audit;
   insert(db, "audit_logs", {
     tenant_id: tenantId(req),
     entity,
     entity_id: entityId,
     action,
-    actor_user_id: actorId(req),
+    actor_user_id: principal?.actor_user_id || actorId(req),
+    actor_name_snapshot: principal?.actor_name || null,
+    actor_role: principal?.actor_role || null,
+    correlation_id: req.correlationId || null,
+    details_json: principal?.acting_as_user_id ? json({
+      acting_as_user_id: principal.acting_as_user_id, acting_as_name: principal.acting_as_name
+    }) : null,
     before_json: beforeValue ? json(maskAuditValue(beforeValue)) : null,
     after_json: afterValue ? json(maskAuditValue(afterValue)) : null,
     ip_address: req.ip,
@@ -685,10 +691,15 @@ function clearAuthCookies(res) {
 
 function authEvent(req, { tenant_id, actor_type, user_id = null, candidate_id = null, session_id = null, event_type, auth_result, provider, details = {} }) {
   const { ipHash, deviceHash } = hashRequestIdentity(req);
+  const employee = actor_type === "staff" && user_id
+    ? one("SELECT full_name FROM users WHERE id = ? AND tenant_id = ?", user_id, tenant_id)
+    : null;
   insert(db, "auth_events", {
     tenant_id,
     actor_type,
     user_id,
+    actor_name_snapshot: employee?.full_name || null,
+    actor_role: details.role || (req.auth?.user_id === user_id ? req.auth.role : null),
     candidate_id,
     session_id,
     event_type,
@@ -1115,7 +1126,25 @@ function requireTenantContext(req, res, next) {
   if (!req.tenantId) {
     return res.status(403).json(apiError(req, "TENANT_CONTEXT_REQUIRED", "Valid tenant context is required"));
   }
-  requestContext.run({ tenantId: req.tenantId, actorId: actorId(req), role: roleFromReq(req) }, next);
+  const staff = req.auth?.actor_type === "staff";
+  const staffActor = staff ? req.auth.actor : null;
+  const savedAdmin = staffActor && !["GET", "HEAD", "OPTIONS"].includes(req.method) ? savedAdminSession(req) : null;
+  const maintenance = savedAdmin?.session.tenant_id === req.tenantId && savedAdmin.session.id !== req.auth.session_id
+    ? savedAdmin.actor : null;
+  const responsible = maintenance || staffActor;
+  requestContext.run({
+    tenantId: req.tenantId, actorId: actorId(req), role: roleFromReq(req),
+    audit: responsible ? {
+      tenant_id: req.tenantId,
+      actor_user_id: responsible.id || actorId(req),
+      actor_name: responsible.full_name,
+      actor_role: maintenance ? "Admin" : roleFromReq(req),
+      acting_as_user_id: maintenance ? staffActor.id : undefined,
+      acting_as_name: maintenance ? staffActor.full_name : undefined,
+      correlation_id: req.correlationId,
+      method: req.method
+    } : null
+  }, next);
 }
 
 function requireStaff(req, res, next) {
@@ -4839,77 +4868,110 @@ function metrics() {
 }
 
 function auditRowDto(row) {
+  const { before_json, after_json, details_json, ...event } = row;
   return {
-    ...row,
-    before: parseJson(row.before_json, null),
-    after: parseJson(row.after_json, null),
-    details: parseJson(row.details_json, null),
-    actor: row.actor_name ? {
-      id: row.actor_user_id,
-      full_name: row.actor_name,
-      email: row.actor_email
-    } : null
+    ...event,
+    before: maskAuditValue(parseJson(before_json, null)),
+    after: maskAuditValue(parseJson(after_json, null)),
+    details: maskAuditValue(parseJson(details_json, null)),
+    actor: row.actor_name ? { id: row.actor_user_id, full_name: row.actor_name, email: row.actor_email } : null
   };
 }
 
-function auditRows(req, { limit = 100, offset = 0, entity, action, search, from, to } = {}) {
+const auditSelect = `
+  SELECT al.*, COALESCE(al.actor_name_snapshot, u.full_name) AS actor_name, u.email AS actor_email
+  FROM rmm_audit_events al
+  LEFT JOIN users u ON u.id = al.actor_user_id AND u.tenant_id = al.tenant_id
+`;
+
+const auditReadRoles = new Set(["Admin", "Divisional Manager"]);
+function requireAuditAccess(req, res, next) {
+  if (!auditReadRoles.has(roleFromReq(req))) {
+    return res.status(403).json(apiError(req, "AUDIT_ACCESS_REQUIRED", "Audit access requires a Super Admin or Divisional Manager role."));
+  }
+  next();
+}
+
+const auditQuerySchema = z.object({
+  actor: z.string().trim().max(180).optional(),
+  actor_id: z.coerce.number().int().positive().optional(),
+  entity: z.string().trim().max(100).optional(),
+  action: z.string().trim().max(100).optional(),
+  search: z.string().trim().max(180).optional(),
+  source: z.enum(["authentication", "record_change", "workflow"]).optional(),
+  from: z.union([z.iso.date(), z.iso.datetime({ offset: true })]).optional(),
+  to: z.union([z.iso.date(), z.iso.datetime({ offset: true })]).optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional().default(50),
+  offset: z.coerce.number().int().min(0).optional().default(0)
+});
+
+function auditQuery(req, { actor, actor_id, entity, action, search, source, from, to }) {
   const clauses = ["al.tenant_id = ?"];
   const params = [tenantId(req)];
-  if (entity) {
-    clauses.push("al.entity = ?");
-    params.push(entity);
+  const textFilters = [
+    [actor, ["COALESCE(al.actor_name_snapshot, u.full_name, 'System')", "COALESCE(u.email, '')"]],
+    [entity, ["al.entity"]],
+    [action, ["al.action"]],
+    [search, ["al.entity", "al.action", "COALESCE(al.actor_name_snapshot, u.full_name, 'System')", "CAST(al.entity_id AS TEXT)", "COALESCE(al.correlation_id, '')"]]
+  ];
+  for (const [value, columns] of textFilters) {
+    if (!value) continue;
+    clauses.push(`(${columns.map((column) => `strpos(lower(${column}), lower(?)) > 0`).join(" OR ")})`);
+    params.push(...columns.map(() => value));
   }
-  if (action) {
-    clauses.push("al.action = ?");
-    params.push(action);
+  if (actor_id) {
+    clauses.push("al.actor_user_id = ?");
+    params.push(actor_id);
+  }
+  if (source) {
+    clauses.push("al.source = ?");
+    params.push(source);
   }
   if (from) {
-    clauses.push("datetime(al.created_at) >= datetime(?)");
-    params.push(from);
+    clauses.push("al.created_at >= ?");
+    params.push(new Date(from).toISOString());
   }
   if (to) {
-    clauses.push("datetime(al.created_at) <= datetime(?)");
-    params.push(to);
+    clauses.push("al.created_at <= ?");
+    params.push(to.length === 10 ? `${to}T23:59:59.999Z` : new Date(to).toISOString());
   }
-  if (search) {
-    clauses.push("(al.entity LIKE ? OR al.action LIKE ? OR al.after_json LIKE ? OR al.before_json LIKE ?)");
-    params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
-  }
-  const cappedLimit = Math.min(Math.max(Number(limit) || 100, 1), 500);
-  const safeOffset = Math.max(Number(offset) || 0, 0);
-  return all(`
-    SELECT al.*, u.full_name AS actor_name, u.email AS actor_email
-    FROM audit_logs al
-    LEFT JOIN users u ON u.id = al.actor_user_id
-    WHERE ${clauses.join(" AND ")}
-    ORDER BY datetime(al.created_at) DESC, al.id DESC
-    LIMIT ? OFFSET ?
-  `, ...params, cappedLimit, safeOffset).map(auditRowDto);
+  return { where: `WHERE ${clauses.join(" AND ")}`, params };
+}
+
+function auditRows(req, filters) {
+  const { where, params } = auditQuery(req, filters);
+  return {
+    rows: all(`${auditSelect} ${where} ORDER BY al.created_at DESC, al.id DESC LIMIT ? OFFSET ?`, ...params, filters.limit, filters.offset).map(auditRowDto),
+    total: one(`SELECT COUNT(*) AS count FROM rmm_audit_events al LEFT JOIN users u ON u.id = al.actor_user_id AND u.tenant_id = al.tenant_id ${where}`, ...params).count
+  };
+}
+
+function auditRecord(req, id) {
+  const event = one(`${auditSelect} WHERE al.tenant_id = ? AND al.id = ?`, tenantId(req), id);
+  return event ? auditRowDto(event) : null;
 }
 
 function auditSummary(req) {
   const rows = all(`
     SELECT entity, action, COUNT(*) AS count, MAX(created_at) AS last_event_at
-    FROM audit_logs
+    FROM rmm_audit_events
     WHERE tenant_id = ?
     GROUP BY entity, action
     ORDER BY count DESC, MAX(created_at) DESC
   `, tenantId(req));
   const totals = all(`
     SELECT entity, COUNT(*) AS count
-    FROM audit_logs
+    FROM rmm_audit_events
     WHERE tenant_id = ?
-    GROUP BY entity
-    ORDER BY count DESC
+    GROUP BY entity ORDER BY count DESC
   `, tenantId(req));
-  const today = all(`
-    SELECT COUNT(*) AS count
-    FROM audit_logs
-    WHERE tenant_id = ? AND date(created_at) = date('now')
-  `, tenantId(req))[0]?.count || 0;
+  const eventsToday = one(`
+    SELECT COUNT(*) AS count FROM rmm_audit_events
+    WHERE tenant_id = ? AND created_at >= ?
+  `, tenantId(req), `${nowIso().slice(0, 10)}T00:00:00.000Z`).count;
   return {
     total_events: totals.reduce((sum, row) => sum + Number(row.count || 0), 0),
-    events_today: today,
+    events_today: eventsToday,
     by_entity: totals,
     by_action: rows
   };
@@ -7320,6 +7382,7 @@ app.post("/api/auth/staff/password-login", (req, res) => {
     authEvent(req, {
       tenant_id: user.tenant_id || installedTenant?.id || 1,
       actor_type: "staff",
+      user_id: user.id,
       event_type: "login.failure",
       auth_result: "inactive_credentials",
       provider: "employee-password",
@@ -7348,6 +7411,7 @@ app.post("/api/auth/staff/password-login", (req, res) => {
     authEvent(req, {
       tenant_id: user.tenant_id || installedTenant?.id || 1,
       actor_type: "staff",
+      user_id: user.id,
       event_type: "login.failure",
       auth_result: "invalid_password",
       provider: "employee-password",
@@ -7579,7 +7643,8 @@ app.post("/api/auth/logout", (req, res) => {
       session_id: session.session_id,
       event_type: "logout",
       auth_result: "success",
-      provider: "session"
+      provider: "session",
+      details: { role: session.role }
     });
   }
   if (preservedAdmin && preservedAdmin.session.id !== session?.session_id) {
@@ -9870,6 +9935,7 @@ app.use("/api", createWorkspaceRouter({
   requisitionDto,
   requisitionDetail,
   readClientRequirementPacket,
+  auditRecord,
   pipelineRows,
   interviewRows,
   offerRows,
@@ -10373,7 +10439,7 @@ app.get("/api/bootstrap", requireStaff, (req, res) => {
     || roleAllows(role, "Hiring Manager")
     || roleAllows(role, "Recruiter")
     || roleAllows(role, "TA Lead");
-  const canReadAudit = isAdmin || roleAllows(role, "Divisional Manager");
+  const canReadAudit = auditReadRoles.has(role);
   const tenant = one("SELECT * FROM tenants WHERE id = ?", tenantId(req));
   const requisitions = fastBootstrapRequisitions(req);
   const lightweightAiInsights = {
@@ -10451,14 +10517,7 @@ app.get("/api/bootstrap", requireStaff, (req, res) => {
     plannerSummary: fastPlannerSummary(req),
     reports: managementReportPayload(tenantId(req)),
     aiInsights: lightweightAiInsights,
-    audit: canReadAudit ? all(`
-      SELECT al.*, u.full_name AS actor_name
-      FROM audit_logs al
-      LEFT JOIN users u ON u.id = al.actor_user_id
-      WHERE al.tenant_id = ?
-      ORDER BY al.created_at DESC
-      LIMIT 20
-    `, tenantId(req)) : [],
+    audit: canReadAudit ? all(`${auditSelect} WHERE al.tenant_id = ? ORDER BY al.created_at DESC, al.id DESC LIMIT 20`, tenantId(req)).map(auditRowDto) : [],
     masterData: canUseRequisitionMasterData
       ? {
           ...masterData(),
@@ -10517,53 +10576,36 @@ app.get("/api/dashboard/recent-requisitions", requireStaff, (req, res) => {
   });
 });
 
-app.get("/api/audit", requireStaff, (req, res) => {
-  const { entity, action, search, from, to } = req.query;
+app.get("/api/audit", requireStaff, requireAuditAccess, (req, res) => {
+  const filters = auditQuerySchema.parse(req.query);
+  const { rows, total } = auditRows(req, filters);
   res.json(apiSuccess(req, {
-    audit: auditRows(req, {
-      limit: req.query.limit,
-      offset: req.query.offset,
-      entity: entity || undefined,
-      action: action || undefined,
-      search: search || undefined,
-      from: from || undefined,
-      to: to || undefined
-    }),
-    summary: auditSummary(req),
-    pagination: { limit: Math.min(Math.max(Number(req.query.limit) || 100, 1), 500), offset: Math.max(Number(req.query.offset) || 0, 0) }
+    audit: rows,
+    pagination: { limit: filters.limit, offset: filters.offset, total }
   }));
 });
 
-app.get("/api/audit/summary", requireStaff, (req, res) => {
+app.get("/api/audit/summary", requireStaff, requireAuditAccess, (req, res) => {
   res.json(apiSuccess(req, auditSummary(req)));
 });
 
-app.get("/api/audit/export", requireStaff, (req, res) => {
-  const exportRows = auditRows(req, {
-    limit: req.query.limit || 500,
-    entity: req.query.entity || undefined,
-    action: req.query.action || undefined,
-    search: req.query.search || undefined,
-    from: req.query.from || undefined,
-    to: req.query.to || undefined
-  });
-  res.setHeader("Content-Disposition", `attachment; filename="rmm-audit-export-${new Date().toISOString().slice(0, 10)}.json"`);
+app.get("/api/audit/export", requireStaff, requireAuditAccess, (req, res) => {
+  const filters = auditQuerySchema.parse({ limit: 500, ...req.query });
+  const { rows, total } = auditRows(req, filters);
+  res.setHeader("Content-Disposition", `attachment; filename="rmm-audit-export-${nowIso().slice(0, 10)}.json"`);
   res.json(apiSuccess(req, {
     exported_at: nowIso(),
-    row_count: exportRows.length,
-    audit: exportRows
+    row_count: rows.length,
+    audit: rows,
+    pagination: { limit: filters.limit, offset: filters.offset, total }
   }));
 });
 
-app.get("/api/audit/:id", requireStaff, (req, res) => {
-  const row = all(`
-    SELECT al.*, u.full_name AS actor_name, u.email AS actor_email
-    FROM audit_logs al
-    LEFT JOIN users u ON u.id = al.actor_user_id
-    WHERE al.tenant_id = ? AND al.id = ?
-  `, tenantId(req), req.params.id)[0];
+app.get("/api/audit/:id", requireStaff, requireAuditAccess, (req, res) => {
+  const id = z.coerce.number().int().parse(req.params.id);
+  const row = auditRecord(req, id);
   if (!row) return res.status(404).json(apiError(req, "AUDIT_RECORD_NOT_FOUND", "Audit record not found"));
-  res.json(apiSuccess(req, auditRowDto(row)));
+  res.json(apiSuccess(req, row));
 });
 
 function staffCanAccessCandidateDocument(req, candidateId, submissionId = null) {
