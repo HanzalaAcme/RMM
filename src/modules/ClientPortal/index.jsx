@@ -230,7 +230,7 @@ function ClientPendingApprovalGate({ result, onBack, onLogin }) {
 
 function ClientRequirementRequest({ registrationMode = false, embedded = false, initialClient = null, showCompanyProfile = true, onRegistered = null, onRequestCreated = null } = {}) {
   const [options, setOptions] = useState({ clients: [], departments: [], locations: [], priorities: [], work_modes: [], employment_types: [] });
-  const [form, setForm] = useState(() => initialClient ? {
+  const initialForm = initialClient ? {
     ...emptyRequestForm,
     service_client_id: initialClient.id || "",
     client_name: initialClient.name || "",
@@ -240,7 +240,9 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
     primary_contact_name: initialClient.primary_contact_name || "",
     primary_contact_email: initialClient.primary_contact_email || "",
     primary_contact_phone: initialClient.primary_contact_phone || ""
-  } : emptyRequestForm);
+  } : emptyRequestForm;
+  const [form, setForm] = useState(initialForm);
+  const attachmentInput = useRef(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -314,6 +316,14 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
     return errors;
   }
 
+  function resetRequest() {
+    setForm(initialForm);
+    setAttachments([]);
+    setFieldErrors({});
+    setError("");
+    if (attachmentInput.current) attachmentInput.current.value = "";
+  }
+
   async function selectAttachments(event) {
     const files = [...(event.target.files || [])].slice(0, 5);
     const encoded = await Promise.all(files.map((file) => new Promise((resolve, reject) => {
@@ -364,6 +374,7 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
         headcount: Number(form.headcount || 1),
         priority: form.priority || "Medium",
         grade: form.grade,
+        band: form.band,
         employment_type: form.employment_type,
         work_mode: form.work_mode,
         sla_days: Number(form.sla_days || 35),
@@ -393,6 +404,7 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
         // localStorage may be unavailable in private contexts; same-tab events still refresh the RMM view.
       }
       setCreated(result);
+      if (!registrationMode && mode === "submit") resetRequest();
       setMessage(mode === "draft"
         ? `${result.requirement.requirement_code} saved as a draft.`
         : registrationMode
@@ -618,7 +630,7 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
         </label>
         <label className="client-request-wide">
           <span>Job description and supporting documents</span>
-          <input type="file" multiple accept=".pdf,.doc,.docx,.txt" onChange={(event) => selectAttachments(event).catch((attachmentError) => setError(attachmentError.message))} />
+          <input ref={attachmentInput} type="file" multiple accept=".pdf,.doc,.docx,.txt" onChange={(event) => selectAttachments(event).catch((attachmentError) => setError(attachmentError.message))} />
           <small>{attachments.length ? `${attachments.length} file(s) ready to upload` : "PDF, Word or text files; maximum 5 files and 10 MB each."}</small>
         </label>
 
@@ -628,20 +640,10 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
             {registrationMode ? "Submit registration" : "Submit to ACME Global Hub"}
           </button>
           {!registrationMode && <button className="rs-action-button" type="button" disabled={busy} onClick={(event) => submitRequest(event, "draft")}>Save draft</button>}
-          <button type="button" className="rs-action-button" onClick={() => setForm(initialClient ? {
-            ...emptyRequestForm,
-            service_client_id: initialClient.id || "",
-            client_name: initialClient.name || "",
-            client_type: initialClient.client_type || "Corporate Client",
-            industry: initialClient.industry || emptyRequestForm.industry,
-            region: initialClient.region || emptyRequestForm.region,
-            primary_contact_name: initialClient.primary_contact_name || "",
-            primary_contact_email: initialClient.primary_contact_email || "",
-            primary_contact_phone: initialClient.primary_contact_phone || ""
-          } : emptyRequestForm)} disabled={busy}>Reset</button>
+          <button type="button" className="rs-action-button" onClick={resetRequest} disabled={busy}>Reset</button>
           {created?.requirement && (
             <span className="client-portal-route-note">
-              Sent to ACME Global Hub review queue
+              {created.requirement.status === "Draft" ? "Draft saved" : "Sent for Divisional Manager review"}
             </span>
           )}
         </div>
@@ -1357,9 +1359,12 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
             </div>
           </div>
           <div className="client-dashboard-panel">
-            <div className="client-portal-section-head"><div><span>Make requisition</span><h2>Create real requirement</h2></div></div>
+            <div className="client-portal-section-head"><h2>New hiring requirement</h2></div>
             <ClientRequirementRequest embedded initialClient={client} showCompanyProfile={false} onRequestCreated={async (result) => {
-              onNotice?.(`${result.requirement.requirement_code} was sent to RMM Client Requirements. Email confirmation was ${result.email_delivery?.sent ? "sent" : "queued/skipped by provider"}.`);
+              const { requirement } = result;
+              onNotice?.(requirement.status === "Draft"
+                ? `${requirement.requirement_code} was saved as a draft.`
+                : `${requirement.requirement_code} was submitted for Divisional Manager review.`);
               await loadDashboard();
             }} />
           </div>

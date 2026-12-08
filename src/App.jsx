@@ -4,6 +4,7 @@ import ModuleErrorBoundary from "./components/Common/ModuleErrorBoundary.jsx";
 import ModuleHeader from "./components/Common/ModuleHeader.jsx";
 import OperationalRecordPanel from "./components/Common/OperationalRecordPanel.jsx";
 import StatusPill from "./components/Common/StatusPill.jsx";
+import RequirementPacket from "./components/Common/RequirementPacket.jsx";
 import {
   AlertTriangle,
   ArrowRight,
@@ -2047,6 +2048,7 @@ function buildDmApprovalModules(bootstrap = {}) {
     .filter((req) => (
       (String(req.req_code || "").startsWith("CLIENT-REQ") || String(req.jd_summary || "").toLowerCase().includes("client"))
       && (req.status === "Pending Approval" || Number(req.pending_approvals || 0) > 0)
+      && !req.is_client_origin
       && !pendingServiceRequirements.some((requirement) => requirement.requisition_code === req.req_code)
     ))
     .slice(0, 8)
@@ -2117,7 +2119,7 @@ function buildDmApprovalModules(bootstrap = {}) {
       actions: [
         { label: "Client Requirements", target: "client-requirements" }
       ],
-      rows: [...serviceRequirementRows, ...clientRequirementRows].slice(0, 10)
+      rows: [...serviceRequirementRows, ...clientRequirementRows]
     },
     {
       key: "sales",
@@ -2156,9 +2158,38 @@ function buildDmApprovalModules(bootstrap = {}) {
   ];
 }
 
-function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientRegistrationAction, onClientRequirementAction, onRequisitionApprovalAction, onRecruiterApprovalAction }) {
+function DmRequirementPacket({ id, children }) {
+  const [packet, setPacket] = useState(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let current = true;
+    getRecordDetail("service_requirement", id).then(({ record }) => {
+      if (!record.client_requirement) throw new Error("Requirement details are unavailable for this account.");
+      if (current) setPacket(record.client_requirement);
+    }).catch((failure) => {
+      if (current) setError(failure.message);
+    });
+    return () => { current = false; };
+  }, [id, attempt]);
+
+  if (error) {
+    return (
+      <div className="requirement-packet">
+        <p role="alert">{error}</p>
+        <button className="small-action" type="button" onClick={() => { setError(""); setAttempt(attempt + 1); }}>Retry loading details</button>
+      </div>
+    );
+  }
+  if (!packet) return <p className="requirement-packet" role="status">Loading client requirement details…</p>;
+  return <RequirementPacket packet={packet}>{children}</RequirementPacket>;
+}
+
+function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh, onClientRegistrationAction, onClientRequirementAction, onRequisitionApprovalAction, onRecruiterApprovalAction }) {
   const DECISION_VISIBILITY_MS = 5 * 60 * 1000;
   const [decisionHistory, setDecisionHistory] = useState([]);
+  const [requirementDecisionError, setRequirementDecisionError] = useState("");
   const [approvalClock, setApprovalClock] = useState(() => Date.now());
   const locallyDecidedIds = useMemo(() => new Set(decisionHistory.map((item) => `${item.entityType}:${item.id}`)), [decisionHistory]);
   const allPipelineCards = useMemo(() => (pipelineData?.columns || []).flatMap((column) => (
@@ -2307,6 +2338,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
     const actionHandler = row?.entityType === "requisition" ? onRequisitionApprovalAction : onClientRequirementAction;
     if (!row?.id || !actionHandler) return;
     const key = `${row.id}:requirement-${decision}`;
+    setRequirementDecisionError("");
     setBusyRow(key);
     try {
       if (decision === "undo" && !window.confirm(`Are you sure you want to undo ${row.decisionAction === "reject" ? "rejection" : "approval"}?`)) return;
@@ -2321,6 +2353,8 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
         ...current.filter((item) => !(item.entityType === row.entityType && item.id === row.id)),
         { entityType: row.entityType, id: row.id, decision, decidedAt, row }
       ]);
+    } catch (error) {
+      setRequirementDecisionError(error.message);
     } finally {
       setBusyRow("");
     }
@@ -2357,6 +2391,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
           </button>
         ))}
       </div>
+      {requirementDecisionError && <p className="form-error-summary" role="alert">{requirementDecisionError}</p>}
       {selectedModule && (
         <div className="dm-approval-queue">
           <div className="dm-approval-queue-head">
@@ -2365,6 +2400,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
               <h3>{selectedModule.title}</h3>
             </div>
             <div className="dm-approval-actions">
+              {selectedModule.key === "client" && <button className="small-action" type="button" onClick={onRefresh}>Refresh requests</button>}
               {selectedModule.actions.map((action) => (
                 <button className="small-action" type="button" key={action.label} onClick={() => onNavigate(action.target)}>
                   {action.label}
@@ -2377,17 +2413,18 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
               {selectedModule.rows.map((row) => {
                 const isClientRegistration = selectedModule.key === "client-registration" && row.entityType === "service_client";
                 const isClientRequirement = selectedModule.key === "client" && ["service_requirement", "requisition"].includes(row.entityType);
-                const rowKey = `${selectedModule.key}-${row.stage || row.title}`;
+                const isServiceRequirement = isClientRequirement && row.entityType === "service_requirement";
+                const rowKey = `${selectedModule.key}-${row.entityType || "queue"}-${row.id || row.stage || row.title}`;
                 const isExpanded = expandedQueueKey === rowKey;
                 const rowCards = pipelineCardsForRow(row);
                 return (
                 <div className="dm-approval-queue-item" key={rowKey}>
                 <article
                   className={cx("dm-approval-queue-row", isClientRegistration && "dm-approval-queue-row-static", isExpanded && "selected")}
-                  onClick={() => openQueueRow(row, rowKey, isClientRegistration)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(event) => {
+                  onClick={isServiceRequirement ? undefined : () => openQueueRow(row, rowKey, isClientRegistration)}
+                  role={isServiceRequirement ? undefined : "button"}
+                  tabIndex={isServiceRequirement ? undefined : 0}
+                  onKeyDown={isServiceRequirement ? undefined : (event) => {
                     if (event.key === "Enter" || event.key === " ") {
                       event.preventDefault();
                       openQueueRow(row, rowKey, isClientRegistration);
@@ -2428,6 +2465,15 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
                           {row.status === "Rejected" ? "Undo rejection" : "Reject"}
                         </button>
                       </span>
+                    ) : isServiceRequirement ? (
+                      <button
+                        className="small-action"
+                        type="button"
+                        aria-expanded={isExpanded}
+                        onClick={() => setExpandedQueueKey(isExpanded ? "" : rowKey)}
+                      >
+                        {isExpanded ? "Hide details" : "Review details"}
+                      </button>
                     ) : isClientRequirement ? (
                       <span className="dm-approval-inline-actions" onClick={(event) => event.stopPropagation()}>
                         <small>{row.decisionComplete ? "Decision recorded — clears automatically in five minutes" : "DM requisition decision"}</small>
@@ -2471,6 +2517,21 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
                     )}
                   </div>
                 </article>
+                {isServiceRequirement && isExpanded && (
+                  <DmRequirementPacket id={row.id}>
+                    {row.decisionComplete ? (
+                      <button className="small-action" type="button" disabled={Boolean(busyRow)} onClick={() => runClientRequirementAction(row, "undo")}>
+                        {row.decisionAction === "reject" ? "Undo rejection" : "Undo approval"}
+                      </button>
+                    ) : (
+                      <>
+                        <button className="small-action" type="button" disabled={Boolean(busyRow)} onClick={() => runClientRequirementAction(row, "approve")}>Approve</button>
+                        <button className="small-action danger" type="button" disabled={Boolean(busyRow)} onClick={() => runClientRequirementAction(row, "reject")}>Reject</button>
+                      </>
+                    )}
+                    <button className="small-action" type="button" onClick={() => onNavigate(row.target)}>Open in Client Requirements</button>
+                  </DmRequirementPacket>
+                )}
                 {isClientRegistration && isExpanded && (
                   <div className="dm-registration-detail" onClick={(event) => event.stopPropagation()}>
                     <div>
@@ -3508,6 +3569,7 @@ export default function App() {
             bootstrap={bootstrap}
             pipelineData={moduleData.pipeline}
             onNavigate={navigateForRole}
+            onRefresh={loadBootstrap}
             onClientRegistrationAction={runDmClientRegistrationAction}
             onClientRequirementAction={async (row, decision) => {
               await api(`/api/recruitment-services/requirements/${row.id}/review${decision === "undo" ? "/undo" : ""}`, {

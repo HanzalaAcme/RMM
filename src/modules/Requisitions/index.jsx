@@ -3,6 +3,7 @@ import { ArrowRight, BriefcaseBusiness, CalendarClock, Check, ClipboardList, Fil
 import EmptyModule from "../../components/Common/EmptyModule.jsx";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
+import RequirementPacket from "../../components/Common/RequirementPacket.jsx";
 import { api, apiForm } from "../../services/api.js";
 import { runRecruitmentServicesAssignmentAction } from "../recruitment-services/api/index.js";
 import { displayRoleLabel } from "../../utils/roleLabels.js";
@@ -1467,7 +1468,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
         <div>
           <span>{detail.req_code}</span>
           <h2>{detail.title}</h2>
-          <p>{detail.jd_summary}</p>
+          {detail.jd_summary !== detail.client_requirement?.jd_summary && <p>{detail.jd_summary}</p>}
         </div>
         <StatusPill value={detail.status} />
       </div>
@@ -1478,6 +1479,8 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
         <div><span>Work mode</span><strong>{detail.work_mode}</strong></div>
         <div><span>Openings</span><strong>{detail.openings - detail.filled_openings}/{detail.openings}</strong></div>
       </div>
+
+      {detail.client_requirement && <RequirementPacket packet={detail.client_requirement} />}
 
       {isRecruiter && (
         <section className="mini-section recruiter-requisition-workflow">

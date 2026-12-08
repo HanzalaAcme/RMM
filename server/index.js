@@ -397,7 +397,7 @@ function createClientIntakeRequisition({ tenantIdValue, body, client, requiremen
     location_id: locationId,
     title: body.title,
     grade: body.grade || "G7",
-    band: body.grade || "Client demand",
+    band: body.band || body.grade || "Client demand",
     reports_to_user_id: hiringManagerId,
     budget_min: budgetMin,
     budget_max: budgetMax,
@@ -1940,6 +1940,9 @@ function requisitionDetail(id, role) {
 
   return {
     ...requisitionDto(row),
+    client_requirement: row.service_requirement_id
+      ? readClientRequirementPacket(row.service_requirement_id, role, requestActorId())
+      : null,
     approvals: all(`
       SELECT ra.*, u.full_name AS approver_name, u.avatar_initials
       FROM requisition_approvals ra
@@ -8077,6 +8080,7 @@ const clientPortalRequirementSchema = z.object({
   headcount: z.coerce.number().int().min(1).max(500).default(1),
   priority: z.enum(["Low", "Medium", "High", "Critical"]).default("Medium"),
   grade: z.string().trim().max(64).optional().default("G7"),
+  band: z.string().trim().max(64).optional().default(""),
   employment_type: z.string().trim().max(64).optional().default("Permanent"),
   work_mode: z.enum(["Onsite", "Hybrid", "Remote"]).default("Hybrid"),
   sla_days: z.coerce.number().int().min(1).max(365).optional().default(35),
@@ -8987,9 +8991,9 @@ app.post(["/api/client-portal/requirements", "/api/client-portal/register"], asy
   const isRegistration = req.path.endsWith("/register");
   const body = clientPortalRequirementSchema.parse(req.body || {});
   const isDraft = !isRegistration && body.submission_mode === "draft";
-  const tenant = firstInstalledTenant();
   const portalIdentity = isRegistration ? null : clientPortalIdentity(req);
   if (!isRegistration && !portalIdentity) return res.status(401).json(apiError(req, "CLIENT_PORTAL_SESSION_REQUIRED", "Sign in again before creating a requirement."));
+  const tenant = isRegistration ? firstInstalledTenant() : { id: portalIdentity.tenant_id };
   const timestamp = nowIso();
   const targetStart = body.target_start_date || new Date(Date.now() + body.sla_days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
@@ -9083,6 +9087,11 @@ app.post(["/api/client-portal/requirements", "/api/client-portal/register"], asy
       return res.status(404).json(apiError(req, "CLIENT_PORTAL_CLIENT_NOT_FOUND", "Selected client account was not found."));
     }
 
+    if (!isRegistration && client.status !== "Active") {
+      db.exec("ROLLBACK");
+      return res.status(403).json(apiError(req, "CLIENT_PORTAL_ACCOUNT_INACTIVE", "An active client account is required to create a requirement."));
+    }
+
     if (!client) {
       const clientId = insert(db, "service_clients", {
         tenant_id: tenant.id,
@@ -9164,11 +9173,12 @@ app.post(["/api/client-portal/requirements", "/api/client-portal/register"], asy
         internal_requisition_id: null,
         internal_requisition_code: null,
         pending_internal_requisition: true,
-        internal_requisition_gate: "Create only after DM and Sales approval",
+        internal_requisition_gate: "Create after DM approval and route to Sales",
+        band: body.band,
         employment_type: body.employment_type,
         sla_days: body.sla_days,
         nice_to_have: body.nice_to_have,
-        next_rmm_stage: isRegistration ? "Client Registration Approval" : "Sales Review"
+        next_rmm_stage: isRegistration ? "Client Registration Approval" : "Divisional Manager Review"
       }),
       risk_summary_json: json({
         client_submitted_at: timestamp,
@@ -9265,7 +9275,7 @@ app.post(["/api/client-portal/requirements", "/api/client-portal/register"], asy
       severity: isRegistration ? "Info" : "High",
       entity_type: isRegistration ? "service_client" : "service_requirement",
       entity_id: isRegistration ? client.id : requirementId,
-      route: isRegistration ? "/app/dm-approvals" : `/app/client-requirements/${requirementId}`,
+      route: "/app/dm-approvals",
       created_at: timestamp
     });
 
@@ -9278,7 +9288,7 @@ app.post(["/api/client-portal/requirements", "/api/client-portal/register"], asy
       client_id: client.id,
       client_name: client.name,
       title: body.title,
-      next_step: isRegistration ? "Approve the client registration, validate commercial setup, then activate portal access." : "RMM sales review and recruiter assignment preparation",
+      next_step: isRegistration ? "Approve the client registration, validate commercial setup, then activate portal access." : "Divisional Manager review before Sales and recruiter assignment",
       contact_email: client.primary_contact_email
     });
 
@@ -9839,6 +9849,7 @@ app.use("/api", createWorkspaceRouter({
   requisitionRows,
   requisitionDto,
   requisitionDetail,
+  readClientRequirementPacket,
   pipelineRows,
   interviewRows,
   offerRows,
@@ -10402,8 +10413,9 @@ app.get("/api/bootstrap", requireStaff, (req, res) => {
       LEFT JOIN requisitions r ON r.id = sr.requisition_id
       WHERE sr.tenant_id = ?
         AND sr.status IN ('Submitted', 'Sales Review', 'Clarification Required', 'Clarification Response', 'Client Rejection Response', 'On Hold', 'Intake', 'Qualified')
+        AND (sr.status <> 'On Hold' OR COALESCE((sr.risk_summary_json::jsonb #>> '{dm_review,decision}'), '') <> 'Reject')
       ORDER BY sr.created_at DESC, sr.id DESC
-      LIMIT 30
+      ${["Admin", "Divisional Manager"].includes(role) ? "" : "LIMIT 30"}
     `, tenant.id),
     plannerSummary: fastPlannerSummary(req),
     reports: managementReportPayload(tenantId(req)),
@@ -10585,6 +10597,78 @@ function staffCanAccessCandidateDocument(req, candidateId, submissionId = null) 
   return false;
 }
 
+function canReadClientRequirementPacket(requirement, role, userId) {
+  if (["Admin", "Divisional Manager", "TA Lead"].includes(role)) return true;
+  if (!userId) return false;
+  if (role === "Recruiter") {
+    return Boolean(one(`
+      SELECT id FROM service_recruiter_assignments
+      WHERE tenant_id = ? AND service_requirement_id = ?
+        AND (primary_recruiter_id = ? OR sourcer_id = ? OR secondary_recruiter_id = ?)
+      LIMIT 1
+    `, requirement.tenant_id, requirement.id, userId, userId, userId));
+  }
+  if (role !== "Sales - Business Development Manager") return false;
+
+  const ownerIds = [requirement.account_owner_user_id, requirement.sales_owner_user_id].filter(Boolean);
+  const ownerEmails = [requirement.account_owner_email, requirement.sales_owner_email].filter(Boolean);
+  if (ownerIds.some((id) => String(id) === String(userId))) return true;
+  if (ownerEmails.length) {
+    const owner = one("SELECT email FROM users WHERE id = ? AND tenant_id = ?", userId, requirement.tenant_id);
+    return Boolean(owner?.email && ownerEmails.some((email) => email.toLowerCase() === owner.email.toLowerCase()));
+  }
+  return !ownerIds.length && Number(requirement.client_created_by) === Number(userId);
+}
+
+function clientRequirementPacketRow(id, tenant) {
+  return one(`
+    SELECT sr.*, sc.name AS service_client_name, sc.created_by AS client_created_by,
+      json_extract(sc.metadata_json, '$.account_owner_user_id') AS account_owner_user_id,
+      json_extract(sc.metadata_json, '$.sales_owner_user_id') AS sales_owner_user_id,
+      json_extract(sc.metadata_json, '$.account_owner_email') AS account_owner_email,
+      json_extract(sc.metadata_json, '$.sales_owner_email') AS sales_owner_email
+    FROM service_requirements sr
+    JOIN service_clients sc ON sc.id = sr.service_client_id AND sc.tenant_id = sr.tenant_id
+    WHERE sr.tenant_id = ? AND sr.id = ?
+  `, tenant, id);
+}
+
+function readClientRequirementPacket(id, role, userId) {
+  const requirement = clientRequirementPacketRow(id, tenantId());
+  if (!requirement || !canReadClientRequirementPacket(requirement, role, userId)) return null;
+  const strategy = parseJson(requirement.fulfillment_strategy_json, {});
+  const risk = parseJson(requirement.risk_summary_json, {});
+  return {
+    code: requirement.requirement_code,
+    title: requirement.title,
+    client: requirement.service_client_name,
+    department: requirement.department,
+    location: requirement.location,
+    headcount: requirement.headcount,
+    priority: requirement.priority,
+    grade: requirement.experience_level,
+    band: strategy.band,
+    employment_type: strategy.employment_type,
+    work_mode: requirement.work_mode,
+    sla_days: strategy.sla_days,
+    target_start_date: requirement.target_start_date,
+    budget_min: requirement.budget_min,
+    budget_max: requirement.budget_max,
+    currency: requirement.currency,
+    submitted_at: risk.client_submitted_at || requirement.created_at,
+    required_skills: parseJson(requirement.required_skills_json, []),
+    nice_to_have: strategy.nice_to_have,
+    jd_summary: risk.jd_summary,
+    notes: risk.notes,
+    attachments: all(`
+      SELECT id, file_name
+      FROM document_metadata
+      WHERE tenant_id = ? AND entity_type = 'ServiceRequirement' AND entity_id = ?
+      ORDER BY id
+    `, requirement.tenant_id, requirement.id)
+  };
+}
+
 function staffCanAccessDocument(req, document) {
   const role = roleFromReq(req);
   if (["Admin", "Divisional Manager"].includes(role)) return true;
@@ -10593,28 +10677,8 @@ function staffCanAccessDocument(req, document) {
     return staffCanAccessCandidateDocument(req, Number(document.candidate_id || document.entity_id), req.query.submission_id);
   }
   if (String(document.entity_type || "").toLowerCase() === "servicerequirement") {
-    const requirementId = Number(document.entity_id);
-    if (role === "Recruiter") {
-      return Boolean(one(`
-        SELECT id FROM service_recruiter_assignments
-        WHERE tenant_id = ? AND service_requirement_id = ?
-          AND (primary_recruiter_id = ? OR secondary_recruiter_id = ?)
-        LIMIT 1
-      `, tenantId(req), requirementId, actorId(req), actorId(req)));
-    }
-    if (role === "Sales - Business Development Manager") {
-      return Boolean(one(`
-        SELECT sr.id
-        FROM service_requirements sr
-        JOIN service_clients sc ON sc.id = sr.service_client_id AND sc.tenant_id = sr.tenant_id
-        WHERE sr.id = ? AND sr.tenant_id = ?
-          AND (
-            CAST(json_extract(sc.metadata_json, '$.account_owner_user_id') AS TEXT) = CAST(? AS TEXT)
-            OR CAST(json_extract(sc.metadata_json, '$.sales_owner_user_id') AS TEXT) = CAST(? AS TEXT)
-          )
-        LIMIT 1
-      `, requirementId, tenantId(req), actorId(req), actorId(req)));
-    }
+    const requirement = clientRequirementPacketRow(document.entity_id, tenantId(req));
+    return Boolean(requirement && canReadClientRequirementPacket(requirement, role, actorId(req)));
   }
   return false;
 }

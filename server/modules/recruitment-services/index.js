@@ -1950,6 +1950,7 @@ export function createRecruitmentServicesRouter({
         headcount: Number(requirement.headcount || 1),
         priority: requirement.priority || "Medium",
         grade: requirement.experience_level || "G7",
+        band: fulfillment.band,
         currency: String(requirement.currency || "AED").toUpperCase(),
         budget_min: Number(requirement.budget_min || 1),
         budget_max: Number(requirement.budget_max || requirement.budget_min || 1),

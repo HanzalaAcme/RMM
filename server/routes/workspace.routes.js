@@ -15,6 +15,7 @@ export function createWorkspaceRouter({
   requisitionRows,
   requisitionDto,
   requisitionDetail,
+  readClientRequirementPacket,
   pipelineRows,
   interviewRows,
   offerRows,
@@ -962,10 +963,15 @@ export function createWorkspaceRouter({
         WHERE sr.tenant_id = ? AND sr.id = ? ${recruiterScope}
       `, tenantId(), id, ...(role === "Recruiter" ? [actorId(req), actorId(req), actorId(req)] : []));
       if (!record) return res.status(404).json({ error: "Record not found" });
+      const packet = readClientRequirementPacket(id, role, actorId(req));
+      if (role === "Sales - Business Development Manager" && !packet) {
+        return res.status(404).json({ error: "Record not found" });
+      }
       return res.json({
         type,
         record: {
           ...record,
+          client_requirement: packet,
           assignments: all("SELECT * FROM service_recruiter_assignments WHERE tenant_id = ? AND service_requirement_id = ? ORDER BY updated_at DESC, id DESC", tenantId(), id),
           events: all("SELECT * FROM service_requirement_events WHERE tenant_id = ? AND service_requirement_id = ? ORDER BY created_at DESC, id DESC", tenantId(), id),
           submissions: all("SELECT * FROM service_client_submissions WHERE tenant_id = ? AND service_requirement_id = ? ORDER BY updated_at DESC, id DESC", tenantId(), id),

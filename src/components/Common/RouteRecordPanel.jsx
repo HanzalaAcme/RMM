@@ -20,6 +20,7 @@ import {
   X
 } from "lucide-react";
 import StatusPill from "./StatusPill.jsx";
+import RequirementPacket from "./RequirementPacket.jsx";
 import { LoadingState } from "./LoadingState.jsx";
 import { API_BASE, api } from "../../services/api.js";
 import { displayRoleLabel } from "../../utils/roleLabels.js";
@@ -943,7 +944,8 @@ function ServiceRequirementRouteProfile({ data, onClose, onNavigate }) {
   const requirementCode = requirement.requirement_code || requirement.code || "Requirement";
   const status = requirement.status || "Not set";
   const ai = buildServiceRequirementAi(requirement);
-  const risk = requirement.risk_summary || requirement.ai_analysis || {};
+  const risk = Object.fromEntries(Object.entries(requirement.risk_summary || requirement.ai_analysis || {})
+    .filter(([key]) => !requirement.client_requirement || !["jd_summary", "notes", "client_submitted_at"].includes(key)));
   const budget = requirement.budget_min || requirement.budget_max
     ? `${formatMoney(requirement.budget_min, requirement.currency || "AED")} - ${formatMoney(requirement.budget_max, requirement.currency || "AED")}`
     : "Budget not captured";
@@ -974,6 +976,8 @@ function ServiceRequirementRouteProfile({ data, onClose, onNavigate }) {
           <button className="small-action" type="button" onClick={onClose}>Close</button>
         </div>
       </div>
+
+      {requirement.client_requirement && <RequirementPacket packet={requirement.client_requirement} />}
 
       <div className="service-requirement-overview">
         <section className="mini-section requirement-overview-copy">
