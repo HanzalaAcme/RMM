@@ -144,11 +144,11 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, set
                 <small>{req.pending_approvals || 0}/{(req.approval_route || []).length || 3} pending steps</small>
               </div>
               <div className="queue-actions" aria-label={`Approval actions for ${req.req_code}`}>
-                <button className="small-action approve-action" type="button" onClick={() => onApprovalDecision(req.id, "Approved")} disabled={busyApprovalId === req.id}>
+                <button data-action-tone="approve" className="small-action approve-action" type="button" onClick={() => onApprovalDecision(req.id, "Approved")} disabled={busyApprovalId === req.id}>
                   {busyApprovalId === req.id ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
                   Approve
                 </button>
-                <button className="small-action ghost-action" type="button" onClick={() => onApprovalDecision(req.id, "Rejected")} disabled={busyApprovalId === req.id}>
+                <button data-action-tone="return" className="small-action ghost-action" type="button" onClick={() => onApprovalDecision(req.id, "Rejected")} disabled={busyApprovalId === req.id}>
                   <XCircle size={14} />
                   Send back
                 </button>
@@ -1491,7 +1491,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
           <p className="muted-copy">Follow the recruiter flow: accept assignment, review the requirement, start sourcing, raise Sales clarification when needed, submit reviewed profiles to Sales, then update joining or replacement outcome.</p>
           <div className="recruiter-workflow-grid">
             {canAcceptAssignment && (
-              <button className="small-action" type="button" disabled={Boolean(actionBusy)} onClick={() => runRecruiterAssignmentWorkflow("accept", "Assignment accepted.", "Recruiter accepted the assigned requisition and will review the requirement.")}>
+              <button data-action-tone="approve" className="small-action" type="button" disabled={Boolean(actionBusy)} onClick={() => runRecruiterAssignmentWorkflow("accept", "Assignment accepted.", "Recruiter accepted the assigned requisition and will review the requirement.")}>
                 {actionBusy === "assignment-accept" ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
                 Accept assignment
               </button>
@@ -1503,7 +1503,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
               </button>
             )}
             {canRaiseSalesQuery && (
-              <button className="small-action ghost-action" type="button" disabled={Boolean(actionBusy)} onClick={() => runRecruiterAssignmentWorkflow("raise-query", "Clarification query raised to Sales.", "Clarify JD, mandatory skills, budget, notice period, client preferences, or interview process.")}>
+              <button data-action-tone="return" className="small-action ghost-action" type="button" disabled={Boolean(actionBusy)} onClick={() => runRecruiterAssignmentWorkflow("raise-query", "Clarification query raised to Sales.", "Clarify JD, mandatory skills, budget, notice period, client preferences, or interview process.")}>
                 {actionBusy === "assignment-raise-query" ? <Loader2 className="spin" size={14} /> : <Send size={14} />}
                 Raise query to Sales
               </button>
@@ -1516,7 +1516,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
             )}
             {canCloseOutcome && (
               <>
-                <button className="small-action ghost-action" type="button" disabled={Boolean(actionBusy)} onClick={() => runRecruiterAssignmentWorkflow("mark-joined", "Joining confirmed.", "Recruiter confirmed candidate joining and notified Sales for finance handoff.")}>
+                <button data-action-tone="approve" className="small-action ghost-action" type="button" disabled={Boolean(actionBusy)} onClick={() => runRecruiterAssignmentWorkflow("mark-joined", "Joining confirmed.", "Recruiter confirmed candidate joining and notified Sales for finance handoff.")}>
                   {actionBusy === "assignment-mark-joined" ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
                   Confirm joined
                 </button>
@@ -1681,11 +1681,11 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
         <ApprovalRoute approvals={detail.approvals} />
         {detail.approvals?.some((approval) => approval.status === "Pending") && (
           <div className="approval-action-bar">
-            <button className="small-action approve-action" type="button" onClick={() => decideRequisitionApproval("Approved")} disabled={Boolean(approvalBusy)}>
+            <button data-action-tone="approve" className="small-action approve-action" type="button" onClick={() => decideRequisitionApproval("Approved")} disabled={Boolean(approvalBusy)}>
               {approvalBusy === "Approved" ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
               Approve current step
             </button>
-            <button className="small-action ghost-action" type="button" onClick={() => decideRequisitionApproval("Rejected")} disabled={Boolean(approvalBusy)}>
+            <button data-action-tone="return" className="small-action ghost-action" type="button" onClick={() => decideRequisitionApproval("Rejected")} disabled={Boolean(approvalBusy)}>
               {approvalBusy === "Rejected" ? <Loader2 className="spin" size={14} /> : <XCircle size={14} />}
               Send back
             </button>
@@ -1751,7 +1751,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
                             {collectorDecisionBusy === `accept-${candidate.application_id}` ? <Loader2 className="spin" size={13} /> : <Check size={13} />}
                             Accept
                           </button>
-                          <button type="button" className="reject" disabled={Boolean(collectorDecisionBusy)} onClick={() => decideCollectorCandidate(candidate, "reject")}>
+                          <button data-action-tone="reject" type="button" className="reject" disabled={Boolean(collectorDecisionBusy)} onClick={() => decideCollectorCandidate(candidate, "reject")}>
                             {collectorDecisionBusy === `reject-${candidate.application_id}` ? <Loader2 className="spin" size={13} /> : <XCircle size={13} />}
                             Reject
                           </button>

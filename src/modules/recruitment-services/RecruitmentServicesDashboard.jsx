@@ -2221,7 +2221,7 @@ function ClientRegistrationApprovalsSections({ registrations = [], busyAction, l
                 </div>
               )}
               <div className="rs-record-actions" onClick={(event) => event.stopPropagation()}>
-                <button
+                <button data-action-tone="approve"
                   className="rs-action-button rs-small rs-primary-action"
                   disabled={busyAction === actionKey("client", client.id, "approve")}
                   onClick={() => onClientAction(client, "approve", {
@@ -2235,7 +2235,7 @@ function ClientRegistrationApprovalsSections({ registrations = [], busyAction, l
                 >
                   Approve registration
                 </button>
-                <button
+                <button data-action-tone="reject"
                   className="rs-action-button rs-small rs-danger"
                   disabled={busyAction === actionKey("client", client.id, "reject")}
                   onClick={() => onClientAction(client, "reject", {
@@ -2457,6 +2457,7 @@ function ClientAccountsSections({ payload, clients, contracts, assignmentOptions
                     <button
                       className="rs-action-button rs-small rs-primary-action"
                       disabled={isSuspended || !selectedAssignmentRoleFor(client) || !selectedAssignmentUserFor(client) || busyAction === actionKey("client", client.id, "approve")}
+                      data-action-tone={hasSalesOwner || hasRecruiterOwner ? "navigate" : "approve"}
                       onClick={() => approveToSales(client)}
                       title={isSuspended ? "Reinstate this client account before assigning Sales or Recruiter ownership." : undefined}
                       type="button"
@@ -3057,6 +3058,7 @@ function RequirementSections({
                     )}
                     {isSalesRole ? (
                       <button
+                        data-action-tone="approve"
                         className={`rs-action-button rs-small${isSalesApproved ? " rs-approved-action" : ""}`}
                         disabled={isSalesApproved || !isInAssignmentQueue || busyAction === actionKey("requirement", requirement.id, "sales-approve")}
                         onClick={(event) => {
@@ -3070,6 +3072,7 @@ function RequirementSections({
                       </button>
                     ) : (
                       <button
+                        data-action-tone="approve"
                         className={`rs-action-button rs-small${isDmApproved ? " rs-approved-action" : ""}`}
                         disabled={isDmApproved || !canApprove || busyAction === actionKey("review", requirement.id, "Approve")}
                         onClick={(event) => {
@@ -3083,6 +3086,7 @@ function RequirementSections({
                     )}
                     <button
                       className="rs-action-button rs-small"
+                      data-action-tone="return"
                       disabled={!canAskClarification || busyAction === actionKey("requirement", requirement.id, "clarification")}
                       onClick={(event) => {
                         event.stopPropagation();
@@ -3094,7 +3098,8 @@ function RequirementSections({
                     </button>
                     {!isSalesRole && (
                       <button
-                        className="rs-action-button rs-small rs-danger"
+                        className="rs-action-button rs-small"
+                        data-action-tone="return"
                         disabled={["on hold", "closed", "cancelled"].includes(currentStatus) || busyAction === actionKey("review", requirement.id, "Reject")}
                         onClick={(event) => {
                           event.stopPropagation();
@@ -3894,7 +3899,7 @@ function AssignmentWorkspaceModal({ assignment, message, busyAction, onAction, o
                   </button>
                 )}
                 {canAcceptAssignment && (
-                  <button
+                  <button data-action-tone="approve"
                     className="rs-action-button"
                     disabled={workflowBusy("accept")}
                     type="button"
@@ -3916,7 +3921,7 @@ function AssignmentWorkspaceModal({ assignment, message, busyAction, onAction, o
                   </button>
                 )}
                 {canRaiseSalesQuery && (
-                  <button
+                  <button data-action-tone="return"
                     className="rs-action-button"
                     disabled={workflowBusy("raise-query")}
                     type="button"
@@ -4156,7 +4161,7 @@ function AssignmentWorkspaceModal({ assignment, message, busyAction, onAction, o
                     </div>
                   </div>
                   <div className="rs-work-actions">
-                    <button
+                    <button data-action-tone="approve"
                       className="rs-action-button"
                       disabled={workflowBusy("mark-joined")}
                       type="button"
@@ -4593,7 +4598,7 @@ function SubmissionSections({ submissions, onSubmitToClient, onSubmitToSales, on
                           <Send size={16} />
                           Send to client
                         </button>
-                        <button
+                        <button data-action-tone="return"
                           className="rs-action-button rs-small"
                           disabled={!isAwaitingSalesApproval || isReturnDisabled}
                           onClick={() => onReturnToRecruiter?.(submission)}
@@ -4927,6 +4932,7 @@ function FinanceSections({ placements, invoices, onCreateBilling, onCreateInvoic
                   <button
                     className="rs-action-button rs-small"
                     disabled={busyAction === actionKey("billing", placement.id)}
+                    data-action-tone={isSalesRole ? "navigate" : "approve"}
                     onClick={() => setActiveCreate({ type: "billing", placementId: placement.id })}
                     type="button"
                   >
@@ -4938,6 +4944,7 @@ function FinanceSections({ placements, invoices, onCreateBilling, onCreateInvoic
                     <button
                       className="rs-action-button rs-small"
                       disabled={busyAction === actionKey("invoice", placement.id)}
+                      data-action-tone="approve"
                       onClick={() => setActiveCreate({ type: "invoice", placementId: placement.id })}
                       type="button"
                     >

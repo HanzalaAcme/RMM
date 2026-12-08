@@ -2102,9 +2102,7 @@ function buildDmApprovalModules(bootstrap = {}) {
       status: Number(pendingServiceClients.length) ? "Pending" : "Waiting",
       copy: "New companies from the client portal wait here until DM approves portal access. They do not enter Client Accounts before approval.",
       target: "dm-approvals",
-      actions: [
-        { label: "Stay in Approvals", target: "dm-approvals" }
-      ],
+      actions: [],
       rows: clientRegistrationRows
     },
     {
@@ -2261,10 +2259,20 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
     };
   });
   const [selectedModuleKey, setSelectedModuleKey] = useState(modules[0]?.key || "client");
+  const [queueVisit, setQueueVisit] = useState(0);
+  const queueHeadingRef = useRef(null);
   const [busyRow, setBusyRow] = useState("");
   const [expandedQueueKey, setExpandedQueueKey] = useState("");
   const total = modules.reduce((sum, item) => sum + Number(item.count || 0), 0);
   const selectedModule = modules.find((module) => module.key === selectedModuleKey) || modules[0];
+  useEffect(() => {
+    if (!queueVisit) return;
+    const heading = queueHeadingRef.current;
+    if (!heading) return;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView?.({ block: "start" });
+  }, [queueVisit]);
+
   const pipelineColumns = pipelineData?.columns || [];
   const pipelineCardsForRow = (row) => {
     if (row.queueType !== "pipeline_stage") return [];
@@ -2279,12 +2287,8 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
     }, 1000);
     return () => window.clearInterval(timer);
   }, [decisionHistory.length, recentServerDecisions.length]);
-  const openQueueRow = (row, rowKey, isClientRegistration) => {
-    if (isClientRegistration) {
-      setExpandedQueueKey((current) => current === rowKey ? "" : rowKey);
-      return;
-    }
-    if (row.queueType === "pipeline_stage") {
+  const openQueueRow = (row, rowKey, opensInline) => {
+    if (opensInline) {
       setExpandedQueueKey((current) => current === rowKey ? "" : rowKey);
       return;
     }
@@ -2374,9 +2378,15 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
         {modules.map((module) => (
           <button
             aria-pressed={selectedModule?.key === module.key}
+            aria-controls="dm-approval-queue"
             className={cx("dm-approval-card", selectedModule?.key === module.key && "selected")}
+            data-approval-queue={module.key}
             key={module.key}
-            onClick={() => setSelectedModuleKey(module.key)}
+            onClick={() => {
+              if (selectedModuleKey !== module.key) setExpandedQueueKey("");
+              setSelectedModuleKey(module.key);
+              setQueueVisit((current) => current + 1);
+            }}
             type="button"
           >
             <div className="dm-approval-card-head">
@@ -2393,11 +2403,11 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
       </div>
       {requirementDecisionError && <p className="form-error-summary" role="alert">{requirementDecisionError}</p>}
       {selectedModule && (
-        <div className="dm-approval-queue">
+        <div className="dm-approval-queue" id="dm-approval-queue" role="region" aria-labelledby="dm-approval-queue-title">
           <div className="dm-approval-queue-head">
             <div>
               <span>{selectedModule.source} queue</span>
-              <h3>{selectedModule.title}</h3>
+              <h3 id="dm-approval-queue-title" ref={queueHeadingRef} tabIndex={-1}>{selectedModule.title}</h3>
             </div>
             <div className="dm-approval-actions">
               {selectedModule.key === "client" && <button className="small-action" type="button" onClick={onRefresh}>Refresh requests</button>}
@@ -2414,21 +2424,20 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
                 const isClientRegistration = selectedModule.key === "client-registration" && row.entityType === "service_client";
                 const isClientRequirement = selectedModule.key === "client" && ["service_requirement", "requisition"].includes(row.entityType);
                 const isServiceRequirement = isClientRequirement && row.entityType === "service_requirement";
+                const opensInline = isClientRegistration || isServiceRequirement || row.queueType === "pipeline_stage";
                 const rowKey = `${selectedModule.key}-${row.entityType || "queue"}-${row.id || row.stage || row.title}`;
                 const isExpanded = expandedQueueKey === rowKey;
                 const rowCards = pipelineCardsForRow(row);
+                const openRow = () => openQueueRow(row, rowKey, opensInline);
+                const actionLabel = opensInline
+                  ? isExpanded ? "Hide details" : row.queueType === "pipeline_stage" ? "View records" : "Review details"
+                  : "Open details";
                 return (
                 <div className="dm-approval-queue-item" key={rowKey}>
                 <article
-                  className={cx("dm-approval-queue-row", isClientRegistration && "dm-approval-queue-row-static", isExpanded && "selected")}
-                  onClick={isServiceRequirement ? undefined : () => openQueueRow(row, rowKey, isClientRegistration)}
-                  role={isServiceRequirement ? undefined : "button"}
-                  tabIndex={isServiceRequirement ? undefined : 0}
-                  onKeyDown={isServiceRequirement ? undefined : (event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      openQueueRow(row, rowKey, isClientRegistration);
-                    }
+                  className={cx("dm-approval-queue-row", isExpanded && "selected")}
+                  onClick={(event) => {
+                    if (!event.target.closest("button, a")) openRow();
                   }}
                 >
                   <div>
@@ -2437,18 +2446,22 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
                   </div>
                   <div>
                     <StatusPill value={row.status} />
+                    <button className="small-action" data-action-tone="navigate" type="button" aria-expanded={opensInline ? isExpanded : undefined} onClick={openRow}>
+                      {actionLabel}
+                    </button>
                     {isClientRegistration ? (
                       <span className="dm-approval-inline-actions" onClick={(event) => event.stopPropagation()}>
                         <small>{row.decisionComplete ? "Decision recorded — clears automatically in five minutes" : "Registration approval"}</small>
                         <button
                           className={cx("small-action", row.status === "Approved" && "rs-approved-action undo-decision-action")}
+                          data-action-tone={row.status === "Approved" ? "return" : "approve"}
                           disabled={(row.decisionComplete && row.decisionAction !== "approve") || busyRow === `${row.id}:${row.decisionComplete ? "undo" : "approve"}`}
                           onClick={() => runClientAction(row, row.decisionComplete ? "undo" : "approve")}
                           type="button"
                         >
                           {row.status === "Approved" ? "Undo approval" : "Approve"}
                         </button>
-                        <button
+                        <button data-action-tone="return"
                           className="small-action"
                           disabled={row.decisionComplete || busyRow === `${row.id}:ask-clarification`}
                           onClick={() => runClientAction(row, "ask-clarification")}
@@ -2458,6 +2471,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
                         </button>
                         <button
                           className="small-action danger"
+                          data-action-tone={row.status === "Rejected" ? "return" : "reject"}
                           disabled={(row.decisionComplete && row.decisionAction !== "reject") || busyRow === `${row.id}:${row.decisionComplete ? "undo" : "reject"}`}
                           onClick={() => runClientAction(row, row.decisionComplete ? "undo" : "reject")}
                           type="button"
@@ -2465,16 +2479,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
                           {row.status === "Rejected" ? "Undo rejection" : "Reject"}
                         </button>
                       </span>
-                    ) : isServiceRequirement ? (
-                      <button
-                        className="small-action"
-                        type="button"
-                        aria-expanded={isExpanded}
-                        onClick={() => setExpandedQueueKey(isExpanded ? "" : rowKey)}
-                      >
-                        {isExpanded ? "Hide details" : "Review details"}
-                      </button>
-                    ) : isClientRequirement ? (
+                    ) : isClientRequirement && !isServiceRequirement ? (
                       <span className="dm-approval-inline-actions" onClick={(event) => event.stopPropagation()}>
                         <small>{row.decisionComplete ? "Decision recorded — clears automatically in five minutes" : "DM requisition decision"}</small>
                         {row.decisionComplete ? (
@@ -2484,6 +2489,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
                               "small-action undo-decision-action",
                               row.decisionAction === "approve" ? "rs-approved-action" : "danger"
                             )}
+                            data-action-tone="return"
                             disabled={busyRow === `${row.id}:requirement-undo`}
                             onClick={() => runClientRequirementAction(row, "undo")}
                             type="button"
@@ -2492,7 +2498,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
                           </button>
                         ) : (
                           <>
-                            <button
+                            <button data-action-tone="approve"
                               className="small-action"
                               disabled={busyRow === `${row.id}:requirement-approve`}
                               onClick={() => runClientRequirementAction(row, "approve")}
@@ -2500,7 +2506,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
                             >
                               Approve
                             </button>
-                            <button
+                            <button data-action-tone="reject"
                               className="small-action danger"
                               disabled={busyRow === `${row.id}:requirement-reject`}
                               onClick={() => runClientRequirementAction(row, "reject")}
@@ -2510,26 +2516,23 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
                             </button>
                           </>
                         )}
-                        <button className="small-action" type="button" onClick={() => onNavigate(row.target)}>Details</button>
                       </span>
-                    ) : (
-                      <small>{row.queueType === "pipeline_stage" ? (isExpanded ? "Close queue" : "View records") : "Open"}</small>
-                    )}
+                    ) : null}
                   </div>
                 </article>
                 {isServiceRequirement && isExpanded && (
                   <DmRequirementPacket id={row.id}>
                     {row.decisionComplete ? (
-                      <button className="small-action" type="button" disabled={Boolean(busyRow)} onClick={() => runClientRequirementAction(row, "undo")}>
+                      <button className="small-action" data-action-tone="return" type="button" disabled={Boolean(busyRow)} onClick={() => runClientRequirementAction(row, "undo")}>
                         {row.decisionAction === "reject" ? "Undo rejection" : "Undo approval"}
                       </button>
                     ) : (
                       <>
-                        <button className="small-action" type="button" disabled={Boolean(busyRow)} onClick={() => runClientRequirementAction(row, "approve")}>Approve</button>
-                        <button className="small-action danger" type="button" disabled={Boolean(busyRow)} onClick={() => runClientRequirementAction(row, "reject")}>Reject</button>
+                        <button data-action-tone="approve" className="small-action" type="button" disabled={Boolean(busyRow)} onClick={() => runClientRequirementAction(row, "approve")}>Approve</button>
+                        <button data-action-tone="reject" className="small-action danger" type="button" disabled={Boolean(busyRow)} onClick={() => runClientRequirementAction(row, "reject")}>Reject</button>
                       </>
                     )}
-                    <button className="small-action" type="button" onClick={() => onNavigate(row.target)}>Open in Client Requirements</button>
+                    <button className="small-action" data-action-tone="navigate" type="button" onClick={() => onNavigate(row.target)}>Open in Client Requirements</button>
                   </DmRequirementPacket>
                 )}
                 {isClientRegistration && isExpanded && (
@@ -2564,7 +2567,13 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
                     {rowCards.length ? (
                       <div className="dm-approval-stage-record-list">
                         {rowCards.map((card) => (
-                          <article className="dm-approval-stage-record" key={card.id}>
+                          <article
+                            className="dm-approval-stage-record"
+                            key={card.id}
+                            onClick={(event) => {
+                              if (!event.target.closest("button, a")) onNavigate(`/app/pipeline/applications/${card.id}`);
+                            }}
+                          >
                             <div>
                               <strong>{card.candidate?.full_name || "Candidate"}</strong>
                               <span>{card.requisition?.req_code || "REQ"} - {card.requisition?.title || "Requisition"}</span>
@@ -2573,6 +2582,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
                             <div className="dm-approval-inline-actions">
                               <button
                                 className={cx("small-action", card.status === "DM Approved" && "rs-approved-action undo-decision-action")}
+                                data-action-tone={card.status === "DM Approved" ? "return" : "approve"}
                                 disabled={card.status === "Rejected" || busyRow === `${card.id}:dm-${card.status === "DM Approved" ? "undo" : "approve"}`}
                                 type="button"
                                 onClick={() => runRecruiterApprovalAction(card, card.status === "DM Approved" ? "undo" : "approve")}
@@ -2581,13 +2591,14 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
                               </button>
                               <button
                                 className="small-action danger"
+                                data-action-tone={card.status === "Rejected" ? "return" : "reject"}
                                 disabled={card.status === "DM Approved" || busyRow === `${card.id}:dm-${card.status === "Rejected" ? "undo" : "reject"}`}
                                 type="button"
                                 onClick={() => runRecruiterApprovalAction(card, card.status === "Rejected" ? "undo" : "reject")}
                               >
                                 {card.status === "Rejected" ? "Undo rejection" : "Reject"}
                               </button>
-                              <button className="small-action" type="button" onClick={() => onNavigate(`/app/pipeline/applications/${card.id}`)}>
+                              <button className="small-action" data-action-tone="navigate" type="button" onClick={() => onNavigate(`/app/pipeline/applications/${card.id}`)}>
                                 Open application
                               </button>
                               <button className="small-action" type="button" onClick={() => onNavigate(`/app/candidates/${card.candidate?.id}`)}>

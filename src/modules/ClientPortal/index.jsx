@@ -9,12 +9,12 @@ const rememberedStaffKey = "rmm_remembered_staff";
 const staffHandoffKey = "rmm_staff_handoff";
 
 const decisions = [
-  { label: "Shortlist", icon: CheckCircle2 },
-  { label: "Request Interview", icon: UserCheck },
-  { label: "Hold", icon: Clock },
-  { label: "Request More Profiles", icon: MessageSquareMore },
-  { label: "Request Clarification", icon: MessageSquareMore },
-  { label: "Reject", icon: X, danger: true }
+  { label: "Shortlist", icon: CheckCircle2, tone: "approve" },
+  { label: "Request Interview", icon: UserCheck, tone: "navigate" },
+  { label: "Hold", icon: Clock, tone: "return" },
+  { label: "Request More Profiles", icon: MessageSquareMore, tone: "return" },
+  { label: "Request Clarification", icon: MessageSquareMore, tone: "return" },
+  { label: "Reject", icon: X, danger: true, tone: "reject" }
 ];
 
 function portalParams() {
@@ -1452,7 +1452,7 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
                     />
                   </label>
                   <div className="client-portal-actions">
-                    <button
+                    <button data-action-tone="approve"
                       className="rs-action-button rs-primary-action"
                       type="button"
                       disabled={Boolean(busy) || !isAwaitingClient}
@@ -1461,7 +1461,7 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
                       {busy === `contract:${contract.id}:Accept` ? <Loader2 className="spin" size={16} /> : <CheckCircle2 size={16} />}
                       Accept contract
                     </button>
-                    <button
+                    <button data-action-tone="return"
                       className="rs-action-button"
                       type="button"
                       disabled={Boolean(busy) || !isAwaitingClient}
@@ -1715,7 +1715,7 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
                               const Icon = decision.icon;
                               const key = `${candidate.application_id}:${decision.label}`;
                               return (
-                                <button className={decision.danger ? "danger-action" : "rs-action-button"} disabled={Boolean(busy)} key={decision.label} onClick={() => decide(candidateWithSubmission, decision.label)} type="button">
+                                <button className={decision.danger ? "danger-action" : "rs-action-button"} data-action-tone={decision.tone} disabled={Boolean(busy)} key={decision.label} onClick={() => decide(candidateWithSubmission, decision.label)} type="button">
                                   {busy === key ? <Loader2 className="spin" size={16} /> : <Icon size={16} />}
                                   {clientDecisionButtonLabel(decision.label)}
                                 </button>
@@ -3110,7 +3110,7 @@ export default function ClientPortal() {
                   const key = `${candidate.application_id}:${decision.label}`;
                   return (
                     <button
-                      className={decision.danger ? "danger-action" : "rs-action-button"}
+                      className={decision.danger ? "danger-action" : "rs-action-button"} data-action-tone={decision.tone}
                       disabled={Boolean(busy)}
                       key={decision.label}
                       onClick={() => decide(candidate, decision.label)}

@@ -1270,10 +1270,6 @@ textarea {
   gap: 4px;
 }
 
-.dm-approval-queue-row-static {
-  cursor: pointer;
-}
-
 .dm-approval-inline-actions {
   display: flex !important;
   flex-wrap: wrap;

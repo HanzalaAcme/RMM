@@ -23,7 +23,7 @@ body .app-shell :is(
   .candidate-card-actions button,
   .dialog-actions button,
   .panel-heading button
-):not(.primary):not(.primary-button):not(.danger-action):not(.undo-decision-action):not(.candidate-stage-active):not(.active):not(.selected):not([aria-pressed="true"]):not(:disabled) {
+):not(.primary):not(.primary-button):not([data-action-tone]):not(.danger-action):not(.undo-decision-action):not(.candidate-stage-active):not(.active):not(.selected):not([aria-pressed="true"]):not(:disabled) {
   border-color: rgba(203, 213, 225, 0.7) !important;
   background:
     radial-gradient(72% 48% at 18% -4%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.48) 46%, transparent 72%),
@@ -54,7 +54,7 @@ body .app-shell :is(
   .candidate-card-actions button,
   .dialog-actions button,
   .panel-heading button
-):not(.primary):not(.primary-button):not(.danger-action):not(.undo-decision-action):not(.candidate-stage-active):not(.active):not(.selected):not([aria-pressed="true"]):not(:disabled)::before {
+):not(.primary):not(.primary-button):not([data-action-tone]):not(.danger-action):not(.undo-decision-action):not(.candidate-stage-active):not(.active):not(.selected):not([aria-pressed="true"]):not(:disabled)::before {
   content: "";
   position: absolute;
   z-index: 0;
@@ -82,7 +82,7 @@ body .app-shell :is(
   .candidate-card-actions button,
   .dialog-actions button,
   .panel-heading button
-):not(.primary):not(.primary-button):not(.danger-action):not(.undo-decision-action):not(.candidate-stage-active):not(.active):not(.selected):not([aria-pressed="true"]):hover:not(:disabled) {
+):not(.primary):not(.primary-button):not([data-action-tone]):not(.danger-action):not(.undo-decision-action):not(.candidate-stage-active):not(.active):not(.selected):not([aria-pressed="true"]):hover:not(:disabled) {
   border-color: rgba(148, 163, 184, 0.72) !important;
   background:
     radial-gradient(76% 52% at 22% -5%, rgba(255,255,255,1), rgba(255,255,255,.5) 45%, transparent 73%),
@@ -327,10 +327,10 @@ button.icon-button.notification-button > span {
 /* Approval undo controls are semantic state actions, not white secondary
    buttons. This file loads after the module styles, so keep the final cascade
    authoritative for normal, hover, focus and short busy/disabled states. */
-body .app-shell .dm-approval-inline-actions button.undo-decision-action,
-body .app-shell .dm-approval-inline-actions button.undo-decision-action:hover,
-body .app-shell .dm-approval-inline-actions button.undo-decision-action:focus-visible,
-body .app-shell .dm-approval-inline-actions button.undo-decision-action:disabled {
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]),
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]):hover,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]):focus-visible,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]):disabled {
   color: #fff !important;
   background:
     radial-gradient(72% 48% at 18% -5%, rgba(255,255,255,.62), rgba(255,255,255,.12) 48%, transparent 72%),
@@ -344,10 +344,10 @@ body .app-shell .dm-approval-inline-actions button.undo-decision-action:disabled
   text-shadow: 0 1px 1px rgba(4,78,50,.22) !important;
 }
 
-body .app-shell .dm-approval-inline-actions button.undo-decision-action.danger,
-body .app-shell .dm-approval-inline-actions button.undo-decision-action.danger:hover,
-body .app-shell .dm-approval-inline-actions button.undo-decision-action.danger:focus-visible,
-body .app-shell .dm-approval-inline-actions button.undo-decision-action.danger:disabled {
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]).danger,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]).danger:hover,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]).danger:focus-visible,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]).danger:disabled {
   background:
     radial-gradient(72% 48% at 18% -5%, rgba(255,255,255,.58), rgba(255,255,255,.1) 48%, transparent 72%),
     linear-gradient(145deg, #fb7185 0%, #dc2626 54%, #991b1b 100%) !important;

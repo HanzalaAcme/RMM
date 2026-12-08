@@ -124,7 +124,7 @@ function PostingPlanner({ data, onPlan, onSaveDraft, onPublish }) {
       <label>Channel draft<select value={editingId} onChange={(event) => setEditingId(event.target.value)}><option value="">Choose a draft to edit</option>{editablePostings.map((item) => <option key={item.id} value={item.id}>{item.channel} · {item.locale}</option>)}</select></label>
       {editing && draft && <><div className="posting-provider-readiness"><StatusPill value={editing.provider_state?.status || "Draft"} /><span>{editing.provider_state?.label}</span></div>
         <div className="posting-editor-grid"><label>Public title<input value={draft.title} onChange={(e) => setDraft({ ...draft, title: e.target.value })} /></label><label>Location<input value={draft.location} onChange={(e) => setDraft({ ...draft, location: e.target.value })} /></label><label className="wide">Summary<textarea rows="4" value={draft.summary} onChange={(e) => setDraft({ ...draft, summary: e.target.value })} /></label><label>Requirements (one per line)<textarea rows="6" value={draft.requirements} onChange={(e) => setDraft({ ...draft, requirements: e.target.value })} /></label><label>Responsibilities (one per line)<textarea rows="6" value={draft.responsibilities} onChange={(e) => setDraft({ ...draft, responsibilities: e.target.value })} /></label><label>Preferred qualifications<textarea rows="4" value={draft.preferred_qualifications} onChange={(e) => setDraft({ ...draft, preferred_qualifications: e.target.value })} /></label><label>Benefits<textarea rows="4" value={draft.benefits} onChange={(e) => setDraft({ ...draft, benefits: e.target.value })} /></label><label>Expiry date<input type="date" value={draft.expires_at} onChange={(e) => setDraft({ ...draft, expires_at: e.target.value })} /></label><label className="posting-checkbox"><input type="checkbox" checked={draft.show_salary} onChange={(e) => setDraft({ ...draft, show_salary: e.target.checked })} /> Show approved salary range</label></div>
-        <div className="posting-plan-actions"><button className="small-action" type="button" disabled={busy || draft.title.trim().length < 3 || draft.summary.trim().length < 20 || lines(draft.requirements).length === 0} onClick={saveDraft}>Save channel copy</button><button className="primary-action" type="button" disabled={busy || !editing.provider_state?.publishable} onClick={() => onPublish(editing)}>Publish {editing.channel}</button>{!editing.provider_state?.publishable && <small>{editing.provider_state?.label}. The draft is retained for handoff; RMM will not claim it is live.</small>}</div>
+        <div className="posting-plan-actions"><button className="small-action" type="button" disabled={busy || draft.title.trim().length < 3 || draft.summary.trim().length < 20 || lines(draft.requirements).length === 0} onClick={saveDraft}>Save channel copy</button><button data-action-tone="approve" className="primary-action" type="button" disabled={busy || !editing.provider_state?.publishable} onClick={() => onPublish(editing)}>Publish {editing.channel}</button>{!editing.provider_state?.publishable && <small>{editing.provider_state?.label}. The draft is retained for handoff; RMM will not claim it is live.</small>}</div>
       </>}
     </div>}
   </section>;
@@ -158,14 +158,14 @@ function PostingQueueCard({ posting, selected, onOpen, onPublish, onAction, onNa
           <small>{formatDate(posting.posted_at)}</small>
         </span>
         {posting.channel === "Career Site" && posting.status !== "Published" && (
-          <button className="small-action" type="button" onClick={() => onPublish(posting)}>Publish</button>
+          <button data-action-tone="approve" className="small-action" type="button" onClick={() => onPublish(posting)}>Publish</button>
         )}
         <button className="small-action" type="button" onClick={() => onAction(posting, "sync")}>Sync provider</button>
         <button className="small-action ghost-action" type="button" onClick={() => onOpen(posting)}>Details</button>
         {posting.status === "Published" && (
           <button className="small-action ghost-action" type="button" onClick={() => onAction(posting, "withdraw")}>Withdraw</button>
         )}
-        <button className="small-action danger-action" type="button" onClick={removePosting}>Remove posting</button>
+        <button data-action-tone="reject" className="small-action danger-action" type="button" onClick={removePosting}>Remove posting</button>
       </div>
     </article>
   );
