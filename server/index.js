@@ -8061,9 +8061,15 @@ function clientRegionFromCountry(country, fallback = "") {
     || String(country || "").trim();
 }
 
+const clientRequirementAttachmentLimit = {
+  count: 5,
+  file_bytes: 10 * 1024 * 1024,
+  total_bytes: (isVercelRuntime ? 3 : 20) * 1024 * 1024
+};
+
 const clientPortalRequirementSchema = z.object({
   submission_mode: z.enum(["submit", "draft"]).optional().default("submit"),
-  attachments: z.array(z.object({ name: z.string().trim().min(1).max(180), type: z.string().trim().max(120).optional().default("application/octet-stream"), data_base64: z.string().min(1).max(15_000_000) })).max(5).optional().default([]),
+  attachments: z.array(z.object({ name: z.string().trim().min(1).max(180), type: z.string().trim().max(120).optional().default("application/octet-stream"), data_base64: z.string().min(1).max(15_000_000) })).max(clientRequirementAttachmentLimit.count).optional().default([]),
   service_client_id: z.coerce.number().int().positive().nullable().optional().default(null),
   client: z.object({
     name: z.string().trim().min(2).max(255).optional().default(""),
@@ -8093,6 +8099,11 @@ const clientPortalRequirementSchema = z.object({
   jd_summary: z.string().trim().max(5000).optional().default(""),
   notes: z.string().trim().max(3000).optional().default("")
 }).superRefine((value, context) => {
+  const attachmentSizes = value.attachments.map((file) => Buffer.byteLength(file.data_base64, "base64"));
+  if (attachmentSizes.some((size) => size > clientRequirementAttachmentLimit.file_bytes)
+    || attachmentSizes.reduce((total, size) => total + size, 0) > clientRequirementAttachmentLimit.total_bytes) {
+    context.addIssue({ code: "custom", path: ["attachments"], message: "Supporting documents exceed the upload limit." });
+  }
   if (value.submission_mode === "submit") {
     [["title", value.title], ["department", value.department], ["location", value.location]].forEach(([field, fieldValue]) => {
       if (String(fieldValue || "").trim().length < 2) context.addIssue({ code: "custom", path: [field], message: `${field.replaceAll("_", " ")} is required.` });
@@ -8137,6 +8148,7 @@ const clientPortalAccountSchema = z.object({
 app.get("/api/client-portal/intake/options", (req, res) => {
   res.json(apiSuccess(req, {
     clients: [],
+    attachment_limits: clientRequirementAttachmentLimit,
     departments: ["People Operations", "Enterprise Sales", "Technology", "Finance Transformation", "Operations", "HR", "Customer Success"],
     locations: ["Dubai, UAE", "Abu Dhabi, UAE", "Doha, Qatar", "Riyadh, Saudi Arabia", "Jeddah, Saudi Arabia", "Remote - GCC/MEA"],
     priorities: ["Low", "Medium", "High", "Critical"],

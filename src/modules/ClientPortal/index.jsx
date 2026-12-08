@@ -243,6 +243,10 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
   } : emptyRequestForm;
   const [form, setForm] = useState(initialForm);
   const attachmentInput = useRef(null);
+  const attachmentSelection = useRef(0);
+  const attachmentLimits = options.attachment_limits || { count: 5, file_bytes: 10 * 1024 * 1024, total_bytes: 3 * 1024 * 1024 };
+  const [attachmentError, setAttachmentError] = useState("");
+  const [readingAttachments, setReadingAttachments] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -316,28 +320,50 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
     return errors;
   }
 
-  function resetRequest() {
-    setForm(initialForm);
+  function clearAttachments() {
+    attachmentSelection.current += 1;
     setAttachments([]);
-    setFieldErrors({});
-    setError("");
+    setReadingAttachments(false);
+    setAttachmentError("");
     if (attachmentInput.current) attachmentInput.current.value = "";
   }
 
+  function resetRequest() {
+    setForm(initialForm);
+    clearAttachments();
+    setFieldErrors({});
+    setError("");
+  }
+
   async function selectAttachments(event) {
-    const files = [...(event.target.files || [])].slice(0, 5);
-    const encoded = await Promise.all(files.map((file) => new Promise((resolve, reject) => {
-      if (file.size > 10 * 1024 * 1024) return reject(new Error(`${file.name} exceeds 10 MB.`));
-      const reader = new FileReader();
-      reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", data_base64: String(reader.result).split(",")[1] });
-      reader.onerror = () => reject(new Error(`${file.name} could not be read.`));
-      reader.readAsDataURL(file);
-    })));
-    setAttachments(encoded);
+    const selection = ++attachmentSelection.current;
+    const files = Array.from(event.target.files || []);
+    setAttachments([]);
+    setAttachmentError("");
+    setReadingAttachments(true);
+    try {
+      if (files.length > attachmentLimits.count) throw new Error(`Select up to ${attachmentLimits.count} supporting documents.`);
+      if (files.some((file) => file.size > attachmentLimits.file_bytes)) throw new Error("Each document must be 10 MB or smaller.");
+      if (files.reduce((total, file) => total + file.size, 0) > attachmentLimits.total_bytes) {
+        throw new Error(`Choose documents totaling ${attachmentLimits.total_bytes / (1024 * 1024)} MB or less.`);
+      }
+      const encoded = await Promise.all(files.map((file) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", data_base64: String(reader.result).split(",")[1] });
+        reader.onerror = () => reject(new Error(`${file.name} could not be read.`));
+        reader.readAsDataURL(file);
+      })));
+      if (selection === attachmentSelection.current) setAttachments(encoded);
+    } catch (error) {
+      if (selection === attachmentSelection.current) setAttachmentError(error.message);
+    } finally {
+      if (selection === attachmentSelection.current) setReadingAttachments(false);
+    }
   }
 
   async function submitRequest(event, mode = "submit") {
     event.preventDefault();
+    if (busy || readingAttachments || attachmentError) return;
     setMessage("");
     setError("");
     setCreated(null);
@@ -628,18 +654,28 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
           <span>Notes for ACME Global Hub</span>
           <textarea value={form.notes} onChange={(event) => updateField("notes", event.target.value)} placeholder="Approval context, attachments to follow, interview panel notes, or commercial constraints." />
         </label>
-        <label className="client-request-wide">
-          <span>Job description and supporting documents</span>
-          <input ref={attachmentInput} type="file" multiple accept=".pdf,.doc,.docx,.txt" onChange={(event) => selectAttachments(event).catch((attachmentError) => setError(attachmentError.message))} />
-          <small>{attachments.length ? `${attachments.length} file(s) ready to upload` : "PDF, Word or text files; maximum 5 files and 10 MB each."}</small>
-        </label>
+        <div className="client-request-wide client-request-attachments">
+          <label>
+            <span>Job description and supporting documents</span>
+            <input ref={attachmentInput} type="file" multiple accept=".pdf,.doc,.docx,.txt" onChange={selectAttachments} disabled={busy} aria-invalid={Boolean(attachmentError)} aria-describedby="client-requirement-attachment-help" />
+          </label>
+          <small id="client-requirement-attachment-help">
+            PDF, Word or text. Up to {attachmentLimits.count} files, {attachmentLimits.total_bytes / (1024 * 1024)} MB total
+            {attachmentLimits.file_bytes < attachmentLimits.total_bytes && ` and ${attachmentLimits.file_bytes / (1024 * 1024)} MB per file`}.
+          </small>
+          {attachmentError && <small role="alert" className="field-error">{attachmentError} Choose a different set of files or clear the selection.</small>}
+          {attachments.length > 0 && <small>{attachments.length} {attachments.length === 1 ? "file" : "files"} ready to upload</small>}
+          {(attachmentError || attachments.length > 0) && (
+            <button className="rs-action-button" type="button" disabled={busy} onClick={clearAttachments}>Clear attachments</button>
+          )}
+        </div>
 
         <div className="client-request-actions">
-          <button className="rs-action-button rs-primary-action" type="submit" disabled={busy}>
+          <button className="rs-action-button rs-primary-action" type="submit" disabled={busy || readingAttachments || Boolean(attachmentError)}>
             {busy ? <Loader2 className="spin" size={18} /> : <Send size={18} />}
             {registrationMode ? "Submit registration" : "Submit to ACME Global Hub"}
           </button>
-          {!registrationMode && <button className="rs-action-button" type="button" disabled={busy} onClick={(event) => submitRequest(event, "draft")}>Save draft</button>}
+          {!registrationMode && <button className="rs-action-button" type="button" disabled={busy || readingAttachments || Boolean(attachmentError)} onClick={(event) => submitRequest(event, "draft")}>Save draft</button>}
           <button type="button" className="rs-action-button" onClick={resetRequest} disabled={busy}>Reset</button>
           {created?.requirement && (
             <span className="client-portal-route-note">
