@@ -826,7 +826,7 @@ export function createWorkspaceRouter({
     if (auditTypes.has(type) && !["Admin", "Divisional Manager"].includes(role)) {
       return res.status(403).json({ error: "Audit record access requires an authorized leadership role" });
     }
-    if (serviceTypes.has(type) && !["Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager", "Finance"].includes(role) && !(role === "Recruiter" && type === "service_requirement")) {
+    if (serviceTypes.has(type) && !["Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager", "Finance"].includes(role) && !(role === "Recruiter" && ["service_requirement", "service_assignment"].includes(type))) {
       return res.status(403).json({ error: "Service record access is not permitted for this role" });
     }
     if (financeTypes.has(type) && !["Admin", "Divisional Manager", "Finance"].includes(role)) {
@@ -981,13 +981,19 @@ export function createWorkspaceRouter({
       });
     }
     if (type === "service_assignment") {
+      const recruiter = role === "Recruiter" ? actorId(req) : null;
       const record = one(`
-        SELECT sra.*, sr.requirement_code, sr.title AS requirement_title, sc.name AS service_client_name
+        SELECT sra.*, sr.requirement_code, sr.title AS requirement_title, sr.location, sr.department,
+          sc.name AS service_client_name, owner.full_name AS primary_recruiter_name,
+          linked.id AS linked_requisition_id, linked.req_code AS requisition_code
         FROM service_recruiter_assignments sra
-        JOIN service_requirements sr ON sr.id = sra.service_requirement_id
-        JOIN service_clients sc ON sc.id = sr.service_client_id
+        JOIN service_requirements sr ON sr.id = sra.service_requirement_id AND sr.tenant_id = sra.tenant_id
+        JOIN service_clients sc ON sc.id = sr.service_client_id AND sc.tenant_id = sr.tenant_id
+        LEFT JOIN users owner ON owner.id = sra.primary_recruiter_id
+        LEFT JOIN requisitions linked ON linked.id = COALESCE(sr.requisition_id, sra.requisition_id) AND linked.tenant_id = sra.tenant_id
         WHERE sra.tenant_id = ? AND sra.id = ?
-      `, tenantId(), id);
+          ${role === "Recruiter" ? "AND (? IN (sra.primary_recruiter_id, sra.sourcer_id, sra.secondary_recruiter_id))" : ""}
+      `, tenantId(), id, ...(role === "Recruiter" ? [recruiter] : []));
       if (!record) return res.status(404).json({ error: "Record not found" });
       return res.json({ type, record });
     }

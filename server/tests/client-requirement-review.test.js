@@ -139,7 +139,7 @@ try {
 
   assert.equal((await request(requisitionPath, { cookie: recruiterCookie, status: 404 })).status, 404);
   const assignedAt = nowIso();
-  insert(db, "service_recruiter_assignments", {
+  const assignmentId = insert(db, "service_recruiter_assignments", {
     tenant_id: admin.tenant_id, service_requirement_id: id, requisition_id: requisition.id,
     assignment_code: "SVC-ASG-REQUIREMENT-TEST", primary_recruiter_id: recruiter.id, priority: "High",
     status: "Active", workload_snapshot_json: "{}", recommendation_json: "{}",
@@ -147,7 +147,47 @@ try {
   });
   assert.deepEqual((await (await request(requisitionPath, { cookie: recruiterCookie })).json()).client_requirement, packet);
   assert.equal(await (await request(downloadPath, { cookie: recruiterCookie })).text(), attachmentText);
-  console.log("Client submission, DM approval, role-scoped requisition and attachment checks passed");
+  const assignmentPath = `/records/service_assignment/${assignmentId}`;
+  const assignment = (await (await request(assignmentPath, { cookie: recruiterCookie })).json()).record;
+  assert.equal(assignment.linked_requisition_id, requisition.id);
+  assert.equal(assignment.location, "Doha, Qatar");
+  const otherRecruiterCookie = await staffLogin("omar.siddiqui@acme.example");
+  await request(assignmentPath, { cookie: otherRecruiterCookie, status: 404 });
+
+  const applicant = db.prepare("SELECT id, full_name FROM candidates WHERE tenant_id = ? ORDER BY id LIMIT 1").get(admin.tenant_id);
+  const applicationId = insert(db, "applications", {
+    tenant_id: admin.tenant_id, candidate_id: applicant.id, requisition_id: requisition.id,
+    stage: "Screening", status: "Active", score: 80, source: "Test",
+    knockout_flags_json: "[]", matched_skills_json: "[]", missing_skills_json: "[]",
+    submitted_at: assignedAt, updated_at: assignedAt
+  });
+  const schedulePath = `/recruitment-services/assignments/${assignmentId}/workflow/schedule-interviews`;
+  const start = new Date(Date.now() + 2 * 86400000).toISOString();
+  await request(schedulePath, { cookie: recruiterCookie, status: 409, body: {
+    application_ids: [999999], interviewDate: start
+  } });
+  const unchanged = (await (await request(assignmentPath, { cookie: recruiterCookie })).json()).record;
+  assert.equal(unchanged.status, "Active", "An invalid scheduling attempt must leave the assignment alone");
+
+  const scheduleBody = {
+    application_ids: [applicationId], interviewDate: start, interviewMode: "Teams",
+    timezone: "Asia/Dubai", duration_minutes: 30
+  };
+  const { data: scheduled } = await (await request(schedulePath, { cookie: recruiterCookie, body: scheduleBody })).json();
+  const [slot] = scheduled.scheduled_interviews;
+  assert.equal(slot.candidate_name, applicant.full_name);
+  const { interview } = await (await request(`/interviews/${slot.interview_id}`, { cookie: recruiterCookie })).json();
+  assert.equal(interview.outcome, "Scheduled");
+  assert.equal(interview.scheduled_start, start);
+  assert.equal(interview.meeting_link, null);
+  assert.equal(new Date(interview.scheduled_end) - new Date(start), 30 * 60 * 1000);
+  const interviews = (await (await request("/interviews", { cookie: recruiterCookie })).json()).interviews;
+  assert.ok(interviews.some((item) => item.id === slot.interview_id));
+  const { data: retried } = await (await request(schedulePath, { cookie: recruiterCookie, body: scheduleBody })).json();
+  assert.equal(retried.scheduled_interviews[0].interview_id, slot.interview_id);
+  assert.equal(retried.scheduled_interviews[0].existing, true);
+  assert.equal(db.prepare("SELECT COUNT(*) AS count FROM interviews WHERE application_id = ?").get(applicationId).count, 1);
+  console.log("Client approval, recruiter assignment access, interview scheduling, and retry checks passed");
 } finally {
   await new Promise((resolve) => server.close(resolve));
   if (documentPath) rmSync(new URL(`../data/applicant-documents/${documentPath.replaceAll("\\", "/")}`, import.meta.url), { force: true });

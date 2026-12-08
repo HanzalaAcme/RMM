@@ -297,6 +297,8 @@ const assignmentWorkflowActionSchema = actionNoteSchema.extend({
   interview_mode: z.string().trim().max(40).optional(),
   duration_minutes: z.coerce.number().int().min(15).max(180).optional().default(60),
   timezone: z.string().trim().max(80).optional().default("Asia/Dubai"),
+  location: z.string().trim().max(255).optional(),
+  meeting_link: z.url({ protocol: /^https?$/ }).max(2000).optional(),
   panelist_user_ids: z.array(z.coerce.number().int().positive()).optional().default([])
 });
 
@@ -1085,7 +1087,8 @@ export function createRecruitmentServicesRouter({
   enqueue = () => {},
   sendEmail = async () => ({ sent: false, skipped: true, reason: "email_provider_unavailable" }),
   providerCallLog = () => {},
-  createClientIntakeRequisition = null
+  createClientIntakeRequisition = null,
+  transaction = (work) => work()
 }) {
   const router = express.Router();
 
@@ -5065,14 +5068,15 @@ function ensureApplicationsForReviewedCandidates(req, requirement, snapshots) {
         }
       };
 
-      update("service_recruiter_assignments", {
+      const updateAssignmentStatus = () => update("service_recruiter_assignments", {
         status: nextStatus,
         recommendation_json: json(recommendation),
         updated_at: timestamp
       }, "id = ? AND tenant_id = ?", [assignment.id, currentTenant(req)]);
 
       const requirement = getRequirementById(req, assignment.service_requirement_id);
-      if (requirement) {
+      if (action !== "schedule-interviews") updateAssignmentStatus();
+      if (requirement && action !== "schedule-interviews") {
         const requirementStatusByAction = {
           accept: "Recruiter Accepted",
           "start-recruitment": "Recruitment Started",
@@ -5367,72 +5371,71 @@ function ensureApplicationsForReviewedCandidates(req, requirement, snapshots) {
             "The service requirement must be linked to an internal requisition before scheduling interviews."
           ));
         }
-        const handoffMetadata = body.metadata || {};
-        const candidateIds = normalizeNumericIds(body.candidate_ids || handoffMetadata.candidate_ids || []);
-        const applicationIds = normalizeNumericIds(body.application_ids || handoffMetadata.application_ids || []);
-        const reviewedSnapshots = reviewedCandidateSnapshots(handoffMetadata);
-        let applicationRows = [];
-        const ensuredRows = reviewedSnapshots.length ? ensureApplicationsForReviewedCandidates(req, requirement, reviewedSnapshots) : [];
-        const mergeScheduleRows = (rows = []) => {
-          const byId = new Map([...(applicationRows || []), ...(rows || [])].filter(Boolean).map((row) => [Number(row.id), row]));
-          applicationRows = Array.from(byId.values());
-        };
-        if (ensuredRows.length) mergeScheduleRows(ensuredRows);
-        if (applicationIds.length) {
-          applicationRows = getApplicationCandidateRows(req, requirement, applicationIds);
-          if (ensuredRows.length) mergeScheduleRows(ensuredRows);
-          if (applicationRows.length !== applicationIds.length && !ensuredRows.length) {
-            return res.status(409).json(apiError(
-              req,
-              "INTERVIEW_CANDIDATES_MISSING",
-              "Selected applications must exist for this requisition before scheduling interview slots."
-            ));
-          }
-        } else if (candidateIds.length) {
-          applicationRows = getApplicationsForCandidateIds(req, requirement, candidateIds);
-          if (ensuredRows.length) mergeScheduleRows(ensuredRows);
-          if (applicationRows.length !== candidateIds.length && !ensuredRows.length) {
-            return res.status(409).json(apiError(
-              req,
-              "INTERVIEW_CANDIDATES_MISSING",
-              "Selected candidates must have applications for this requisition before scheduling interview slots."
-            ));
-          }
-        } else if (ensuredRows.length) {
-          applicationRows = ensuredRows;
-        } else {
-          return res.status(409).json(apiError(req, "SERVICE_ASSIGNMENT_INTERVIEW_NO_SELECTION", "Select at least one reviewed candidate before scheduling interviews."));
+        try {
+          new Intl.DateTimeFormat("en", { timeZone: body.timezone });
+        } catch {
+          return res.status(422).json(apiError(req, "INTERVIEW_TIMEZONE_INVALID", "Select a valid interview time zone."));
+        }
+        const candidateIds = normalizeNumericIds([...body.candidate_ids, ...(Array.isArray(workflowMetadata.candidate_ids) ? workflowMetadata.candidate_ids : [])]);
+        const applicationIds = normalizeNumericIds([...body.application_ids, ...(Array.isArray(workflowMetadata.application_ids) ? workflowMetadata.application_ids : [])]);
+        if (!applicationIds.length && !candidateIds.length) {
+          return res.status(422).json(apiError(req, "SERVICE_ASSIGNMENT_INTERVIEW_NO_SELECTION", "Select at least one reviewed application before scheduling interviews."));
+        }
+        const namedApplications = applicationIds.length ? getApplicationCandidateRows(req, requirement, applicationIds) : [];
+        const candidateApplications = candidateIds.length ? getApplicationsForCandidateIds(req, requirement, candidateIds) : [];
+        const applicationRows = [...new Map([...namedApplications, ...candidateApplications].map((application) => [application.id, application])).values()]
+          .sort((left, right) => left.id - right.id);
+        if (namedApplications.length !== applicationIds.length || candidateApplications.length !== candidateIds.length
+          || applicationRows.some((row) => ["Removed", "Rejected", "Withdrawn", "Closed", "Client Rejected", "Hired", "Joined"].includes(row.status))) {
+          return res.status(409).json(apiError(req, "INTERVIEW_CANDIDATES_MISSING", "Select active applications from this requisition before scheduling interviews."));
         }
 
         const interviewMode = body.interviewMode || body.interview_mode || "Teams";
         const interviewStart = scheduleStart.toISOString();
-        const durationMinutes = Number(body.duration_minutes || 60);
-        const interviewEnd = new Date(scheduleStart.getTime() + durationMinutes * 60_000).toISOString();
+        const interviewEnd = new Date(scheduleStart.getTime() + body.duration_minutes * 60_000).toISOString();
         const panelistIds = normalizeNumericIds(body.panelist_user_ids || []);
-        const createdInterviews = [];
-        for (const application of applicationRows) {
-          const meetingLink = interviewMode === "Teams" ? `https://teams.microsoft.example/rmm/${crypto.randomUUID()}` : null;
-          const interviewId = insert("interviews", {
-            application_id: application.id,
-            type: "Client Interview",
-            scheduled_start: interviewStart,
-            scheduled_end: interviewEnd,
-            mode: interviewMode,
-            location: interviewMode === "Teams" ? "Microsoft Teams" : (body.location || "Office"),
-            timezone: body.timezone || "Asia/Dubai",
-            outcome: "Scheduled",
-            meeting_link: meetingLink,
-            created_at: nowIso()
-          });
-          panelistIds.forEach((userId) => {
-            insert("interview_panelists", {
-              interview_id: interviewId,
-              user_id: userId,
-              role_label: "Panelist"
+        const slots = transaction(() => {
+          const scheduled = applicationRows.map((application) => {
+            one("SELECT id FROM applications WHERE id = ? AND tenant_id = ? FOR UPDATE", application.id, currentTenant(req));
+            const existing = one("SELECT id FROM interviews WHERE application_id = ? AND scheduled_start = ? AND outcome = 'Scheduled' ORDER BY id LIMIT 1", application.id, interviewStart);
+            if (existing) return { application, interviewId: existing.id, reused: true };
+
+            const interviewId = insert("interviews", {
+              application_id: application.id,
+              type: "Client Interview",
+              scheduled_start: interviewStart,
+              scheduled_end: interviewEnd,
+              mode: interviewMode,
+              location: body.location || (interviewMode === "Teams" ? "Microsoft Teams" : interviewMode),
+              timezone: body.timezone,
+              outcome: "Scheduled",
+              meeting_link: body.meeting_link || null,
+              created_at: timestamp
             });
+            panelistIds.forEach((userId) => {
+              insert("interview_panelists", { interview_id: interviewId, user_id: userId, role_label: "Panelist" });
+            });
+            if (application.stage !== "Interview") {
+              update("applications", { stage: "Interview", updated_at: timestamp }, "id = ? AND tenant_id = ?", [application.id, currentTenant(req)]);
+            }
+            return { application, interviewId, reused: false };
           });
-          if (application.stage !== "Interview") {
-            update("applications", { stage: "Interview", updated_at: nowIso() }, "id = ?", [application.id]);
+          if (scheduled.some((slot) => !slot.reused)) {
+            updateAssignmentStatus();
+            update("service_requirements", { status: "Interview Requested", updated_at: timestamp },
+              "id = ? AND tenant_id = ?", [requirement.id, currentTenant(req)]);
+          }
+          return scheduled;
+        });
+
+        const createdInterviews = [];
+        const scheduledInterviews = [];
+        for (const { application, interviewId, reused } of slots) {
+          const record = { interview_id: interviewId, application_id: application.id, candidate_id: application.candidate_id,
+            candidate_name: application.full_name, scheduled_start: interviewStart };
+          if (reused) {
+            scheduledInterviews.push({ ...record, existing: true });
+            continue;
           }
           const emailDelivery = await sendCandidateInterviewInviteEmail(req, {
             candidate: application,
@@ -5443,18 +5446,13 @@ function ensureApplicationsForReviewedCandidates(req, requirement, snapshots) {
               id: interviewId,
               scheduled_start: interviewStart,
               scheduled_end: interviewEnd,
-              meeting_link: meetingLink
+              meeting_link: body.meeting_link || null
             }
           });
           const { message: inviteEmailMessage = null, ...emailDeliveryStatus } = emailDelivery || {};
-          createdInterviews.push({
-            interview_id: interviewId,
-            application_id: application.id,
-            candidate_id: application.candidate_id,
-            candidate_name: application.full_name || application.name || null,
-            candidate_email: application.email_normalized || null,
-            email_delivery: emailDeliveryStatus
-          });
+          const deliveredRecord = { ...record, email_delivery: emailDeliveryStatus };
+          createdInterviews.push(deliveredRecord);
+          scheduledInterviews.push(deliveredRecord);
           enqueue("interview", interviewId, "interview.invite.requested", {
             interviewId,
             provider: "Graph",
@@ -5480,6 +5478,13 @@ function ensureApplicationsForReviewedCandidates(req, requirement, snapshots) {
               }
             );
           }
+        }
+
+        if (!createdInterviews.length) {
+          return res.json(apiSuccess(req, {
+            assignment: previous,
+            scheduled_interviews: scheduledInterviews
+          }));
         }
 
         insert("notifications", {
@@ -5551,7 +5556,7 @@ function ensureApplicationsForReviewedCandidates(req, requirement, snapshots) {
         res.json(apiSuccess(req, {
           assignment: updated,
           last_action: { entity: "service_recruiter_assignment", id: assignment.id, action: "interviews_scheduled" },
-          scheduled_interviews: createdInterviews
+          scheduled_interviews: scheduledInterviews
         }));
         return;
       }

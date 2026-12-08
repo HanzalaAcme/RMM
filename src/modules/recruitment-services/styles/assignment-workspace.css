@@ -1,0 +1,83 @@
+.recruiter-assignment-page {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding-bottom: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.recruiter-assignment-header,
+.recruiter-assignment-panel,
+.recruiter-assignment-page > .requirement-packet {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.55rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface, white);
+}
+
+.recruiter-assignment-header,
+.recruiter-assignment-panel {
+  display: grid;
+  gap: 0.8rem;
+  justify-items: start;
+}
+
+.recruiter-assignment-title,
+.recruiter-assignment-section-heading,
+.recruiter-assignment-interviews li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+  width: 100%;
+}
+
+.recruiter-assignment-page :is(h1, h2, p, dl, dd, ul) { margin: 0; }
+.recruiter-assignment-page h1 { font-size: clamp(1.5rem, 3vw, 2.15rem); scroll-margin-top: 100px; }
+.recruiter-assignment-page h1:focus { outline: none; }
+.recruiter-assignment-page h2 { font-size: 1.15rem; }
+.recruiter-assignment-page p { line-height: 1.55; }
+.recruiter-assignment-header p,
+.recruiter-assignment-section-heading p { color: var(--muted); }
+
+.recruiter-assignment-facts,
+.recruiter-assignment-candidates,
+.recruiter-assignment-schedule fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.recruiter-assignment-facts > div,
+.recruiter-assignment-candidate,
+.recruiter-assignment-interviews li {
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  padding: 0.85rem;
+}
+
+.recruiter-assignment-facts dt { font-size: 0.85rem; color: var(--muted); }
+.recruiter-assignment-facts dd { font-weight: 650; }
+.recruiter-assignment-jd { white-space: pre-wrap; }
+.recruiter-assignment-candidates { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.recruiter-assignment-candidate { display: grid; align-content: start; gap: 0.5rem; }
+.recruiter-assignment-candidate-select,
+.recruiter-assignment-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.recruiter-assignment-candidate-select input { flex: none; }
+.recruiter-assignment-buttons > :is(button, a) { min-height: 40px; max-width: 100%; white-space: normal; text-align: start; }
+.recruiter-assignment-schedule { width: 100%; display: grid; gap: 1rem; }
+.recruiter-assignment-schedule fieldset { border: 0; padding: 0; margin: 0; }
+.recruiter-assignment-schedule label { display: grid; align-content: start; gap: 0.35rem; font-weight: 650; min-width: 0; }
+.recruiter-assignment-schedule :is(input, select) { width: 100%; min-width: 0; min-height: 42px; }
+.recruiter-assignment-schedule small { color: var(--muted); font-weight: 400; }
+.recruiter-assignment-interviews { display: grid; gap: 0.65rem; width: 100%; padding: 0; list-style: none; }

@@ -245,6 +245,8 @@ function aiInterviewScore(interview) {
 
 export default function InterviewsModule({ data, loading, role, search, onOutcome, onNavigate, onScheduled, detailId = null }) {
   const [selectedInterviewId, setSelectedInterviewId] = useState(null);
+  const [directInterview, setDirectInterview] = useState(null);
+  const [detailFailure, setDetailFailure] = useState(null);
   const [activeTab, setActiveTab] = useState("Priority Queue");
   const [priorities, setPriorities] = useState([]);
   const [priorityLoading, setPriorityLoading] = useState(false);
@@ -270,7 +272,20 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
   });
   const noShowInterviews = interviews.filter((interview) => interview.outcome === "No Show");
   const selectedInterview = tabbedInterviews.find((interview) => interview.id === selectedInterviewId) || tabbedInterviews[0] || null;
-  const routeInterview = interviews.find((interview) => Number(interview.id) === Number(detailId)) || null;
+  const queueInterview = (data?.interviews || []).find((interview) => Number(interview.id) === Number(detailId));
+  const routeInterview = queueInterview || (Number(directInterview?.id) === Number(detailId) ? directInterview : null);
+
+  useEffect(() => {
+    if (!detailId || queueInterview) return;
+    const controller = new AbortController();
+    setDetailFailure(null);
+    api(`/api/interviews/${detailId}`, { signal: controller.signal })
+      .then(({ interview }) => { if (!controller.signal.aborted) setDirectInterview(interview); })
+      .catch((error) => {
+        if (!controller.signal.aborted) setDetailFailure({ id: detailId, message: error.message });
+      });
+    return () => controller.abort();
+  }, [detailId, queueInterview]);
   const selectedPriority = priorities.find((priority) => priority.application_id === selectedPriorityId) || priorities[0] || null;
 
   async function loadPriorities({ refresh = false } = {}) {
@@ -418,11 +433,13 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
           description="Review the full interview packet, candidate context, AI scorecard readiness, scheduling state, panel ownership, and next workflow action."
           action={<button className="secondary-button" type="button" onClick={() => onNavigate?.("/app/interviews")}>Back to interviews</button>}
         />
-        {!routeInterview ? (
+        {!routeInterview && detailFailure?.id !== detailId ? (
+          <div className="page-loading" role="status"><Loader2 className="spin" size={18} /> Loading interview</div>
+        ) : !routeInterview ? (
           <EmptyModule
             icon={CalendarClock}
-            title="Interview record not found"
-            copy="The selected interview is not available in the current interview queue data. Return to Interview Management and choose an active record."
+            title="Interview unavailable"
+            copy={detailFailure.message}
             framed
           />
         ) : (

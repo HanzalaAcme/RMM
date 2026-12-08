@@ -3485,6 +3485,14 @@ function AssignmentSections({ assignmentQueue, assignments, assignmentOptions, o
                   ? "Recruiter"
                   : "Delivery owner";
               const isSalesOversight = isSalesRole && !salesOwnsAssignment(assignment);
+              const openAssignment = () => {
+                if (isRecruiter) {
+                  onNavigate?.(`/app/service-assignments/${assignment.id}`);
+                  return;
+                }
+                setActiveAssignment(assignment);
+                setAssignmentWorkMessage("");
+              };
               const cardActionLabel = isDivisionalManager || isSalesOversight
                 ? `Open assignment details for ${assignment.requirement_title || assignment.requirement_code}`
                 : `Open recruiter workspace for ${assignment.requirement_title || assignment.requirement_code}`;
@@ -3493,15 +3501,11 @@ function AssignmentSections({ assignmentQueue, assignments, assignmentOptions, o
                 aria-label={cardActionLabel}
                 className={`rs-foundation-record rs-action-record rs-selectable-record${recordIsLeaving(leavingActionKey, "assignment", assignment.id) ? " rs-queue-card-leaving" : ""}`}
                 key={assignment.id}
-                onClick={() => {
-                  setActiveAssignment(assignment);
-                  setAssignmentWorkMessage("");
-                }}
+                onClick={openAssignment}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
+                  if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
                     event.preventDefault();
-                    setActiveAssignment(assignment);
-                    setAssignmentWorkMessage("");
+                    openAssignment();
                   }
                 }}
                 role="button"

@@ -1931,12 +1931,19 @@ function requisitionDetail(id, role) {
   `, id, tenantId());
   if (!row) return null;
   const applications = all(`
-    SELECT a.id AS application_id, a.*, c.*
+    SELECT a.id AS application_id, a.*, c.*, (
+      SELECT doc.id FROM candidate_documents doc
+      WHERE doc.candidate_id = c.id AND lower(doc.category) IN ('cv', 'resume')
+      ORDER BY doc.created_at DESC, doc.id DESC LIMIT 1
+    ) AS resume_document_id
     FROM applications a
-    JOIN candidates c ON c.id = a.candidate_id
+    JOIN candidates c ON c.id = a.candidate_id AND c.tenant_id = a.tenant_id
     WHERE a.requisition_id = ? AND a.tenant_id = ? AND a.status != 'Removed'
     ORDER BY a.score DESC
-  `, row.id, tenantId()).map((appRow) => applicationDto(appRow, role));
+  `, row.id, tenantId()).map((appRow) => ({
+    ...applicationDto(appRow, role),
+    resume_document_id: appRow.resume_document_id
+  }));
 
   return {
     ...requisitionDto(row),
@@ -2132,7 +2139,7 @@ function candidateRows(role, { limit = 100, offset = 0 } = {}) {
   });
 }
 
-function interviewRows(role = "Recruiter", { limit = 100, offset = 0 } = {}) {
+function interviewRows(role = "Recruiter", { limit = 100, offset = 0, interviewId = null } = {}) {
   const scope = interviewWorkflowScopeClause("r", role, "a");
   return all(`
     SELECT i.*, c.full_name AS candidate_name, c.email_normalized AS candidate_email,
@@ -2161,9 +2168,10 @@ function interviewRows(role = "Recruiter", { limit = 100, offset = 0 } = {}) {
     LEFT JOIN users recruiter ON recruiter.id = r.recruiter_id
     WHERE r.tenant_id = ?
       ${scope.sql}
+      ${interviewId === null ? "" : "AND i.id = ?"}
     ORDER BY i.scheduled_start
     LIMIT ? OFFSET ?
-  `, tenantId(), ...scope.params, Math.min(Math.max(Number(limit) || 100, 1), 200), Math.max(Number(offset) || 0, 0)).map((interview) => ({
+  `, tenantId(), ...scope.params, ...(interviewId === null ? [] : [interviewId]), Math.min(Math.max(Number(limit) || 100, 1), 200), Math.max(Number(offset) || 0, 0)).map((interview) => ({
     ...interview,
     candidate_email: canSeeCandidatePii(role) ? interview.candidate_email : maskEmail(interview.candidate_email)
   }));
@@ -9974,7 +9982,18 @@ app.use("/api/recruitment-services", createRecruitmentServicesRouter({
   enqueue,
   sendEmail,
   providerCallLog,
-  createClientIntakeRequisition
+  createClientIntakeRequisition,
+  transaction: (work) => {
+    db.exec("BEGIN");
+    try {
+      const result = work();
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
 }));
 app.use("/api", createCandidatesRouter({
   all,
@@ -10565,11 +10584,20 @@ function staffCanAccessCandidateDocument(req, candidateId, submissionId = null) 
             FROM applications a
             JOIN requisitions r ON r.id = a.requisition_id AND r.tenant_id = a.tenant_id
             WHERE a.tenant_id = c.tenant_id AND a.candidate_id = c.id
-              AND (r.recruiter_id = ? OR a.referred_by_user_id = ?)
+              AND (
+                r.recruiter_id = ? OR a.referred_by_user_id = ?
+                OR EXISTS (
+                  SELECT 1 FROM service_recruiter_assignments sra
+                  JOIN service_requirements sr ON sr.id = sra.service_requirement_id AND sr.tenant_id = sra.tenant_id
+                  WHERE sra.tenant_id = a.tenant_id AND COALESCE(sr.requisition_id, sra.requisition_id) = r.id
+                    AND sra.status <> 'Returned to Queue'
+                    AND ? IN (sra.primary_recruiter_id, sra.sourcer_id, sra.secondary_recruiter_id)
+                )
+              )
           )
         )
       LIMIT 1
-    `, tenantId(req), candidateId, userId, userId));
+    `, tenantId(req), candidateId, userId, userId, userId));
   }
 
   if (["Interviewer", "Hiring Manager", "TA Lead"].includes(role)) {

@@ -109,6 +109,7 @@ const PreboardingModule = lazy(() => import("./modules/Preboarding/index.jsx"));
 const RequisitionsModule = lazy(() => import("./modules/Requisitions/index.jsx"));
 const TalentPoolsModule = lazy(() => import("./modules/TalentPools/index.jsx"));
 const RecruitmentServicesModule = lazy(() => import("./modules/recruitment-services/index.jsx"));
+const RecruiterAssignmentWorkspace = lazy(() => import("./modules/recruitment-services/RecruiterAssignmentWorkspace.jsx"));
 
 const appMode = import.meta.env.VITE_APP_MODE || import.meta.env.MODE || "development";
 const recruitmentServicesRouteKeys = new Set([
@@ -2948,7 +2949,8 @@ export default function App() {
         setRouteRecord(null);
         return;
       }
-      if (routeState.detailType === "requisition" || routeState.detailType === "interview" || routeState.detailType === "job_posting") return;
+      if (["requisition", "interview", "job_posting"].includes(routeState.detailType)
+        || (role === "Recruiter" && routeState.detailType === "service_assignment")) return;
       setRouteRecordLoading(true);
       try {
         setRouteRecord(await getRecordDetail(routeState.detailType, routeState.detailId));
@@ -3386,7 +3388,11 @@ export default function App() {
     window.history.pushState({}, "", modulePath(nextModule));
   }
 
+  const recruiterAssignmentPage = active === "service-assignments" && role === "Recruiter" && routeState.detailType === "service_assignment";
   const focusedContent = useMemo(() => {
+    if (recruiterAssignmentPage) {
+      return <RecruiterAssignmentWorkspace key={routeState.detailId} id={routeState.detailId} onNavigate={navigateForRole} />;
+    }
     if (recruitmentServicesRouteKeys.has(active)) {
       return <RecruitmentServicesModule section={active} role={role} onNavigate={navigateForRole} />;
     }
@@ -3765,7 +3771,7 @@ export default function App() {
     }} />;
   }
 
-  const routeOnlyDetail = Boolean(routeState.detailType && !["requisition", "interview", "job_posting"].includes(routeState.detailType));
+  const routeOnlyDetail = !recruiterAssignmentPage && Boolean(routeState.detailType && !["requisition", "interview", "job_posting"].includes(routeState.detailType));
   const shouldBlockForBootstrap = loading && !recruitmentServicesRouteKeys.has(active);
 
   return (
@@ -3807,7 +3813,7 @@ export default function App() {
           ) : (
             <div className={cx("focused-layout", `module-${active}`)}>
               <div className="focused-main">
-                <RouteRecordPanel
+                {!recruiterAssignmentPage && <RouteRecordPanel
                   data={routeRecord}
                   loading={routeRecordLoading}
                   fullPage={routeOnlyDetail}
@@ -3818,7 +3824,7 @@ export default function App() {
                   onEditRequisition={openEditRequisitionDialog}
                   onRepostRequisition={repostRequisition}
                   onClose={() => navigateForRole(active)}
-                />
+                />}
                 {!routeOnlyDetail && (
                   <ModuleErrorBoundary moduleKey={active}>
                     <Suspense fallback={<div className="page-loading"><Loader2 className="spin" /> Loading module</div>}>
