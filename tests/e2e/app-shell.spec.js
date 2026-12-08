@@ -92,6 +92,31 @@ test("loads the enterprise shell or secure setup screen", async ({ page }) => {
   await expect(page.locator("body")).toContainText(/ACME|Setup token|Talent command|Applicant Portal|Sign in to Recruitment Management/i);
 });
 
+test("staff header fits a narrow phone without crowding the workspace", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  expect(await authenticateStaff(page)).toBeTruthy();
+  await page.goto("/app/command");
+  await dismissOnboardingIfPresent(page);
+
+  const header = page.locator(".command-bar");
+  const search = header.getByRole("textbox", { name: "Search workspace" });
+  const navigation = header.getByRole("button", { name: "Open navigation" });
+  const notifications = header.getByRole("button", { name: "Notifications" });
+  await expect(search).toBeVisible();
+  await expect(header.getByRole("button", { name: "Quick create" })).toBeVisible();
+  await expect(notifications).toBeVisible();
+
+  const box = await header.boundingBox();
+  const bell = await notifications.boundingBox();
+  expect(box.height).toBeLessThan(170);
+  expect(bell.x + bell.width).toBeLessThanOrEqual(320);
+
+  await navigation.click();
+  await expect(page.locator("#rmm-sidebar")).toBeVisible();
+  await page.locator("#rmm-sidebar").getByRole("button", { name: "Planning Module" }).click();
+  await expect(page.getByRole("heading", { name: "Planning Module", exact: true })).toBeVisible();
+});
+
 test("right-side workspace scrolls without clipping", async ({ page, viewport }) => {
   test.skip((viewport?.width || 0) < 700, "desktop/tablet shell scroll checks are covered above phone width");
   test.skip(!(await authenticateStaff(page)), "no local tenant available for authenticated shell test");

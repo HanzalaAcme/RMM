@@ -1130,7 +1130,7 @@ function CommandBar({ tenant, role, identityOptions = [], onIdentityChange, onRe
               if (event.key === "Escape") setSearchOpen(false);
             if (event.key === "Enter" && groupedResults[0]) openSearchResult(groupedResults[0]);
           }}
-            placeholder="Search every module, client, requisition, candidate, invoice..."
+            placeholder="Search workspace"
           />
           {searchBusy && <Loader2 className="spin" size={15} />}
         </label>
@@ -1147,36 +1147,36 @@ function CommandBar({ tenant, role, identityOptions = [], onIdentityChange, onRe
           </div>
         )}
       </div>
+      {auth?.impersonation?.active ? (
+        <div className="header-role-select command-account command-account-maintenance" title={`Maintenance access by ${auth.impersonation.admin?.full_name || "Super Admin"}`}>
+          <span>Maintenance view</span>
+          <strong>{auth?.actor?.full_name || auth?.actor?.email}</strong>
+          <button type="button" className="text-action" onClick={onReturnIdentity} disabled={identitySwitching}>
+            Return to Super Admin
+          </button>
+        </div>
+      ) : onIdentityChange ? (
+        <label className="header-role-select command-account command-account-maintenance" title="Super Admin maintenance access">
+          <span>Maintenance account</span>
+          <select
+            value={auth?.actor?.id || ""}
+            onChange={(event) => onIdentityChange(event.target.value)}
+            disabled={identitySwitching}
+          >
+            {identityOptions.filter((identity) => identity.status === "active" && identity.tenant_status === "active").map((identity) => (
+              <option value={identity.id} key={identity.id}>
+                {identity.full_name} - {identity.job_title || (identity.role === "Admin" ? "Super Admin" : identity.role)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <div className="header-role-select command-account" title={auth?.actor?.email || "Signed-in staff user"}>
+          <span>User</span>
+          <strong>{auth?.actor?.full_name || auth?.actor?.email || "Staff"}</strong>
+        </div>
+      )}
       <div className="command-actions">
-        {auth?.impersonation?.active ? (
-          <div className="header-role-select" title={`Maintenance access by ${auth.impersonation.admin?.full_name || "Super Admin"}`}>
-            <span>Maintenance view</span>
-            <strong>{auth?.actor?.full_name || auth?.actor?.email}</strong>
-            <button type="button" className="text-action" onClick={onReturnIdentity} disabled={identitySwitching}>
-              Return to Super Admin
-            </button>
-          </div>
-        ) : onIdentityChange ? (
-          <label className="header-role-select" title="Super Admin maintenance access">
-            <span>Maintenance account</span>
-            <select
-              value={auth?.actor?.id || ""}
-              onChange={(event) => onIdentityChange(event.target.value)}
-              disabled={identitySwitching}
-            >
-              {identityOptions.filter((identity) => identity.status === "active" && identity.tenant_status === "active").map((identity) => (
-                <option value={identity.id} key={identity.id}>
-                  {identity.full_name} - {identity.job_title || (identity.role === "Admin" ? "Super Admin" : identity.role)}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <div className="header-role-select" title={auth?.actor?.email || "Signed-in staff user"}>
-            <span>User</span>
-            <strong>{auth?.actor?.full_name || auth?.actor?.email || "Staff"}</strong>
-          </div>
-        )}
         <button
           className="icon-button"
           type="button"
@@ -1197,11 +1197,11 @@ function CommandBar({ tenant, role, identityOptions = [], onIdentityChange, onRe
         <button className="icon-button" type="button" title={`Signed in as ${auth?.actor?.full_name || auth?.actor?.email || "user"}`} onClick={() => { setUserMenuOpen((value) => !value); setNotificationOpen(false); setLocaleMenuOpen(false); }} aria-expanded={userMenuOpen}>
           <UserCheck size={18} />
         </button>
-        {canCreate && active === "command" && <button className="secondary-button quick-create-button" type="button" onClick={onCreate}>
-          <Plus size={17} />
-          Quick create
-        </button>}
       </div>
+      {canCreate && active === "command" && <button className="secondary-button quick-create-button" type="button" aria-label="Quick create" onClick={onCreate}>
+        <Plus size={17} />
+        <span>Quick create</span>
+      </button>}
       {localeMenuOpen && (
         <div className="header-drawer locale-menu">
           <div className="drawer-head">

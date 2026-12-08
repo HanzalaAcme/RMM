@@ -241,6 +241,37 @@
   outline-offset: -2px;
 }
 
+.client-site-workspace .client-site-workspace-main {
+  width: min(105rem, calc(100% - var(--client-gutter) * 2));
+  gap: clamp(0.875rem, 1.5vw, 1.5rem);
+  padding-block: clamp(1rem, 2.4vw, 2.25rem) clamp(2.25rem, 5vw, 4rem);
+}
+
+.client-site-workspace .client-dashboard-hero {
+  border-radius: var(--radius-xl);
+  background: linear-gradient(112deg, #ffffff 60%, #eff5ff);
+  box-shadow: var(--shadow-sm);
+}
+
+.client-site-workspace :is(.client-dashboard-hero h1, .client-dashboard-main h2) {
+  font-family: var(--font-ui) !important;
+}
+
+.client-site-workspace .client-dashboard-hero h1 {
+  font-size: clamp(1.65rem, 3vw, 2.75rem) !important;
+  letter-spacing: -0.035em !important;
+}
+
+.client-site-workspace .client-dashboard-kpis button {
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm) !important;
+}
+
+.client-site-workspace .client-dashboard-kpis button.active {
+  border-color: #96b9f1;
+  box-shadow: inset 0 2px 0 #2563eb, var(--shadow-sm) !important;
+}
+
 .client-site-shell .client-site-header-dashboard {
   position: relative;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -276,6 +307,13 @@
 }
 
 .client-site-workspace .client-dashboard-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border: 1px solid var(--client-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
   overflow-wrap: anywhere;
 }
 
@@ -283,6 +321,13 @@
   min-height: 44px;
   min-width: 0;
   white-space: normal;
+  box-shadow: none !important;
+}
+
+.client-site-workspace .client-dashboard-tabs button[aria-pressed="true"] {
+  border-color: #b5ccf9;
+  background: #eaf2ff;
+  color: #123c83;
 }
 
 .client-site-shell .client-registration,
@@ -292,11 +337,22 @@
   justify-items: center;
   min-height: calc(100dvh - 4.5rem);
   padding: clamp(1rem, 5vw, 3.5rem) var(--client-gutter);
-  background: #f1f6fd;
+}
+
+.client-site-shell :is(.client-registration, .client-site-login-page, .client-employee-login-page) {
+  background:
+    radial-gradient(ellipse at 80% 0%, #e7efff, transparent 55%),
+    var(--color-page);
+}
+
+.client-site-shell .client-employee-login-page {
+  min-height: 100dvh;
+  padding: clamp(1rem, 4vw, 3rem) var(--client-gutter);
 }
 
 .client-site-shell .client-registration-card,
-.client-site-shell .client-site-login-card {
+.client-site-shell .client-site-login-card,
+.client-site-shell .client-employee-login-card {
   width: min(100%, 38rem);
   min-width: 0;
   padding: clamp(1rem, 4vw, 2.5rem) !important;
@@ -307,8 +363,17 @@
   color: var(--client-ink);
 }
 
+.client-site-shell .client-employee-login-card {
+  width: min(100%, 34rem);
+}
+
+.client-site-shell :is(.client-site-login-card, .client-employee-login-card) h1 {
+  font-family: var(--font-ui) !important;
+}
+
 .client-site-shell .client-registration-card h1,
-.client-site-shell .client-site-login-card h1 {
+.client-site-shell .client-site-login-card h1,
+.client-site-shell .client-employee-login-card h1 {
   margin: 0.5rem 0;
   font-size: clamp(1.6rem, 4vw, 2.2rem) !important;
   line-height: 1.12 !important;
