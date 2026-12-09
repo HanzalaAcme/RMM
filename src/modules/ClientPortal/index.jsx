@@ -2340,7 +2340,7 @@ function ClientRegistrationWebsite() {
     <div className="client-site-shell">
       <ClientSiteHeader {...headerProps} />
       <PortalLanding />
-      <ClientSiteFooter />
+      <ClientSiteFooter landing />
     </div>
   );
 }
@@ -2642,9 +2642,17 @@ function ClientRaasPage({ onSignup, onLogin }) {
   );
 }
 
-function ClientSiteFooter() {
+function ClientSiteFooter({ landing = false }) {
   const year = new Date().getFullYear();
-  const quickLinks = [
+  const quickLinks = landing ? [
+    ["How RMM works", "#workflow"],
+    ["Registration checklist", "#getting-started"],
+    ["Client FAQs", "#faq"],
+    ["Register company", portalPaths.signup],
+    ["Client sign in", portalPaths.login],
+    ["Staff sign in", portalPaths["employee-login"]],
+    ["Privacy policy", "https://www.acmeglobal.tech/privacy-policy"]
+  ] : [
     ["About Us", "https://www.acmeglobal.tech/about"],
     ["Services", "https://www.acmeglobal.tech/services"],
     ["Blogs", "https://www.acmeglobal.tech/blogs"],
@@ -2661,11 +2669,11 @@ function ClientSiteFooter() {
   ];
 
   return (
-    <footer className="client-site-footer">
+    <footer className={landing ? "client-site-footer rmm-landing-footer" : "client-site-footer"}>
       <div className="client-site-footer-inner">
         <div className="client-site-footer-brand">
             <img src="/acme-global-logo-reversed.png" alt="ACME Global Hub" />
-            <p>Enabling enterprises to access critical digital capabilities as scalable, subscription-based services across cloud, security, and IT operations.</p>
+            <p>{landing ? "ACME Global Hub’s Recruitment Management Module for client hiring requests, candidate reviews and delivery updates." : "Enabling enterprises to access critical digital capabilities as scalable, subscription-based services across cloud, security, and IT operations."}</p>
             <div className="client-site-footer-contact">
               <span><MapPin size={22} /> 504 &amp; 506, 4th Floor, KTC Illumination, HITEC City, Madhapur, Hyderabad, Telangana 500081, India</span>
               <span><Mail size={22} /> <a href="mailto:sales@acmeglobal.tech">sales@acmeglobal.tech</a></span>
@@ -2674,9 +2682,9 @@ function ClientSiteFooter() {
           </div>
 
         <div className="client-site-footer-links">
-          <h3>Quick Links</h3>
+          <h3>{landing ? "Recruitment portal" : "Quick Links"}</h3>
           {quickLinks.map(([item, href]) => (
-            <a key={item} href={href} target={href.startsWith("/") ? undefined : "_blank"} rel={href.startsWith("/") ? undefined : "noreferrer"}>{item}</a>
+            <a key={item} href={href} target={href.startsWith("https://") ? "_blank" : undefined} rel={href.startsWith("https://") ? "noreferrer" : undefined}>{item}</a>
           ))}
         </div>
 

@@ -364,9 +364,18 @@ test("client portal explains the hiring workflow and previews the workspace on a
   await expect(page.getByText("Ready for review", { exact: true })).toBeVisible();
   await preview.getByRole("button", { name: "Interviews" }).click();
   await expect(page.getByText("Scheduled", { exact: true })).toBeVisible();
+  const stages = page.getByRole("list", { name: "Hiring stages" });
+  await stages.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Review candidates", exact: true })).toBeVisible();
+  await expect(page.getByText("The delivery team follows up on your shortlist decisions.", { exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Getting started", exact: true }).click();
   await expect(page).toHaveURL(/#getting-started$/);
   await expect(page.getByRole("heading", { name: "Registration and first request checklist" })).toBeVisible();
+  const businessEmail = page.getByRole("checkbox", { name: "Business email and primary contact" });
+  await businessEmail.check();
+  await expect(page.getByRole("progressbar", { name: "Checklist progress" })).toHaveAttribute("value", "1");
+  await businessEmail.uncheck();
+  await expect(page.getByRole("progressbar", { name: "Checklist progress" })).toHaveAttribute("value", "0");
   await page.getByText("What is RMM?", { exact: true }).click();
   await expect(page.getByText(/the Recruitment Management Module is ACME/i)).toBeVisible();
   const width = await page.locator(".rmm-landing").evaluate((node) => node.scrollWidth - node.clientWidth);

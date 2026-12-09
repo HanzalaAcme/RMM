@@ -2,7 +2,7 @@ import { useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowDown, ArrowRight, BriefcaseBusiness, Building2, CalendarClock, Check, ChevronDown,
-  ClipboardList, FileCheck2, MessagesSquare, ShieldCheck, UsersRound
+  ClipboardList, FileCheck2, ListChecks, Mail, MessagesSquare, ShieldCheck, UsersRound
 } from "lucide-react";
 import { portalPaths } from "./routes.js";
 import heroArt from "./rmm-portal-glass.webp";
@@ -28,16 +28,35 @@ const previewViews = [
 ];
 
 const stages = [
-  { icon: Building2, title: "Register your company", text: "Enter your business contact and company details. ACME Global Hub reviews the registration before activating your workspace." },
-  { icon: ClipboardList, title: "Submit a hiring request", text: "Describe the role, headcount, skills, location, budget and target start. Your request goes to the Divisional Manager for review." },
-  { icon: UsersRound, title: "Review candidates", text: "Compare profiles, share feedback, request interviews or ask for more candidates. Your responses stay with the requisition." },
-  { icon: FileCheck2, title: "Follow the outcome", text: "See interview progress and follow offers, placement and invoices when those stages apply to your engagement." }
+  {
+    label: "Register", icon: Building2, title: "Register your company",
+    text: "Enter your business contact and company details. ACME Global Hub reviews the registration before activating your workspace.",
+    handoff: "ACME Global Hub confirms your company’s access.",
+    steps: ["Enter your business contact", "Complete the company profile", "Check your approval status"]
+  },
+  {
+    label: "Request", icon: ClipboardList, title: "Submit a hiring request",
+    text: "Describe the role, headcount, skills, location, budget and target start. Your request goes to the Divisional Manager for review.",
+    handoff: "The recruitment team takes over after approval and assignment.",
+    steps: ["Set the role and hiring criteria", "Submit for review", "Reply if the team needs clarification"]
+  },
+  {
+    label: "Review", icon: UsersRound, title: "Review candidates",
+    text: "Compare profiles, share feedback, request interviews or ask for more candidates. Your responses stay with the requisition.",
+    handoff: "The delivery team follows up on your shortlist decisions.",
+    steps: ["Review submitted profiles", "Send your decision or feedback", "Request an interview when ready"]
+  },
+  {
+    label: "Track", icon: FileCheck2, title: "Follow the outcome",
+    text: "See interview progress and follow offers, placement and invoices when those stages apply to your engagement.",
+    handoff: "The requisition remains the reference for later hiring stages.",
+    steps: ["Check interview progress", "Follow the hiring decision", "Review placement and billing updates where applicable"]
+  }
 ];
 
-const capabilities = [
-  { icon: BriefcaseBusiness, title: "Consistent request intake", text: "Send the hiring team the details it needs up front, from required skills and work mode to budget and hiring timelines." },
-  { icon: MessagesSquare, title: "Fewer scattered updates", text: "Find requests, clarifications, shortlists and decisions in one workspace so everyone has the same context." },
-  { icon: ShieldCheck, title: "Company workspace access", text: "Sign in to review your company’s records. Manage workspace users when your account role allows it." }
+const preparation = [
+  { title: "Company registration", items: ["Business email and primary contact", "Company name, sector and location"] },
+  { title: "First hiring request", items: ["Role title, headcount and required skills", "Work location, budget and target start date"] }
 ];
 
 const questions = [
@@ -45,7 +64,7 @@ const questions = [
   ["Can I submit a request before my account is approved?", "Your company needs an approved account before you can submit a hiring request. Once access is active, sign in and open Requested Requisitions."],
   ["What happens after I submit a requirement?", "It goes to the Divisional Manager for review. The team may approve it or ask for clarification. Approved work is assigned to the recruitment team for delivery."],
   ["What if a shortlist does not meet our needs?", "You can hold or decline a candidate, ask for clarification, request more profiles, or request an interview for a candidate you want to meet."],
-  ["Where can I get help?", "For questions about access, approval, or your engagement, email ACME Global Hub at sales@acmeglobal.tech."]
+  ["Can I manage multiple hiring requests?", "Yes. Use the same company workspace to submit and follow separate requisitions. Each one keeps its own hiring criteria, shortlist and decisions."]
 ];
 
 const easeOut = [0.22, 1, 0.36, 1];
@@ -120,6 +139,83 @@ function WorkspacePreview() {
   );
 }
 
+function HiringJourney() {
+  const [active, setActive] = useState(0);
+  const reduceMotion = useReducedMotion();
+  const stage = stages[active];
+  const Icon = stage.icon;
+
+  return (
+    <section className="rmm-landing-wrap rmm-section rmm-journey" id="workflow" aria-labelledby="workflow-title">
+      <Reveal className="rmm-section-intro">
+        <p className="rmm-kicker">How it works</p>
+        <h2 id="workflow-title">Explore the hiring journey</h2>
+        <p>Choose a stage to see what your team does and where ACME Global Hub takes over.</p>
+      </Reveal>
+      <div className="rmm-journey-shell">
+        <ol className="rmm-journey-rail" aria-label="Hiring stages">
+          {stages.map(({ label, icon: StageIcon }, index) => (
+            <li key={label}>
+              <button type="button" aria-pressed={active === index} aria-controls="rmm-stage-detail" onClick={() => setActive(index)}>
+                <StageIcon size={20} aria-hidden="true" />
+                <span>{label}</span>
+                <ArrowRight className="rmm-stage-arrow" size={17} aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ol>
+        <div id="rmm-stage-detail" className="rmm-journey-panel" aria-live="polite">
+          <AnimatePresence initial={false} mode="popLayout">
+            <motion.div
+              key={stage.label}
+              className="rmm-journey-detail"
+              data-stage={stage.label.toLowerCase()}
+              initial={reduceMotion ? false : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduceMotion ? undefined : { opacity: 0, y: -7 }}
+              transition={{ duration: reduceMotion ? 0 : .28, ease: easeOut }}
+            >
+              <div className="rmm-journey-copy">
+                <span className="rmm-journey-illustration"><Icon size={32} aria-hidden="true" /></span>
+                <h3>{stage.title}</h3>
+                <p>{stage.text}</p>
+              </div>
+              <div className="rmm-journey-handoff">
+                <h4>What you’ll do</h4>
+                <ol>{stage.steps.map((step) => <li key={step}>{step}</li>)}</ol>
+                <p><strong>ACME handoff</strong><span>{stage.handoff}</span></p>
+              </div>
+            </motion.div>
+          </AnimatePresence>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function PreparationChecklist() {
+  const [checked, setChecked] = useState({});
+  const total = preparation.reduce((count, group) => count + group.items.length, 0);
+  const ready = Object.values(checked).filter(Boolean).length;
+  return (
+    <Reveal className="rmm-checklist">
+      <div className="rmm-checklist-head">
+        <span className="rmm-checklist-mark"><ListChecks size={22} aria-hidden="true" /></span>
+        <div><h3>Registration and first request checklist</h3><p aria-live="polite">{ready} of {total} ready</p></div>
+      </div>
+      <progress max={total} value={ready} aria-label="Checklist progress" />
+      {preparation.map(({ title, items }) => (
+        <fieldset key={title}>
+          <legend>{title}</legend>
+          {items.map((item) => (
+            <label key={item}><input type="checkbox" checked={Boolean(checked[item])} onChange={(event) => setChecked((current) => ({ ...current, [item]: event.target.checked }))} /> {item}</label>
+          ))}
+        </fieldset>
+      ))}
+    </Reveal>
+  );
+}
+
 export default function PortalLanding() {
   return (
     <main className="rmm-landing" id="client-main">
@@ -151,72 +247,79 @@ export default function PortalLanding() {
         </div>
       </nav>
 
-      <section className="rmm-landing-wrap rmm-section" id="workflow" aria-labelledby="workflow-title">
-        <Reveal className="rmm-section-intro">
-          <p className="rmm-kicker">How it works</p>
-          <h2 id="workflow-title">From account setup to hiring decisions</h2>
-          <p>Whether you’re filling one role or coordinating several openings, RMM keeps each request, decision and next step together.</p>
-        </Reveal>
-        <ol className="rmm-stage-grid">
-          {stages.map(({ icon: Icon, title, text }, index) => (
-            <li key={title}>
-              <Reveal className="rmm-stage-card" delay={index * 0.055}>
-                <div className="rmm-stage-top"><Icon size={22} aria-hidden="true" /><span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span></div>
-                <h3>{title}</h3>
-                <p>{text}</p>
-              </Reveal>
-            </li>
-          ))}
-        </ol>
-      </section>
+      <HiringJourney />
 
       <div className="rmm-feature-band">
         <section className="rmm-landing-wrap rmm-section rmm-feature-layout" id="features" aria-labelledby="features-title">
-          <Reveal>
+          <Reveal className="rmm-section-intro">
             <p className="rmm-kicker">Features and benefits</p>
-            <h2 id="features-title">What your team can do in RMM</h2>
-            <p>Use the workspace to start new requests, respond to clarifications and give your ACME delivery team feedback as hiring moves forward.</p>
+            <h2 id="features-title">One workspace for the whole hiring team</h2>
+            <p>Give HR, hiring managers and your ACME delivery team the same record to work from.</p>
           </Reveal>
-          <ul className="rmm-feature-list">
-            {capabilities.map(({ icon: Icon, title, text }, index) => (
-              <li key={title}><Reveal className="rmm-feature-card" delay={index * 0.065}><Icon size={22} aria-hidden="true" /><div><h3>{title}</h3><p>{text}</p></div></Reveal></li>
-            ))}
-          </ul>
+          <div className="rmm-feature-grid">
+            <Reveal className="rmm-feature-card rmm-feature-record">
+              <ClipboardList size={25} aria-hidden="true" />
+              <h3>One record from brief to interview</h3>
+              <p>Keep approvals, submitted profiles and hiring decisions linked to the original requisition. When priorities change, everyone can refer to the same request.</p>
+              <div className="rmm-feature-sample">
+                <span>Sample requisition</span><strong>Cloud Integration Engineer</strong>
+                <ol>
+                  <li><Check size={15} aria-hidden="true" /> Requirement approved</li>
+                  <li><UsersRound size={15} aria-hidden="true" /> Shortlist ready for review</li>
+                  <li><CalendarClock size={15} aria-hidden="true" /> Interview scheduling</li>
+                </ol>
+              </div>
+            </Reveal>
+            <Reveal className="rmm-feature-card rmm-feature-feedback" delay={.07}>
+              <MessagesSquare size={25} aria-hidden="true" />
+              <h3>Turn feedback into a next step</h3>
+              <p>Ask for more profiles, share a hiring manager’s feedback or request an interview directly from the shortlist.</p>
+            </Reveal>
+            <Reveal className="rmm-feature-card rmm-feature-access" delay={.11}>
+              <ShieldCheck size={25} aria-hidden="true" />
+              <h3>Give the right people access</h3>
+              <p>Review your company’s records in your workspace. Authorized users can manage who has access.</p>
+            </Reveal>
+          </div>
         </section>
       </div>
 
-      <section className="rmm-landing-wrap rmm-section rmm-start-grid" id="getting-started" aria-labelledby="start-title">
-        <div>
-          <p className="rmm-kicker">Getting started</p>
-          <h2 id="start-title">What to have ready</h2>
-          <p>Register once using your company’s business details. After approval, sign in and create a requisition from your workspace whenever you have a new hiring need.</p>
-          <a className="rmm-inline-link" href={portalPaths.login}>Already registered? Sign in <ArrowRight size={16} aria-hidden="true" /></a>
+      <section className="rmm-landing-wrap rmm-section" id="getting-started" aria-labelledby="start-title">
+        <div className="rmm-start-grid">
+          <Reveal className="rmm-start-copy">
+            <p className="rmm-kicker">Getting started</p>
+            <h2 id="start-title">Get ready for your first request</h2>
+            <p>Use this checklist to gather the basics. Once your company is approved, sign in and open Requested Requisitions to submit a role.</p>
+            <a className="rmm-cta rmm-cta-primary" href={portalPaths.signup}>Start registration <ArrowRight size={18} aria-hidden="true" /></a>
+            <a className="rmm-inline-link" href={portalPaths.login}>Already registered? Sign in <ArrowRight size={16} aria-hidden="true" /></a>
+          </Reveal>
+          <PreparationChecklist />
         </div>
-        <Reveal className="rmm-checklist">
-          <h3>Registration and first request checklist</h3>
-          <ul>
-            {["Business email and primary contact details", "Company name, sector and location", "Role title, headcount and required skills", "Work location, budget and target start date"].map((item) => (
-              <li key={item}><Check size={18} aria-hidden="true" /> {item}</li>
-            ))}
-          </ul>
-        </Reveal>
       </section>
 
       <section className="rmm-landing-wrap rmm-section rmm-faq" id="faq" aria-labelledby="faq-title">
-        <div><p className="rmm-kicker">FAQs</p><h2 id="faq-title">Common client questions</h2></div>
-        <div>
+        <Reveal className="rmm-faq-intro">
+          <p className="rmm-kicker">FAQs</p><h2 id="faq-title">Common client questions</h2>
+          <div className="rmm-support-card">
+            <Mail size={22} aria-hidden="true" />
+            <div><strong>Need help with your account?</strong><a href="mailto:sales@acmeglobal.tech">sales@acmeglobal.tech</a></div>
+          </div>
+        </Reveal>
+        <Reveal className="rmm-faq-list">
           {questions.map(([question, answer]) => (
             <details key={question}><summary>{question}<ChevronDown size={18} aria-hidden="true" /></summary><p>{answer}</p></details>
           ))}
-        </div>
+        </Reveal>
       </section>
 
       <section className="rmm-landing-wrap rmm-bottom-cta" aria-labelledby="ready-title">
-        <div><h2 id="ready-title">Ready to submit your first hiring request?</h2><p>Register your company or sign in to your existing workspace.</p></div>
-        <div className="rmm-landing-actions">
-          <a className="rmm-cta rmm-cta-primary" href={portalPaths.signup}>Register your company <ArrowRight size={18} aria-hidden="true" /></a>
-          <a className="rmm-cta rmm-cta-secondary" href={portalPaths.login}>Client sign in</a>
-        </div>
+        <Reveal>
+          <h2 id="ready-title">Bring your next hire into focus</h2><p>Set up your company workspace or return to your hiring requests.</p>
+          <div className="rmm-landing-actions">
+            <a className="rmm-cta rmm-cta-primary" href={portalPaths.signup}>Register your company <ArrowRight size={18} aria-hidden="true" /></a>
+            <a className="rmm-cta rmm-cta-secondary" href={portalPaths.login}>Client sign in</a>
+          </div>
+        </Reveal>
       </section>
     </main>
   );
