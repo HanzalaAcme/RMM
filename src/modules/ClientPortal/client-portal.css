@@ -49,8 +49,7 @@
 }
 
 .client-public-header .client-public-menu nav button,
-.client-public-header .client-public-menu-toggle,
-.client-landing-actions button {
+.client-public-header .client-public-menu-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -73,144 +72,28 @@
   display: none;
 }
 
-.client-public-header .client-public-menu-toggle,
-.client-landing-actions .client-portal-secondary {
+.client-public-header .client-public-menu-toggle {
   border-color: var(--client-border);
   background: #fff;
 }
 
 .client-public-header .client-public-menu nav button:hover,
 .client-public-header .client-public-menu nav button[aria-current="page"],
-.client-public-header .client-public-menu-toggle:hover,
-.client-landing-actions .client-portal-secondary:hover {
+.client-public-header .client-public-menu-toggle:hover {
   background: #edf4ff;
   color: var(--client-blue);
 }
 
-.client-public-header .client-public-menu nav .client-portal-cta,
-.client-landing-actions .client-portal-cta {
+.client-public-header .client-public-menu nav .client-portal-cta {
   background: var(--client-blue);
   border-color: var(--client-blue);
   color: #fff;
 }
 
 .client-public-header .client-public-menu nav .client-portal-cta:hover,
-.client-public-header .client-public-menu nav .client-portal-cta[aria-current="page"],
-.client-landing-actions .client-portal-cta:hover {
+.client-public-header .client-public-menu nav .client-portal-cta[aria-current="page"] {
   background: #103c93;
   color: #fff;
-}
-
-.client-landing {
-  color: var(--client-ink);
-  background: #fff;
-}
-
-.client-site-shell .client-landing-hero {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  align-items: center;
-  gap: clamp(1.5rem, 5vw, 5rem);
-  padding: clamp(2.5rem, 7vw, 6rem) max(var(--client-gutter), calc((100% - 76rem) / 2)) !important;
-  border-radius: 0 !important;
-  background: #f1f6fd;
-}
-
-.client-landing-copy .client-portal-label {
-  margin: 0 0 0.75rem;
-  color: var(--client-blue);
-  font-size: 0.875rem !important;
-  font-weight: 700;
-}
-
-.client-site-shell .client-landing-copy h1 {
-  margin: 0 0 1rem;
-  font-size: clamp(2rem, 4.4vw, 3.35rem) !important;
-  line-height: 1.07 !important;
-  letter-spacing: -0.035em;
-  text-wrap: balance;
-}
-
-.client-landing-copy p {
-  max-width: 38ch;
-  margin: 0;
-  color: var(--client-muted);
-  font-size: clamp(1rem, 1.5vw, 1.18rem);
-  line-height: 1.6;
-}
-
-.client-landing-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.625rem;
-  margin-top: 1.5rem;
-}
-
-.client-landing-actions button {
-  padding-inline: 1.125rem;
-}
-
-.client-landing-preview {
-  min-width: 0;
-  margin: 0;
-  overflow: hidden;
-  border: 1px solid var(--client-border);
-  border-radius: 1rem;
-  background: #fff;
-  box-shadow: 0 1rem 2.5rem rgb(19 38 65 / 12%);
-}
-
-.client-landing-preview img {
-  display: block;
-  width: 100%;
-  height: auto;
-}
-
-.client-site-shell .client-landing-process {
-  max-width: 80rem !important;
-  margin-inline: auto;
-  padding: clamp(2rem, 5vw, 4rem) var(--client-gutter) !important;
-}
-
-.client-landing-process h2 {
-  margin: 0 0 1.25rem;
-  font-size: clamp(1.4rem, 3vw, 2rem);
-}
-
-.client-landing-process ol {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.client-landing-process li {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.875rem;
-  min-width: 0;
-  padding: 1.15rem;
-  border: 1px solid var(--client-border);
-  border-radius: 0.875rem;
-}
-
-.client-landing-process li > svg {
-  flex: none;
-  color: var(--client-blue);
-}
-
-.client-landing-process h3 {
-  margin: 0 0 0.375rem;
-  font-size: 1rem;
-}
-
-.client-landing-process li p {
-  margin: 0;
-  color: var(--client-muted);
-  font-size: 0.9rem !important;
-  line-height: 1.55;
 }
 
 .client-site-shell .client-site-footer {
@@ -453,7 +336,7 @@
   box-shadow: none;
 }
 
-:is(.client-public-header, .client-landing, .client-registration, .client-site-login-page) :is(a, button, input, select):focus-visible {
+:is(.client-public-header, .client-registration, .client-site-login-page) :is(a, button, input, select):focus-visible {
   outline: 2px solid #165ac9;
   outline-offset: 3px;
 }
@@ -493,9 +376,6 @@
     text-align: start;
   }
 
-  .client-site-shell .client-landing-hero {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 
 @media (max-width: 640px) {
@@ -523,15 +403,11 @@
     block-size: 2.75rem;
   }
 
-  .client-landing-process ol,
   .client-registration-card .client-account-two,
   .client-registration-card .client-account-actions {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .client-landing-actions {
-    display: grid;
-  }
 }
 
 .client-request-attachments {

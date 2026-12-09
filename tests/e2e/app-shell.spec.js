@@ -338,13 +338,13 @@ test("manager and sales modules fit the available viewport", async ({ page }) =>
 test("portal bookmarks and navigation resolve to the URL for the current page", async ({ page }) => {
   await page.goto("/client-register");
   await expect(page).toHaveURL(/\/client-portal$/);
-  await expect(page.getByRole("heading", { name: "Client recruitment portal" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Manage hiring from request to placement" })).toBeVisible();
   await page.getByRole("button", { name: "Client sign in", exact: true }).last().click();
   await expect(page).toHaveURL(/\/client-portal\/sign-in$/);
   await expect(page.getByRole("heading", { name: "Open your client workspace" })).toBeVisible();
   await page.goBack();
   await expect(page).toHaveURL(/\/client-portal$/);
-  await expect(page.getByRole("heading", { name: "Client recruitment portal" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Manage hiring from request to placement" })).toBeVisible();
 
   await page.goto("/client-register?view=reset-password&token=old-link-test");
   await expect(page).toHaveURL(/\/client-portal\/reset-password\?token=old-link-test$/);
@@ -355,10 +355,30 @@ test("portal bookmarks and navigation resolve to the URL for the current page", 
   await expect(page).toHaveURL(/\/client-portal\/sign-in$/);
 });
 
+test("client portal explains the hiring workflow and previews the workspace on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/client-portal");
+  const preview = page.getByRole("group", { name: "Explore the sample workspace" });
+  await preview.getByRole("button", { name: "Shortlists" }).click();
+  await expect(preview.getByRole("button", { name: "Shortlists" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Ready for review", { exact: true })).toBeVisible();
+  await preview.getByRole("button", { name: "Interviews" }).click();
+  await expect(page.getByText("Scheduled", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Getting started", exact: true }).click();
+  await expect(page).toHaveURL(/#getting-started$/);
+  await expect(page.getByRole("heading", { name: "Registration and first request checklist" })).toBeVisible();
+  await page.getByText("What is RMM?", { exact: true }).click();
+  await expect(page.getByText(/the Recruitment Management Module is ACME/i)).toBeVisible();
+  const width = await page.locator(".rmm-landing").evaluate((node) => node.scrollWidth - node.clientWidth);
+  expect(width).toBeLessThanOrEqual(2);
+  await page.getByRole("link", { name: "Register your company", exact: true }).last().click();
+  await expect(page).toHaveURL(/\/client-portal\/register$/);
+});
+
 test("client registration stays usable while resizing and submits for approval", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/client-register");
-  await expect(page.getByRole("heading", { name: "Client recruitment portal" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Manage hiring from request to placement" })).toBeVisible();
   const menu = page.getByRole("button", { name: "Menu", exact: true });
   await menu.click();
   await expect(menu).toHaveAttribute("aria-expanded", "true");

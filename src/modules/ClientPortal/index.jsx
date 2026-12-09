@@ -4,6 +4,7 @@ import { ArrowRight, Bell, BriefcaseBusiness, Building2, CalendarDays, CheckCirc
 import { API_BASE, api } from "../../services/api.js";
 import StatusPill from "../../components/Common/StatusPill.jsx";
 import { canonicalPortalUrl, portalPaths, portalViewFromLocation } from "./routes.js";
+import PortalLanding from "./PortalLanding.jsx";
 import "./client-portal.css";
 
 const rememberedStaffKey = "rmm_remembered_staff";
@@ -2338,31 +2339,7 @@ function ClientRegistrationWebsite() {
   return (
     <div className="client-site-shell">
       <ClientSiteHeader {...headerProps} />
-      <main className="client-landing" id="client-main">
-        <section className="client-landing-hero" aria-labelledby="client-landing-title">
-          <div className="client-landing-copy">
-            <p className="client-portal-label">ACME Global Hub</p>
-            <h1 id="client-landing-title">Client recruitment portal</h1>
-            <p>Submit hiring requirements, review shortlisted candidates, and track progress from one workspace.</p>
-            <div className="client-landing-actions">
-              <button className="client-portal-cta" type="button" onClick={() => navigateClientView("signup")}>Register your company <ArrowRight size={18} /></button>
-              <button className="client-portal-secondary" type="button" onClick={() => navigateClientView("login")}>Client sign in</button>
-            </div>
-          </div>
-          <figure className="client-landing-preview">
-            <img src="/rmm-client-overview-dashboard.png" width={1440} height={950} alt="Example RMM service overview showing hiring requirements and candidate activity" />
-          </figure>
-        </section>
-
-        <section className="client-landing-process" aria-labelledby="client-process-title">
-          <h2 id="client-process-title">How it works</h2>
-          <ol>
-            <li><Building2 size={22} aria-hidden="true" /><div><h3>Register your company</h3><p>Enter your contact and company details. ACME reviews your account before you can submit requests.</p></div></li>
-            <li><BriefcaseBusiness size={22} aria-hidden="true" /><div><h3>Submit a hiring request</h3><p>Tell us the role, skills, location, budget, and target start date.</p></div></li>
-            <li><UserCheck size={22} aria-hidden="true" /><div><h3>Review candidates</h3><p>Share feedback, request interviews, and follow each requirement through to placement.</p></div></li>
-          </ol>
-        </section>
-      </main>
+      <PortalLanding />
       <ClientSiteFooter />
     </div>
   );
@@ -2672,7 +2649,7 @@ function ClientSiteFooter() {
     ["Services", "https://www.acmeglobal.tech/services"],
     ["Blogs", "https://www.acmeglobal.tech/blogs"],
     ["Contact Us", "https://www.acmeglobal.tech/contact"],
-    ["Careers", "#"],
+    ["Careers", "/#careers"],
     ["Partners", "https://www.acmeglobal.tech/partners"],
     ["FAQ's", "https://www.acmeglobal.tech/faqs"],
     ["Privacy Policy", "https://www.acmeglobal.tech/privacy-policy"]
@@ -2699,7 +2676,7 @@ function ClientSiteFooter() {
         <div className="client-site-footer-links">
           <h3>Quick Links</h3>
           {quickLinks.map(([item, href]) => (
-            <a key={item} href={href} target={href === "#" ? undefined : "_blank"} rel={href === "#" ? undefined : "noreferrer"}>{item}</a>
+            <a key={item} href={href} target={href.startsWith("/") ? undefined : "_blank"} rel={href.startsWith("/") ? undefined : "noreferrer"}>{item}</a>
           ))}
         </div>
 
