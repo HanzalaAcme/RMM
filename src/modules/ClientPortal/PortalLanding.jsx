@@ -31,27 +31,61 @@ const stages = [
   {
     label: "Register", icon: Building2, title: "Register your company",
     text: "Enter your business contact and company details. ACME Global Hub reviews the registration before activating your workspace.",
-    handoff: "ACME Global Hub confirms your company’s access.",
-    steps: ["Enter your business contact", "Complete the company profile", "Check your approval status"]
+    details: [
+      ["Company profile", "Enter your business email, primary contact, company name, sector and location."],
+      ["Account review", "ACME Global Hub reviews the registration before enabling client workspace access."],
+      ["Workspace access", "Once approved, sign in with the registered email to submit requests and review your company’s records."]
+    ]
   },
   {
-    label: "Request", icon: ClipboardList, title: "Submit a hiring request",
+    label: "Requisitions", icon: ClipboardList, title: "Submit a hiring request",
     text: "Describe the role, headcount, skills, location, budget and target start. Your request goes to the Divisional Manager for review.",
-    handoff: "The recruitment team takes over after approval and assignment.",
-    steps: ["Set the role and hiring criteria", "Submit for review", "Reply if the team needs clarification"]
+    details: [
+      ["Hiring brief", "Capture the role, openings, essential and preferred skills, work mode, budget, hiring SLA and target start."],
+      ["Divisional Manager review", "The manager can approve, reject or request clarification. You can respond from the client portal."],
+      ["Recruiter assignment", "The delivery team can allocate an approved request to a recruiter and continue work against that requisition."]
+    ]
   },
   {
-    label: "Review", icon: UsersRound, title: "Review candidates",
+    label: "Shortlists", icon: UsersRound, title: "Review candidates",
     text: "Compare profiles, share feedback, request interviews or ask for more candidates. Your responses stay with the requisition.",
-    handoff: "The delivery team follows up on your shortlist decisions.",
-    steps: ["Review submitted profiles", "Send your decision or feedback", "Request an interview when ready"]
+    details: [
+      ["Submitted profiles", "Open the candidates shared against your requirement and review the available experience and supporting documents."],
+      ["Six decision actions", "Shortlist, hold, reject, request an interview, ask for clarification, or request more profiles."],
+      ["Delivery follow-up", "The delivery team follows up on your shortlist decisions. Feedback stays with the candidate submission."]
+    ]
   },
   {
-    label: "Track", icon: FileCheck2, title: "Follow the outcome",
-    text: "See interview progress and follow offers, placement and invoices when those stages apply to your engagement.",
-    handoff: "The requisition remains the reference for later hiring stages.",
-    steps: ["Check interview progress", "Follow the hiring decision", "Review placement and billing updates where applicable"]
+    label: "Interviews", icon: CalendarClock, title: "Coordinate interviews",
+    text: "Request an interview from a candidate submission and follow the confirmed schedule in the client workspace.",
+    details: [
+      ["Request an interview", "Choose a candidate and share scheduling preferences with the delivery team."],
+      ["Confirmed schedule", "When the team schedules an interview, review its date, time and format in the Interviews view."],
+      ["Hiring decision", "Follow the candidate’s progress and keep hiring decisions tied to the original requirement."]
+    ]
+  },
+  {
+    label: "Offers", icon: FileCheck2, title: "From selection to placement",
+    text: "After a candidate is selected, the team can prepare the offer and manage acceptance, onboarding and placement.",
+    details: [
+      ["Offer preparation", "The delivery team can prepare package details, route the offer for approval and track acceptance."],
+      ["Onboarding readiness", "After acceptance, pre-boarding tasks and document collection can be tracked before joining."],
+      ["Finance handoff", "When applicable, a joined placement can move to billing instructions, invoices and payment follow-up."]
+    ]
   }
+];
+
+const workflowNumbers = [
+  ["1", "queue", "Intake routing", "Client requirements go to the Divisional Manager for review"],
+  ["6", "actions", "View client decisions", "Choices available on candidate submissions"],
+  ["1", "record", "Workflow trace", "The original requisition links the hiring stages"]
+];
+
+const benefitNumbers = [
+  ["1", "profile", "Time saved", "Reuse your company profile when submitting new requests"],
+  ["3", "outcomes", "Faster hiring intake", "Approval, rejection or clarification gives each request a clear next step"],
+  [String(stages.length), "stages", "Workflow visibility", "Follow the hiring journey from registration to offers"],
+  ["1", "history", "Less manual follow-up", "See progress and clarifications on the original requisition"]
 ];
 
 const preparation = [
@@ -150,7 +184,7 @@ function HiringJourney() {
       <Reveal className="rmm-section-intro">
         <p className="rmm-kicker">How it works</p>
         <h2 id="workflow-title">Explore the hiring journey</h2>
-        <p>Choose a stage to see what your team does and where ACME Global Hub takes over.</p>
+        <p>Choose any of the five stages to see what your team can do and how ACME Global Hub handles the next step.</p>
       </Reveal>
       <div className="rmm-journey-shell">
         <ol className="rmm-journey-rail" aria-label="Hiring stages">
@@ -159,7 +193,6 @@ function HiringJourney() {
               <button type="button" aria-pressed={active === index} aria-controls="rmm-stage-detail" onClick={() => setActive(index)}>
                 <StageIcon size={20} aria-hidden="true" />
                 <span>{label}</span>
-                <ArrowRight className="rmm-stage-arrow" size={17} aria-hidden="true" />
               </button>
             </li>
           ))}
@@ -169,27 +202,36 @@ function HiringJourney() {
             <motion.div
               key={stage.label}
               className="rmm-journey-detail"
-              data-stage={stage.label.toLowerCase()}
               initial={reduceMotion ? false : { opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={reduceMotion ? undefined : { opacity: 0, y: -7 }}
               transition={{ duration: reduceMotion ? 0 : .28, ease: easeOut }}
             >
               <div className="rmm-journey-copy">
-                <span className="rmm-journey-illustration"><Icon size={32} aria-hidden="true" /></span>
-                <h3>{stage.title}</h3>
-                <p>{stage.text}</p>
+                <span className="rmm-journey-illustration"><Icon size={27} aria-hidden="true" /></span>
+                <div><p className="rmm-kicker">Stage {String(active + 1).padStart(2, "0")} of {String(stages.length).padStart(2, "0")}</p>
+                  <h3>{stage.title}</h3><p>{stage.text}</p></div>
               </div>
-              <div className="rmm-journey-handoff">
-                <h4>What you’ll do</h4>
-                <ol>{stage.steps.map((step) => <li key={step}>{step}</li>)}</ol>
-                <p><strong>ACME handoff</strong><span>{stage.handoff}</span></p>
+              <div className="rmm-journey-details">
+                {stage.details.map(([title, text]) => <div key={title}><h4>{title}</h4><p>{text}</p></div>)}
               </div>
             </motion.div>
           </AnimatePresence>
         </div>
       </div>
     </section>
+  );
+}
+
+function PortalNumbers({ entries, className = "" }) {
+  return (
+    <dl className={`rmm-portal-numbers ${className}`}>
+      {entries.map(([value, unit, label, text]) => (
+        <div key={label}>
+          <dt>{label}</dt><dd><strong>{value} <small>{unit}</small></strong><span>{text}</span></dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -247,6 +289,7 @@ export default function PortalLanding() {
         </div>
       </nav>
 
+      <div className="rmm-landing-wrap"><PortalNumbers entries={workflowNumbers} className="rmm-routing-numbers" /></div>
       <HiringJourney />
 
       <div className="rmm-feature-band">
@@ -256,6 +299,7 @@ export default function PortalLanding() {
             <h2 id="features-title">One workspace for the whole hiring team</h2>
             <p>Give HR, hiring managers and your ACME delivery team the same record to work from.</p>
           </Reveal>
+          <PortalNumbers entries={benefitNumbers} className="rmm-benefit-numbers" />
           <div className="rmm-feature-grid">
             <Reveal className="rmm-feature-card rmm-feature-record">
               <ClipboardList size={25} aria-hidden="true" />

@@ -365,9 +365,18 @@ test("client portal explains the hiring workflow and previews the workspace on a
   await preview.getByRole("button", { name: "Interviews" }).click();
   await expect(page.getByText("Scheduled", { exact: true })).toBeVisible();
   const stages = page.getByRole("list", { name: "Hiring stages" });
-  await stages.getByRole("button", { name: "Review", exact: true }).click();
+  await stages.getByRole("button", { name: "Shortlists", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Review candidates", exact: true })).toBeVisible();
-  await expect(page.getByText("The delivery team follows up on your shortlist decisions.", { exact: true })).toBeVisible();
+  await expect(page.getByText(/The delivery team follows up on your shortlist decisions/)).toBeVisible();
+  for (const [label, title] of [
+    ["Interviews", "Coordinate interviews"],
+    ["Offers", "From selection to placement"],
+    ["Register", "Register your company"],
+    ["Requisitions", "Submit a hiring request"]
+  ]) {
+    await stages.getByRole("button", { name: label, exact: true }).click();
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  }
   await page.getByRole("link", { name: "Getting started", exact: true }).click();
   await expect(page).toHaveURL(/#getting-started$/);
   await expect(page.getByRole("heading", { name: "Registration and first request checklist" })).toBeVisible();
