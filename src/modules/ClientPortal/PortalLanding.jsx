@@ -1,9 +1,12 @@
 import { useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowDown, ArrowRight, BriefcaseBusiness, Building2, CalendarClock, Check, ChevronDown,
   ClipboardList, FileCheck2, MessagesSquare, ShieldCheck, UsersRound
 } from "lucide-react";
 import { portalPaths } from "./routes.js";
+import heroArt from "./rmm-portal-glass.webp";
+import heroArtMobile from "./rmm-portal-glass-mobile.webp";
 import "./portal-landing.css";
 
 const previewViews = [
@@ -45,31 +48,70 @@ const questions = [
   ["Where can I get help?", "For questions about access, approval, or your engagement, email ACME Global Hub at sales@acmeglobal.tech."]
 ];
 
+const easeOut = [0.22, 1, 0.36, 1];
+
+function Reveal({ children, className, delay = 0 }) {
+  const reduceMotion = useReducedMotion();
+  return (
+    <motion.div
+      className={className}
+      initial={reduceMotion ? false : { y: 18, opacity: 0.72 }}
+      whileInView={{ y: 0, opacity: 1 }}
+      viewport={{ once: true, amount: 0.15 }}
+      transition={{ duration: reduceMotion ? 0 : 0.65, delay: reduceMotion ? 0 : delay, ease: easeOut }}
+    >
+      {children}
+    </motion.div>
+  );
+}
+
 function WorkspacePreview() {
   const [active, setActive] = useState(0);
+  const reduceMotion = useReducedMotion();
   const preview = previewViews[active];
   return (
     <div className="rmm-preview">
       <div className="rmm-preview-header">
-        <span><BriefcaseBusiness size={17} aria-hidden="true" /> Client workspace</span>
+        <span><span className="rmm-preview-mark"><BriefcaseBusiness size={17} aria-hidden="true" /></span> Client workspace</span>
         <small>Sample data</small>
       </div>
       <div className="rmm-preview-nav" role="group" aria-label="Explore the sample workspace">
         {previewViews.map(({ label, icon: Icon }, index) => (
           <button key={label} type="button" aria-pressed={index === active} onClick={() => setActive(index)}>
-            <Icon size={16} aria-hidden="true" /> {label}
+            {index === active && <motion.span className="rmm-preview-selection" layoutId={reduceMotion ? undefined : "rmm-preview-selection"} transition={{ type: "spring", stiffness: 410, damping: 34 }} />}
+            <span><Icon size={16} aria-hidden="true" /> {label}</span>
           </button>
         ))}
       </div>
-      <div className="rmm-preview-body" aria-live="polite">
-        <span className="rmm-preview-status">{preview.status}</span>
-        <strong>{preview.title}</strong>
-        <p>{preview.description}</p>
-        <dl>
-          {preview.rows.map(([label, value]) => (
-            <div key={label}><dt>{label}</dt><dd>{value}</dd></div>
-          ))}
-        </dl>
+      <div className="rmm-preview-content" aria-live="polite">
+        <AnimatePresence initial={false} mode="popLayout">
+          <motion.div
+            key={preview.label}
+            className="rmm-preview-body"
+            data-view={active}
+            initial={reduceMotion ? false : { opacity: 0, y: 9 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduceMotion ? undefined : { opacity: 0, y: -6 }}
+            transition={{ duration: reduceMotion ? 0 : 0.28, ease: easeOut }}
+          >
+            <div className="rmm-preview-record">
+              <div><strong>{preview.title}</strong><p>{preview.description}</p></div>
+              <span className="rmm-preview-status">{preview.status}</span>
+            </div>
+            <dl>
+              {preview.rows.map(([label, value], index) => (
+                <motion.div
+                  key={label}
+                  initial={reduceMotion ? false : { opacity: 0, x: 8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ duration: reduceMotion ? 0 : 0.3, delay: reduceMotion ? 0 : index * 0.055, ease: easeOut }}
+                >
+                  <dt><span aria-hidden="true" />{label}</dt><dd>{value}</dd>
+                </motion.div>
+              ))}
+            </dl>
+          </motion.div>
+        </AnimatePresence>
       </div>
     </div>
   );
@@ -79,17 +121,21 @@ export default function PortalLanding() {
   return (
     <main className="rmm-landing" id="client-main">
       <section className="rmm-landing-hero" aria-labelledby="rmm-title">
+        <picture className="rmm-hero-art" aria-hidden="true">
+          <source media="(max-width: 680px)" srcSet={heroArtMobile} />
+          <img src={heroArt} width="1600" height="900" alt="" fetchPriority="high" />
+        </picture>
         <div className="rmm-landing-wrap rmm-hero-layout">
-          <div>
-            <p className="rmm-kicker">Client recruitment portal</p>
-            <h1 id="rmm-title">Manage hiring from request to placement</h1>
+          <div className="rmm-hero-copy">
+            <p className="rmm-kicker">Recruitment Management Module</p>
+            <h1 id="rmm-title">Manage hiring <span>from request to placement</span></h1>
             <p className="rmm-hero-lead">ACME Global Hub’s Recruitment Management Module brings hiring requests, candidate feedback and interview progress into one client workspace.</p>
             <div className="rmm-landing-actions">
               <a className="rmm-cta rmm-cta-primary" href={portalPaths.signup}>Register your company <ArrowRight size={18} aria-hidden="true" /></a>
               <a className="rmm-cta rmm-cta-secondary" href="#workflow">See how it works <ArrowDown size={17} aria-hidden="true" /></a>
             </div>
           </div>
-          <WorkspacePreview />
+          <div className="rmm-hero-product"><WorkspacePreview /></div>
         </div>
       </section>
 
@@ -103,15 +149,19 @@ export default function PortalLanding() {
       </nav>
 
       <section className="rmm-landing-wrap rmm-section" id="workflow" aria-labelledby="workflow-title">
-        <p className="rmm-kicker">How it works</p>
-        <h2 id="workflow-title">From account setup to hiring decisions</h2>
-        <p>Whether you’re filling one role or coordinating several openings, RMM keeps each request, decision and next step together.</p>
+        <Reveal className="rmm-section-intro">
+          <p className="rmm-kicker">How it works</p>
+          <h2 id="workflow-title">From account setup to hiring decisions</h2>
+          <p>Whether you’re filling one role or coordinating several openings, RMM keeps each request, decision and next step together.</p>
+        </Reveal>
         <ol className="rmm-stage-grid">
           {stages.map(({ icon: Icon, title, text }, index) => (
             <li key={title}>
-              <div className="rmm-stage-top"><Icon size={22} aria-hidden="true" /><span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span></div>
-              <h3>{title}</h3>
-              <p>{text}</p>
+              <Reveal className="rmm-stage-card" delay={index * 0.055}>
+                <div className="rmm-stage-top"><Icon size={22} aria-hidden="true" /><span aria-hidden="true">{String(index + 1).padStart(2, "0")}</span></div>
+                <h3>{title}</h3>
+                <p>{text}</p>
+              </Reveal>
             </li>
           ))}
         </ol>
@@ -119,14 +169,14 @@ export default function PortalLanding() {
 
       <div className="rmm-feature-band">
         <section className="rmm-landing-wrap rmm-section rmm-feature-layout" id="features" aria-labelledby="features-title">
-          <div>
+          <Reveal>
             <p className="rmm-kicker">Features and benefits</p>
             <h2 id="features-title">What your team can do in RMM</h2>
             <p>Use the workspace to start new requests, respond to clarifications and give your ACME delivery team feedback as hiring moves forward.</p>
-          </div>
+          </Reveal>
           <ul className="rmm-feature-list">
-            {capabilities.map(({ icon: Icon, title, text }) => (
-              <li key={title}><Icon size={22} aria-hidden="true" /><div><h3>{title}</h3><p>{text}</p></div></li>
+            {capabilities.map(({ icon: Icon, title, text }, index) => (
+              <li key={title}><Reveal className="rmm-feature-card" delay={index * 0.065}><Icon size={22} aria-hidden="true" /><div><h3>{title}</h3><p>{text}</p></div></Reveal></li>
             ))}
           </ul>
         </section>
@@ -139,14 +189,14 @@ export default function PortalLanding() {
           <p>Register once using your company’s business details. After approval, sign in and create a requisition from your workspace whenever you have a new hiring need.</p>
           <a className="rmm-inline-link" href={portalPaths.login}>Already registered? Sign in <ArrowRight size={16} aria-hidden="true" /></a>
         </div>
-        <div className="rmm-checklist">
+        <Reveal className="rmm-checklist">
           <h3>Registration and first request checklist</h3>
           <ul>
             {["Business email and primary contact details", "Company name, sector and location", "Role title, headcount and required skills", "Work location, budget and target start date"].map((item) => (
               <li key={item}><Check size={18} aria-hidden="true" /> {item}</li>
             ))}
           </ul>
-        </div>
+        </Reveal>
       </section>
 
       <section className="rmm-landing-wrap rmm-section rmm-faq" id="faq" aria-labelledby="faq-title">
