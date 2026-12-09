@@ -77,7 +77,7 @@ function WorkspacePreview() {
       </div>
       <div className="rmm-preview-nav" role="group" aria-label="Explore the sample workspace">
         {previewViews.map(({ label, compactLabel, icon: Icon }, index) => (
-          <button key={label} type="button" aria-label={label} aria-pressed={index === active} onClick={() => setActive(index)}>
+          <button key={label} type="button" aria-pressed={index === active} onClick={() => setActive(index)}>
             {index === active && <motion.span className="rmm-preview-selection" layoutId={reduceMotion ? undefined : "rmm-preview-selection"} transition={{ type: "spring", stiffness: 410, damping: 34 }} />}
             <span>
               <Icon size={16} aria-hidden="true" />
