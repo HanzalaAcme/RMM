@@ -180,6 +180,7 @@
   font-weight: 750;
 }
 .rmm-preview-nav button > span:last-child { display: flex; align-items: center; gap: .38rem; }
+.rmm-preview-compact-label { display: none; }
 .rmm-preview-nav button > .rmm-preview-selection {
   position: absolute !important;
   inset: 0;
@@ -345,6 +346,8 @@
     gap: .12rem;
     white-space: nowrap;
   }
+  .rmm-preview-full-label { display: none; }
+  .rmm-preview-compact-label { display: inline; }
   .rmm-section-nav > div { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .rmm-section-nav a { font-size: .86rem; }
 }

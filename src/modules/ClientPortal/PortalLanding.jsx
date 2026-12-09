@@ -11,7 +11,7 @@ import "./portal-landing.css";
 
 const previewViews = [
   {
-    label: "Requisitions", icon: ClipboardList, status: "In review", title: "Cloud Integration Engineer",
+    label: "Requisitions", compactLabel: "Requests", icon: ClipboardList, status: "In review", title: "Cloud Integration Engineer",
     description: "Technology · Dubai · 2 openings",
     rows: [["Request submitted", "Role, skills, budget and target start captured"], ["ACME review", "Scope and delivery priorities under review"], ["Recruitment", "Starts after approval and assignment"]]
   },
@@ -76,10 +76,13 @@ function WorkspacePreview() {
         <small>Sample data</small>
       </div>
       <div className="rmm-preview-nav" role="group" aria-label="Explore the sample workspace">
-        {previewViews.map(({ label, icon: Icon }, index) => (
-          <button key={label} type="button" aria-pressed={index === active} onClick={() => setActive(index)}>
+        {previewViews.map(({ label, compactLabel, icon: Icon }, index) => (
+          <button key={label} type="button" aria-label={label} aria-pressed={index === active} onClick={() => setActive(index)}>
             {index === active && <motion.span className="rmm-preview-selection" layoutId={reduceMotion ? undefined : "rmm-preview-selection"} transition={{ type: "spring", stiffness: 410, damping: 34 }} />}
-            <span><Icon size={16} aria-hidden="true" /> {label}</span>
+            <span>
+              <Icon size={16} aria-hidden="true" />
+              {compactLabel ? <><span className="rmm-preview-full-label">{label}</span><span className="rmm-preview-compact-label">{compactLabel}</span></> : label}
+            </span>
           </button>
         ))}
       </div>
