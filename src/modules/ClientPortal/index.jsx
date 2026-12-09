@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Bell, BriefcaseBusiness, Building2, CalendarDays, CheckCircle2, Clock, Eye, EyeOff, FileText, Linkedin, Loader2, LogIn, Mail, MapPin, Menu, MessageSquareMore, Phone, Send, ShieldCheck, UserCheck, Users, X } from "lucide-react";
 import { API_BASE, api } from "../../services/api.js";
 import StatusPill from "../../components/Common/StatusPill.jsx";
+import { canonicalPortalUrl, portalPaths, portalViewFromLocation } from "./routes.js";
 import "./client-portal.css";
 
 const rememberedStaffKey = "rmm_remembered_staff";
@@ -19,13 +20,11 @@ const decisions = [
 
 function portalParams() {
   const parts = window.location.pathname.split("/").filter(Boolean);
-  const mode = parts[0] === "client-register" || (parts[0] === "client-portal" && !parts[1])
-    ? "register"
-    : parts[1] === "request" || parts[1] === "onboarding"
-      ? "request"
-      : parts[1] === "submissions" && parts[2]
-        ? "submission"
-        : "register";
+  const mode = parts[0] === "client-portal" && ["request", "onboarding"].includes(parts[1])
+    ? "request"
+    : parts[0] === "client-portal" && parts[1] === "submissions" && parts[2]
+      ? "submission"
+      : "register";
   const query = new URLSearchParams(window.location.search);
   const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ""));
   const capability = fragment.get("token") || query.get("token") || "";
@@ -450,8 +449,8 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
       <div className={embedded ? "client-request-embedded" : "client-portal-shell client-portal-intake-shell"}>
         <ClientPendingApprovalGate
           result={created}
-          onBack={() => { window.location.href = "/client-register"; }}
-          onLogin={() => { window.location.href = "/client-register?view=login"; }}
+          onBack={() => { window.location.href = portalPaths.landing; }}
+          onLogin={() => { window.location.href = portalPaths.login; }}
         />
       </div>
     );
@@ -468,7 +467,7 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
               ? "Complete the client registration and first demand request. ACME Global Hub reviews the company record, commercial setup, and requirement before activating client portal access."
               : "Submit a new demand to ACME Global Hub RMM. The request lands in Client Requirements for review, approval, assignment, sourcing, and client submission workflow."}</p>
           </div>
-          <a className="client-portal-link-button" href="/client-register?view=login">Back to sign in</a>
+          <a className="client-portal-link-button" href={portalPaths.login}>Back to sign in</a>
         </section>
       )}
 
@@ -935,18 +934,6 @@ function readClientSession() {
 
 function writeClientSession(session) {
   window.localStorage.setItem(clientSessionKey, JSON.stringify(session));
-}
-
-function clientRegisterViewFromUrl() {
-  const params = new URLSearchParams(window.location.search);
-  const view = params.get("view");
-  return ["landing", "about", "raas", "signup", "login", "forgot-password", "reset-password", "verify-email", "workspace", "pending", "employee-login"].includes(view) ? view : "landing";
-}
-
-function clientRegisterUrlForView(view) {
-  if (view === "landing") return "/client-register";
-  const token = new URLSearchParams(window.location.search).get("token");
-  return `/client-register?view=${encodeURIComponent(view)}${token && ["reset-password", "verify-email"].includes(view) ? `&token=${encodeURIComponent(token)}` : ""}`;
 }
 
 function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
@@ -1941,7 +1928,7 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
 
 function ClientRegistrationWebsite() {
   const staffWorkspaceUrl = String(import.meta.env.VITE_STAFF_WORKSPACE_URL || "").trim();
-  const [view, setView] = useState(clientRegisterViewFromUrl);
+  const [requestedView, setView] = useState(() => portalViewFromLocation(window.location));
   const [session, setSession] = useState(readClientSession);
   const [notice, setNotice] = useState("");
   const [loginEmail, setLoginEmail] = useState(session?.client?.primary_contact_email || "");
@@ -1961,18 +1948,26 @@ function ClientRegistrationWebsite() {
     return existing?.client && existing.client.status !== "Active" ? existing : null;
   });
 
+  let view = requestedView;
+  if (view === "workspace" && !session?.client) view = "login";
+  if (view === "workspace" && session.client.status !== "Active") view = "pending";
 
   useEffect(() => {
-    const initialView = clientRegisterViewFromUrl();
-    window.history.replaceState({ clientRegisterView: initialView }, "", clientRegisterUrlForView(initialView));
-
     function handlePopState() {
-      setView(clientRegisterViewFromUrl());
+      setView(portalViewFromLocation(window.location));
     }
 
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
+
+  useEffect(() => {
+    const { pathname, search, hash } = window.location;
+    const url = canonicalPortalUrl(view, window.location);
+    if (`${pathname}${search}${hash}` !== url) {
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, [requestedView, view]);
 
   useEffect(() => {
     if (view !== "verify-email") return;
@@ -1987,7 +1982,7 @@ function ClientRegistrationWebsite() {
   }, [view]);
 
   function navigateClientView(nextView, options = {}) {
-    const url = clientRegisterUrlForView(nextView);
+    const url = portalPaths[nextView];
     const state = { clientRegisterView: nextView };
     if (options.replace) {
       window.history.replaceState(state, "", url);
@@ -2157,7 +2152,7 @@ function ClientRegistrationWebsite() {
     );
   }
 
-  if (view === "pending" || (view === "workspace" && session?.client && session.client.status !== "Active")) {
+  if (view === "pending") {
     return (
       <div className="client-site-shell">
         <ClientSiteHeader {...headerProps} />
@@ -2770,7 +2765,7 @@ function ClientSiteHeader({ onAbout, onRaas, onLogin, onSignup, onEmployeeLogin,
         }
       }}
     >
-      <a className="client-site-logo" href="/client-register" aria-label="ACME Global Hub client registration">
+      <a className="client-site-logo" href={portalPaths.landing} aria-label="ACME Global Hub client portal">
         <img src="/acme-global-logo.png" alt="ACME Global Hub" />
       </a>
       {dashboard ? (

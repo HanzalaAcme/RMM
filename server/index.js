@@ -8636,7 +8636,7 @@ app.post("/api/client-portal/users/invite", async (req, res) => {
   const invited = one("SELECT * FROM client_portal_users WHERE id = ?", userId);
   const client = one("SELECT * FROM service_clients WHERE id = ? AND tenant_id = ?", identity.service_client_id, identity.tenant_id);
   const inviteToken = createClientPortalToken(identity.tenant_id, identity.service_client_id, "client_user_invite", 24 * 60, userId);
-  const delivery = await sendClientPortalUpdateEmail(req, { client: { ...client, primary_contact_email: body.email, primary_contact_name: body.full_name }, subject: `Join ${client.name} on ACME Global Hub`, lines: [`${identity.full_name} invited you to the ${client.name} client workspace as ${body.role}.`, `Set your password within 24 hours: ${allowedOrigins[0] || "http://127.0.0.1:5173"}/client-register?view=reset-password&token=${inviteToken}`], operation: "client.portal.user_invited" });
+  const delivery = await sendClientPortalUpdateEmail(req, { client: { ...client, primary_contact_email: body.email, primary_contact_name: body.full_name }, subject: `Join ${client.name} on ACME Global Hub`, lines: [`${identity.full_name} invited you to the ${client.name} client workspace as ${body.role}.`, `Set your password within 24 hours: ${allowedOrigins[0] || "http://127.0.0.1:5173"}/client-portal/reset-password?token=${inviteToken}`], operation: "client.portal.user_invited" });
   audit(req, "service_client", client.id, "client.portal_user_invited", null, { invited_user_id: userId, email: body.email, role: body.role });
   res.status(201).json(apiSuccess(req, { user: publicClientPortalUser(invited), email_delivery: delivery }));
 });
@@ -8654,7 +8654,7 @@ app.post("/api/client-portal/forgot-password", async (req, res) => {
     await sendClientPortalUpdateEmail(req, {
       client: { ...client, primary_contact_email: portalUser.email, primary_contact_name: portalUser.full_name },
       subject: "Reset your ACME Global Hub client password",
-      lines: [`Open this link within 30 minutes: ${allowedOrigins[0] || "http://127.0.0.1:5173"}/client-register?view=reset-password&token=${token}`],
+      lines: [`Open this link within 30 minutes: ${allowedOrigins[0] || "http://127.0.0.1:5173"}/client-portal/reset-password?token=${token}`],
       operation: "client.portal.password_reset_requested"
     });
     audit(req, "service_client", client.id, "client.password_reset_requested", null, { email: body.email });

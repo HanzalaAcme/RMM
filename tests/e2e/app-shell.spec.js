@@ -335,6 +335,26 @@ test("manager and sales modules fit the available viewport", async ({ page }) =>
   await expectWorkspaceFits(page, ["sales-command"]);
 });
 
+test("portal bookmarks and navigation resolve to the URL for the current page", async ({ page }) => {
+  await page.goto("/client-register");
+  await expect(page).toHaveURL(/\/client-portal$/);
+  await expect(page.getByRole("heading", { name: "Client recruitment portal" })).toBeVisible();
+  await page.getByRole("button", { name: "Client sign in", exact: true }).last().click();
+  await expect(page).toHaveURL(/\/client-portal\/sign-in$/);
+  await expect(page.getByRole("heading", { name: "Open your client workspace" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/client-portal$/);
+  await expect(page.getByRole("heading", { name: "Client recruitment portal" })).toBeVisible();
+
+  await page.goto("/client-register?view=reset-password&token=old-link-test");
+  await expect(page).toHaveURL(/\/client-portal\/reset-password\?token=old-link-test$/);
+  await page.goto("/client-register?view=employee-login");
+  await expect(page).toHaveURL(/\/staff\/sign-in$/);
+  await expect(page.getByRole("heading", { name: /Sign in to Recruitment Management|Employee workspace/ })).toBeVisible();
+  await page.goto("/client-portal/dashboard");
+  await expect(page).toHaveURL(/\/client-portal\/sign-in$/);
+});
+
 test("client registration stays usable while resizing and submits for approval", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/client-register");
@@ -343,7 +363,7 @@ test("client registration stays usable while resizing and submits for approval",
   await menu.click();
   await expect(menu).toHaveAttribute("aria-expanded", "true");
   await page.getByRole("navigation", { name: "Access your account" }).getByRole("button", { name: "Register company" }).click();
-  await expect(page).toHaveURL(/view=signup/);
+  await expect(page).toHaveURL(/\/client-portal\/register$/);
   await expect(page.getByRole("heading", { name: "Contact details" })).toBeVisible();
 
   const email = `responsive-${crypto.randomUUID()}@example.com`;
@@ -369,6 +389,6 @@ test("client registration stays usable while resizing and submits for approval",
   await page.getByLabel("City").fill("Dubai");
   await page.getByLabel("Country").fill("UAE");
   await page.getByRole("button", { name: "Create Account" }).click();
-  await expect(page).toHaveURL(/view=pending/);
+  await expect(page).toHaveURL(/\/client-portal\/approval-status$/);
   await expect(page.getByRole("heading", { name: "Your registration is waiting for approval" })).toBeVisible();
 });

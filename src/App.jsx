@@ -5,6 +5,7 @@ import ModuleHeader from "./components/Common/ModuleHeader.jsx";
 import OperationalRecordPanel from "./components/Common/OperationalRecordPanel.jsx";
 import StatusPill from "./components/Common/StatusPill.jsx";
 import RequirementPacket from "./components/Common/RequirementPacket.jsx";
+import { isPortalPath, portalPaths } from "./modules/ClientPortal/routes.js";
 import {
   AlertTriangle,
   ArrowRight,
@@ -2697,7 +2698,7 @@ export default function App() {
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const publicPath = window.location.pathname.replace(/\/+$/, "") || "/";
   const isPublicRuntime = window.__RMM_RUNTIME_ROLE__ === "public";
-  const isPublicClientPortal = publicPath === "/client-register" || publicPath === "/client-portal" || publicPath.startsWith("/client-portal/");
+  const isPublicClientPortal = isPortalPath(publicPath);
   const isCandidateAiInterview = publicPath.startsWith("/candidate/ai-interview/");
   const isCandidateAiScreening = publicPath.startsWith("/candidate/ai-screening/");
   const preferenceScope = `${auth?.actor?.id || "anonymous"}:${role}`;
@@ -2975,7 +2976,7 @@ export default function App() {
       setBootstrap(null);
       setDetail(null);
       setSelectedId(null);
-      window.location.replace("/client-register?view=employee-login");
+      window.location.replace(portalPaths["employee-login"]);
     }
   }
 
@@ -3715,7 +3716,7 @@ export default function App() {
   }
 
   if (isPublicRuntime && !(publicPath === "/" && window.location.hash.startsWith("#careers"))) {
-    window.location.replace("/client-register");
+    window.location.replace(portalPaths.landing);
     return null;
   }
 

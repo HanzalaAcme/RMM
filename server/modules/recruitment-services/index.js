@@ -1624,7 +1624,7 @@ export function createRecruitmentServicesRouter({
   async function sendClientActivationEmail(req, client) {
     const to = client?.primary_contact_email;
     if (!to) return { sent: false, skipped: true, reason: "missing_client_email" };
-    const loginUrl = `${req.protocol}://${req.get("host")}/client-register?view=login`;
+    const loginUrl = `${req.protocol}://${req.get("host")}/client-portal/sign-in`;
     const started = Date.now();
     try {
       const delivery = await sendEmail({
@@ -1781,7 +1781,7 @@ export function createRecruitmentServicesRouter({
     }
   }
 
-  function queueClientEmailReminders(req, { client, relatedEntityType, relatedEntityId, remindFor, title, message, subject, link = "/client-register?view=login", beforeHours = [24, 4] } = {}) {
+  function queueClientEmailReminders(req, { client, relatedEntityType, relatedEntityId, remindFor, title, message, subject, link = "/client-portal/sign-in", beforeHours = [24, 4] } = {}) {
     const to = client?.primary_contact_email || client?.primary_contact?.email;
     if (!to || !remindFor || !relatedEntityType || !relatedEntityId) return [];
     const targetTime = new Date(remindFor).getTime();
@@ -3758,7 +3758,7 @@ function ensureApplicationsForReviewedCandidates(req, requirement, snapshots) {
               delivery: activationEmail,
               sent_to: dto.primary_contact_email,
               sent_at: nowIso(),
-              login_route: "/client-register?view=login"
+              login_route: "/client-portal/sign-in"
             }
           }, dto.client_type);
           update("service_clients", { metadata_json: json(refreshedMetadata), updated_at: nowIso() }, "id = ? AND tenant_id = ?", [existing.id, currentTenant(req)]);
@@ -5546,7 +5546,7 @@ function ensureApplicationsForReviewedCandidates(req, requirement, snapshots) {
             subject: `${requirement.requirement_code || "Requirement"} interview reminder`,
             title: `${requirement.requirement_code || "Requirement"} interview reminder`,
             message: `Reminder: ${createdInterviews.length} profile${createdInterviews.length === 1 ? "" : "s"} are scheduled for interview on ${interviewStart}.`,
-            link: "/client-register?view=login",
+            link: "/client-portal/sign-in",
             beforeHours: [24, 4]
           });
         }

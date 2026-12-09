@@ -71,7 +71,7 @@ export function createApplicationsRouter({
   async function sendClientSubmissionEmail(req, { client, requirement, application, submissionId }) {
     const to = client?.primary_contact_email;
     if (!to) return { sent: false, skipped: true, reason: "missing_client_email" };
-    const portalUrl = `${req.protocol}://${req.get("host")}/client-register?view=login`;
+    const portalUrl = `${req.protocol}://${req.get("host")}/client-portal/sign-in`;
     const subject = `${requirement?.requirement_code || application.req_code || "Requirement"} shortlist packet ready`;
     const text = [
       `Hi ${client.primary_contact_name || client.name || "there"},`,
@@ -751,7 +751,7 @@ export function createApplicationsRouter({
       application,
       submissionId
     });
-    const portalUrl = `${req.protocol}://${req.get("host")}/client-register?view=login`;
+    const portalUrl = `${req.protocol}://${req.get("host")}/client-portal/sign-in`;
     const clientEmailSubject = `${requirement?.requirement_code || application.req_code || "Requirement"} shortlist packet ready`;
     const clientEmailText = [
       `Hi ${client.primary_contact_name || client.name || "there"},`,
