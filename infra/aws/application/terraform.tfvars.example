@@ -7,7 +7,7 @@ document_bucket_name   = "replace-with-globally-unique-document-bucket"
 transcript_bucket_name = "replace-with-globally-unique-transcript-bucket"
 ses_sender_email       = "notifications@example.com"
 bedrock_model_id       = "replace-with-approved-claude-inference-profile-id"
-bedrock_resume_model_id = "replace-with-approved-nova-inference-profile-id"
+textract_resume_bucket_name = ""
 # sagemaker_scoring_endpoint_name = "approved-ranking-endpoint"
 
 # Set only after the office network and public peer have been approved.

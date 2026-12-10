@@ -20,6 +20,7 @@ export function awsAiConfig(env = process.env) {
     textract: {
       enabled: enabled(env, "TEXTRACT_ENABLED"),
       configured: enabled(env, "TEXTRACT_ENABLED") && usable(env, "AWS_REGION"),
+      resumeBucket: usable(env, "TEXTRACT_RESUME_BUCKET") ? value(env, "TEXTRACT_RESUME_BUCKET") : "",
       maxSyncBytes: Number(value(env, "TEXTRACT_MAX_SYNC_BYTES") || 5 * 1024 * 1024)
     },
     comprehend: {

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Building2, CheckCircle2, Eye, FileCheck2, FileUp, Globe2, Inbox, Loader2, Plus, ShieldCheck, Users, X, XCircle } from "lucide-react";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
-import { AddCandidateDialog } from "../Candidates/index.jsx";
+import { CandidateIntakeForm } from "../Candidates/index.jsx";
 import { api } from "../../services/api.js";
 
 function profileType(candidate) {
@@ -29,7 +29,7 @@ function SourceBrand({ source, provider, compact = true }) {
 }
 
 export default function AddProfilesModule({ data, loading, onCreated }) {
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [intakeOpen, setIntakeOpen] = useState(() => new URLSearchParams(window.location.search).get("view") === "new");
   const [lastStored, setLastStored] = useState(null);
   const [externalProfiles, setExternalProfiles] = useState([]);
   const [externalLoading, setExternalLoading] = useState(true);
@@ -86,6 +86,10 @@ export default function AddProfilesModule({ data, loading, onCreated }) {
     }
   }
 
+  if (intakeOpen) {
+    return <CandidateIntakeForm onClose={() => setIntakeOpen(false)} onCreated={handleCreated} profileMode />;
+  }
+
   return (
     <>
       <ModuleHeader
@@ -95,11 +99,11 @@ export default function AddProfilesModule({ data, loading, onCreated }) {
       />
 
       <section className="panel add-profiles-workspace">
-        <button className="add-profile-tile" type="button" onClick={() => setDialogOpen(true)}>
+        <a className="add-profile-tile" href="/app/add-profiles?view=new">
           <span className="add-profile-plus" aria-hidden="true"><Plus size={42} strokeWidth={1.8} /></span>
           <strong>Add profiles</strong>
           <small>Select a PDF, DOC, or DOCX from your device, review the extracted information, and choose the profile type.</small>
-        </button>
+        </a>
 
         <div className="add-profile-guidance" aria-label="Profile intake process">
           <article><FileUp size={20} /><div><strong>1. Select the file</strong><span>Choose a CV directly from the local device.</span></div></article>
@@ -162,8 +166,6 @@ export default function AddProfilesModule({ data, loading, onCreated }) {
           <p className="muted-copy">No profiles have been stored yet. Use the Add Profiles box to create the first record.</p>
         )}
       </section>
-
-      <AddCandidateDialog open={dialogOpen} onClose={() => setDialogOpen(false)} onCreated={handleCreated} profileMode />
 
       {selectedExternal && (
         <div className="modal-backdrop external-review-backdrop" role="presentation" onClick={() => !reviewBusy && setSelectedExternal(null)}>

@@ -1,4 +1,7 @@
-import { DetectDocumentTextCommand, TextractClient } from "@aws-sdk/client-textract";
+import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
+import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DetectDocumentTextCommand, GetDocumentTextDetectionCommand, StartDocumentTextDetectionCommand, TextractClient } from "@aws-sdk/client-textract";
 import { ComprehendClient, DetectDominantLanguageCommand, DetectKeyPhrasesCommand, DetectPiiEntitiesCommand } from "@aws-sdk/client-comprehend";
 import { GetTranscriptionJobCommand, StartTranscriptionJobCommand, TranscribeClient } from "@aws-sdk/client-transcribe";
 import { BedrockAgentRuntimeClient, RetrieveCommand } from "@aws-sdk/client-bedrock-agent-runtime";
@@ -12,21 +15,27 @@ function notConfigured(service) {
 }
 
 export class TextractDocumentProvider {
-  constructor({ env = process.env, client = null } = {}) {
+  constructor({ env = process.env, client = null, s3Client = null } = {}) {
     const root = awsAiConfig(env);
     this.config = root.textract;
+    this.s3 = s3Client || (this.config.configured && this.config.resumeBucket ? new S3Client({ region: root.region }) : null);
     this.client = client || (this.config.configured && root.region ? new TextractClient({ region: root.region }) : null);
   }
 
-  async extractText({ bytes }) {
+  async extractText({ bytes, pdf = false }) {
     if (!this.config.configured) throw notConfigured("Amazon Textract");
     const body = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes || []);
-    if (!body.length || body.length > this.config.maxSyncBytes) {
+    if (pdf && !this.s3) {
+      throw Object.assign(new Error("A private Textract résumé bucket is required for PDFs."), { code: "TEXTRACT_RESUME_BUCKET_REQUIRED" });
+    }
+    if (!body.length || (!pdf && body.length > this.config.maxSyncBytes)) {
       const error = new Error("Document is empty or exceeds the configured synchronous Textract limit.");
       error.code = "TEXTRACT_DOCUMENT_SIZE_INVALID";
       throw error;
     }
-    const response = await this.client.send(new DetectDocumentTextCommand({ Document: { Bytes: body } }));
+    const response = pdf
+      ? await this.extractFromS3(body)
+      : await this.client.send(new DetectDocumentTextCommand({ Document: { Bytes: body } }));
     const lines = (response.Blocks || [])
       .filter((block) => block.BlockType === "LINE" && block.Text)
       .map((block) => block.Text.trim())
@@ -38,6 +47,32 @@ export class TextractDocumentProvider {
       pages: response.DocumentMetadata?.Pages || null,
       lineCount: lines.length
     };
+  }
+
+  async extractFromS3(bytes) {
+    const Bucket = this.config.resumeBucket;
+    const Key = "textract-resume-temp/" + randomUUID() + ".pdf";
+    await this.s3.send(new PutObjectCommand({ Bucket, Key, Body: bytes, ContentType: "application/pdf", ServerSideEncryption: "AES256" }));
+    try {
+      const abortSignal = AbortSignal.timeout(45000);
+      const { JobId } = await this.client.send(new StartDocumentTextDetectionCommand({ DocumentLocation: { S3Object: { Bucket, Name: Key } } }), { abortSignal });
+      let response = await this.client.send(new GetDocumentTextDetectionCommand({ JobId }), { abortSignal });
+      while (response.JobStatus === "IN_PROGRESS") {
+        await delay(1000, undefined, { signal: abortSignal });
+        response = await this.client.send(new GetDocumentTextDetectionCommand({ JobId }), { abortSignal });
+      }
+      if (response.JobStatus !== "SUCCEEDED") throw new Error("Textract did not finish reading all résumé pages.");
+      const blocks = [...(response.Blocks || [])];
+      let token = response.NextToken;
+      while (token) {
+        const page = await this.client.send(new GetDocumentTextDetectionCommand({ JobId, NextToken: token }), { abortSignal });
+        blocks.push(...(page.Blocks || []));
+        token = page.NextToken;
+      }
+      return { ...response, Blocks: blocks.sort((a, b) => (a.Page || 1) - (b.Page || 1)) };
+    } finally {
+      await this.s3.send(new DeleteObjectCommand({ Bucket, Key }));
+    }
   }
 }
 

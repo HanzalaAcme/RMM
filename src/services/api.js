@@ -105,12 +105,12 @@ export async function api(path, options = {}) {
         cache: "no-store"
       });
     } else {
-      throw new Error(errorMessage(body, response, path));
+      throw Object.assign(new Error(errorMessage(body, response, path)), { status: response.status });
     }
   }
   if (!response.ok) {
     const body = await parseErrorBody(response);
-    throw new Error(errorMessage(body, response, path));
+    throw Object.assign(new Error(errorMessage(body, response, path)), { status: response.status });
   }
   const result = normalizeApiBody(await response.json());
   if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) announceWorkflowMutation(path, method);

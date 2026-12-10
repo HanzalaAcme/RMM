@@ -19,7 +19,6 @@ const awsNativeEnv = {
   DATABASE_URL: "postgresql://db.example.invalid/rmm",
   S3_DOCUMENT_BUCKET: "rmm-documents",
   BEDROCK_MODEL_ID: "approved-model",
-  BEDROCK_RESUME_MODEL_ID: "approved-resume-model",
   SQS_OUTBOX_QUEUE_URL: "https://sqs.eu-west-1.amazonaws.com/123/rmm",
   EVENTBRIDGE_BUS_NAME: "rmm-events",
   EMAIL_FROM: "verified@example.com",

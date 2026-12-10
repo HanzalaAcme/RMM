@@ -75,13 +75,22 @@
   white-space: normal !important;
 }
 
-.module-planner .planner-toolbar-dashboard {
+.app-shell .module-planner .planner-toolbar-dashboard {
   display: grid;
+  justify-self: stretch;
+  inline-size: 100%;
+  max-inline-size: none;
+  min-inline-size: 0;
   grid-template-columns: minmax(0, 1fr);
 }
 
 .module-planner .planner-summary-strip-dashboard {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr)) !important;
+  display: grid;
+  inline-size: 100%;
+  min-inline-size: 0;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  grid-auto-rows: 1fr;
+  align-items: stretch;
 }
 
 .module-planner .planner-toolbar-dashboard > .small-action {
@@ -95,12 +104,35 @@
   white-space: normal !important;
 }
 
+.app-shell .module-planner .planner-detail-stack-dashboard {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  align-items: stretch !important;
+}
+
+.module-planner .planner-detail-stack-dashboard .planner-detail-panel.planner-selection-empty {
+  min-height: 0 !important;
+  align-items: flex-start;
+}
+
+@media (max-width: 1024px) {
+  .app-shell .module-planner .planner-detail-stack-dashboard {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+}
+
+@media (max-width: 900px) {
+  .module-planner .planner-summary-strip-dashboard {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
 .app-shell .module-planner .planner-main-grid-dashboard {
+  grid-auto-rows: auto !important;
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   grid-template-areas:
-    "overview tasks"
+    "progress tasks"
     "calendar calendar"
-    "activity meetings"
+    "weekly meetings"
     "timeline timeline"
     "recommendations recommendations" !important;
 }
@@ -259,7 +291,7 @@ body .focused-layout :is(.ai-queue-table.ai-call-queue .ai-call-queue-row, .ai-q
 
   .app-shell .module-planner .planner-main-grid-dashboard {
     grid-template-columns: minmax(0, 1fr) !important;
-    grid-template-areas: "overview" "tasks" "calendar" "activity" "meetings" "timeline" "recommendations" !important;
+    grid-template-areas: "progress" "tasks" "calendar" "weekly" "meetings" "timeline" "recommendations" !important;
   }
 
   .focused-layout :is(.ai-queue-table.ai-call-queue .ai-call-queue-row, .ai-queue-table.ai-screening-queue .ai-screening-queue-row) {

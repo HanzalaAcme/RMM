@@ -158,8 +158,8 @@ body .focused-layout[class*="module-pipeline"] .candidate-workspace > #pipeline-
 
 body .focused-layout.module-pipeline #pipeline-board > .panel-heading,
 body .focused-layout[class*="module-pipeline"] #pipeline-board > .panel-heading,
-body .focused-layout.module-pipeline #pipeline-board > .pipeline-filterbar,
-body .focused-layout[class*="module-pipeline"] #pipeline-board > .pipeline-filterbar,
+body .focused-layout.module-pipeline #pipeline-board > .pipeline-stage-filters,
+body .focused-layout[class*="module-pipeline"] #pipeline-board > .pipeline-stage-filters,
 body .focused-layout.module-pipeline #pipeline-board > .recruiter-scope-filter,
 body .focused-layout[class*="module-pipeline"] #pipeline-board > .recruiter-scope-filter {
   flex: 0 0 auto !important;

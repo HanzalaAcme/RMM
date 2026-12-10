@@ -61,7 +61,6 @@ import { displayRoleLabel } from "./utils/roleLabels.js";
 
 const rememberedStaffKey = "rmm_remembered_staff";
 const staffHandoffKey = "rmm_staff_handoff";
-const tabSessionKey = "rmm_tab_session_active";
 
 function readRememberedStaff() {
   try {
@@ -201,6 +200,9 @@ function parseAppRoute(pathname = window.location.pathname) {
   const parts = cleanPathname.split("/").filter(Boolean);
   if (parts[0] !== "app") return { module: "command", detailType: null, detailId: null };
   const module = parts[1] || "command";
+  if (module === "candidates" && parts[2] === "new" && parts.length === 3) {
+    return { module, view: "new", detailType: null, detailId: null };
+  }
   if (module === "pipeline" && parts[2] === "applications" && parts[3]) {
     return { module: "pipeline", detailType: "application", detailId: Number(parts[3]) };
   }
@@ -301,10 +303,10 @@ function slug(value) {
   return String(value).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "");
 }
 
-function AcmeLogo({ subtitle = "GLOBAL HUB", surface = "dark", fullBrand = false }) {
+function AcmeLogo({ subtitle = "GLOBAL HUB", surface = "dark", fullBrand = false, imageSrc = "/acme-global-logo.png" }) {
   return (
     <div className={cx("acme-logo", surface === "light" && "light", fullBrand && "full-brand")}>
-      <img className="acme-logo-image" src="/acme-global-logo.png" alt="ACME Global Hub" />
+      <img className="acme-logo-image" src={imageSrc} alt="ACME Global Hub" />
       {!fullBrand && (
         <div className="acme-logo-copy">
           <strong>ACME Global Hub</strong>
@@ -370,7 +372,6 @@ function LoginScreen({ onLogin, setupStatus, onSetupComplete }) {
       };
       window.localStorage.setItem(rememberedStaffKey, JSON.stringify(nextRememberedStaff));
       window.sessionStorage.removeItem(staffHandoffKey);
-      window.sessionStorage.setItem(tabSessionKey, "true");
       setRememberedStaff(nextRememberedStaff);
       onLogin(auth);
     } catch (err) {
@@ -407,7 +408,6 @@ function LoginScreen({ onLogin, setupStatus, onSetupComplete }) {
         method: "POST",
         body: JSON.stringify({ email: candidateEmail, otp })
       });
-      window.sessionStorage.setItem(tabSessionKey, "true");
       onLogin(auth);
     } catch (err) {
       setError(err.message);
@@ -425,7 +425,6 @@ function LoginScreen({ onLogin, setupStatus, onSetupComplete }) {
         method: "POST",
         body: JSON.stringify(setup)
       });
-      window.sessionStorage.setItem(tabSessionKey, "true");
       onSetupComplete(auth);
     } catch (err) {
       setError(err.message);
@@ -941,7 +940,7 @@ function Sidebar({ active, setActive, role, open = false, onClose = () => {} }) 
   return (
     <aside id="rmm-sidebar" className={cx("sidebar", open && "open")} aria-label="RMM navigation">
       <div className="brand">
-        <AcmeLogo fullBrand />
+        <AcmeLogo fullBrand imageSrc="/acme-sidebar-logo.png" />
         <button className="icon-button sidebar-close" type="button" onClick={onClose} title="Close navigation">
           <X size={18} />
         </button>
@@ -2799,14 +2798,8 @@ export default function App() {
           api("/api/auth/me")
         ]);
         setSetupStatus(setup);
-        const tabSessionActive = window.sessionStorage.getItem(tabSessionKey) === "true";
-        if (next.authenticated && !tabSessionActive) {
-          await api("/api/auth/logout", { method: "POST", body: JSON.stringify({}) });
-          setAuth({ authenticated: false });
-        } else {
-          setAuth(next);
-          if (next.authenticated) setRole(displayRoleLabel(next.role || "Recruiter"));
-        }
+        setAuth(next);
+        if (next.authenticated) setRole(displayRoleLabel(next.role || "Recruiter"));
       } catch {
         setAuth({ authenticated: false });
       } finally {
@@ -2841,17 +2834,17 @@ export default function App() {
   }, [auth?.authenticated, role]);
 
   useEffect(() => {
-    if (!auth?.authenticated || window.sessionStorage.getItem(tabSessionKey) !== "true") return undefined;
+    if (!auth?.authenticated) return undefined;
     let stopped = false;
     const heartbeat = async () => {
       try {
         const current = await api("/api/auth/me");
         if (!stopped && !current.authenticated) {
-          window.sessionStorage.removeItem(tabSessionKey);
+          clearApiSessionCache();
           setAuth({ authenticated: false });
         }
       } catch {
-        // A temporary network interruption should not erase an otherwise valid tab session.
+        // A temporary network interruption should not erase an otherwise valid server session.
       }
     };
     const timer = window.setInterval(heartbeat, 15_000);
@@ -2894,7 +2887,7 @@ export default function App() {
       await api("/api/auth/logout", { method: "POST", body: JSON.stringify({}) });
     } finally {
       window.sessionStorage.removeItem(staffHandoffKey);
-      window.sessionStorage.removeItem(tabSessionKey);
+      clearApiSessionCache();
       setAuth({ authenticated: false });
       setBootstrap(null);
       setDetail(null);
@@ -3373,6 +3366,16 @@ export default function App() {
     if (active === "candidates") {
       return (
         <CandidatesModuleInteractive
+          addingCandidate={routeState.view === "new"}
+          intelligencePanel={
+            <AiEnhancementPanel
+              moduleKey="candidates"
+              bootstrap={bootstrap}
+              moduleData={moduleData}
+              detail={detail}
+              onNavigate={navigateForRole}
+            />
+          }
           data={moduleData.candidates}
           loading={moduleLoading}
           role={role}
@@ -3604,7 +3607,7 @@ export default function App() {
         )}
       </>
     );
-  }, [active, auth?.actor?.id, bootstrap, dashboardPreferences, detail, detailLoading, filter, moduleData, moduleLoading, role, routeState.detailId, routeState.detailType, savedViews, search, selectedId]);
+  }, [active, auth?.actor?.id, bootstrap, dashboardPreferences, detail, detailLoading, filter, moduleData, moduleLoading, role, routeState.detailId, routeState.detailType, routeState.view, savedViews, search, selectedId]);
 
   if (isPublicClientPortal) {
     return (
@@ -3754,7 +3757,7 @@ export default function App() {
                   </ModuleErrorBoundary>
                 )}
               </div>
-              {!routeOnlyDetail && (!recruitmentServicesRouteKeys.has(active) || active === "recruitment-services") && (
+              {!routeOnlyDetail && active !== "candidates" && (!recruitmentServicesRouteKeys.has(active) || active === "recruitment-services") && (
                 <AiEnhancementPanel
                   moduleKey={active}
                   bootstrap={bootstrap}

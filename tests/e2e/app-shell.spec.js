@@ -64,9 +64,6 @@ async function authenticateStaff(page, role = "Admin") {
       sameSite: "Lax"
     }
   ]);
-  await page.addInitScript(() => {
-    window.sessionStorage.setItem("rmm_tab_session_active", "true");
-  });
   const response = await page.request.get(`${API_ORIGIN}/api/auth/me`, {
     headers: {
       cookie: `rmm_session=${encodeURIComponent(token)}`,
@@ -90,6 +87,36 @@ async function dismissOnboardingIfPresent(page) {
 test("loads the enterprise shell or secure setup screen", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("body")).toContainText(/ACME|Setup token|Talent command|Applicant Portal|Sign in to Recruitment Management/i);
+});
+
+test("staff opening a new tab keeps the shared session until explicit sign-out", async ({ page, context }) => {
+  expect(await authenticateStaff(page), "an authenticated staff fixture is required").toBe(true);
+  const session = (await context.cookies(WEB_ORIGIN)).find((cookie) => cookie.name === "rmm_session");
+  expect(session).toBeDefined();
+  const authWithOriginalSession = async () => {
+    const response = await page.request.get(API_ORIGIN + "/api/auth/me", {
+      headers: { cookie: "rmm_session=" + encodeURIComponent(session.value), "cache-control": "no-store" }
+    });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  };
+
+  await page.goto("/app/admin");
+  await expect(page.getByRole("heading", { name: "Super Admin Settings" })).toBeVisible();
+
+  const secondTab = await context.newPage();
+  await secondTab.goto("/app/admin");
+  await expect(secondTab.getByRole("heading", { name: "Super Admin Settings" })).toBeVisible({ timeout: 20000 });
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Super Admin Settings" })).toBeVisible();
+  expect((await authWithOriginalSession()).authenticated).toBe(true);
+
+  await secondTab.getByTitle(/^Signed in as /).click();
+  await secondTab.getByRole("button", { name: "Sign out", exact: true }).click();
+  await expect(secondTab).toHaveURL(/\/client-register\?view=employee-login$/);
+  expect((await authWithOriginalSession()).authenticated).toBe(false);
+
+  await expect(page.locator(".login-panel")).toBeVisible({ timeout: 25000 });
 });
 
 test("right-side workspace scrolls without clipping", async ({ page, viewport }) => {

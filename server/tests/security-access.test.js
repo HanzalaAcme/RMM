@@ -382,6 +382,7 @@ try {
   assert.equal(createdCandidateDetail.status, 200);
   const createdCandidateRecord = (await createdCandidateDetail.json()).record;
   assert.equal(createdCandidateRecord.documents.length, 1, "new candidate profile should show the uploaded CV");
+  assert.equal(createdCandidateRecord.ai_readout.profile_quality, "Resume attached", "candidate overview should reflect the linked CV");
   const createdDocumentView = await fetch(
     `http://127.0.0.1:${port}/api/candidate-documents/${createdCandidateRecord.documents[0].id}/view`,
     { headers: { cookie: recruiterCookie } }

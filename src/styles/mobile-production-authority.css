@@ -270,10 +270,7 @@ body {
     border-radius: 14px !important;
   }
 
-  .module-header h1,
-  .page-header h1,
-  .client-site-shell h1,
-  .client-portal-shell h1 {
+  .page-header h1 {
     font-size: clamp(30px, 9vw, 44px) !important;
     line-height: 1.02 !important;
   }

@@ -1,4 +1,4 @@
-import { ExternalLink } from "lucide-react";
+import { CalendarDays, ExternalLink } from "lucide-react";
 import StatusPill from "../../components/Common/StatusPill.jsx";
 
 function formatDateTime(value) {
@@ -22,10 +22,13 @@ function sourceLabel(sourceType) {
 export default function CalendarEventDrawer({ event, onEdit, onNavigate }) {
   if (!event) {
     return (
-      <aside className="panel planner-detail-panel">
-        <span>Selected calendar event</span>
-        <h2>No event selected</h2>
-        <p className="muted-copy">Select an event to see source, timing, owner, and related recruitment record.</p>
+      <aside className="panel planner-detail-panel planner-selection-empty">
+        <span className="planner-selection-icon" aria-hidden="true"><CalendarDays size={25} /></span>
+        <div className="planner-selection-copy">
+          <span>Selected calendar event</span>
+          <h2>No event selected</h2>
+          <p className="muted-copy">Select an event to see source, timing, owner, and related recruitment record.</p>
+        </div>
       </aside>
     );
   }

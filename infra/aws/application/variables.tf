@@ -61,9 +61,10 @@ variable "bedrock_model_id" {
   description = "Approved Bedrock Claude model or inference profile ID."
 }
 
-variable "bedrock_resume_model_id" {
+variable "textract_resume_bucket_name" {
   type        = string
-  description = "Approved Bedrock Nova Pro model or inference profile ID for CV extraction."
+  default     = ""
+  description = "Optional private, same-region S3 bucket for temporary Textract CV uploads."
 }
 
 variable "sagemaker_scoring_endpoint_name" {

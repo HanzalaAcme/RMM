@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
-import { ArrowRightLeft, BriefcaseBusiness, ClipboardList, Database, FileUp, Link2, Loader2, PhoneCall, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, Users, X } from "lucide-react";
+import { useEffect, useId, useMemo, useState } from "react";
+import { ArrowRightLeft, BriefcaseBusiness, ClipboardList, Database, FileUp, Link2, Loader2, PhoneCall, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, Users, X } from "lucide-react";
+import { z } from "zod";
 import EmptyModule from "../../components/Common/EmptyModule.jsx";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
@@ -53,10 +54,11 @@ const emptyCandidateForm = {
   source_ref: "",
   resume_file_name: "",
   pending_upload_id: null,
+  linkedin_url: "",
   current_company: "",
   current_designation: "",
   experience_years: "",
-  certifications: "",
+  certifications: [],
   summary: ""
 };
 
@@ -175,25 +177,39 @@ function textFromList(value) {
   return Array.isArray(value) ? value.filter(Boolean).join(", ") : String(value || "");
 }
 
-function formWithParsedResume(parsed = {}) {
+function validLinkedInProfile(value) {
+  try {
+    const url = new URL(value);
+    return ["https:", "http:"].includes(url.protocol)
+      && /(^|\.)linkedin\.com$/i.test(url.hostname)
+      && /^\/(?:in|pub)\/[^/]+/i.test(url.pathname)
+      && !url.username && !url.password ? url.href : "";
+  } catch {
+    return "";
+  }
+}
+
+function formWithParsedResume(current, parsed = {}) {
   return {
-    ...emptyCandidateForm,
-    full_name: parsed.full_name || "",
-    email: parsed.email || "",
-    phone: parsed.phone || "",
-    location: parsed.location || "",
-    work_auth: parsed.work_auth || emptyCandidateForm.work_auth,
-    notice_period_days: parsed.notice_period_days ?? emptyCandidateForm.notice_period_days,
-    current_ctc: parsed.current_ctc ?? "",
-    expected_ctc: parsed.expected_ctc ?? "",
-    skills: textFromList(parsed.skills),
-    resume_file_name: parsed.resume_file_name || "",
-    source_ref: parsed.resume_file_name || "",
-    current_company: parsed.current_company || "",
-    current_designation: parsed.current_designation || "",
-    experience_years: parsed.experience_years ?? "",
-    certifications: textFromList(parsed.certifications),
-    summary: parsed.summary || ""
+    ...current,
+    full_name: parsed.full_name || current.full_name,
+    email: parsed.email || current.email,
+    phone: parsed.phone || current.phone,
+    location: parsed.location || current.location,
+    work_auth: parsed.work_auth || current.work_auth,
+    notice_period_days: parsed.notice_period_days ?? current.notice_period_days,
+    current_ctc: parsed.current_ctc ?? current.current_ctc,
+    expected_ctc: parsed.expected_ctc ?? current.expected_ctc,
+    skills: textFromList(parsed.skills) || current.skills,
+    languages: textFromList(parsed.languages) || current.languages,
+    resume_file_name: parsed.resume_file_name || current.resume_file_name,
+    source_ref: parsed.resume_file_name || current.source_ref,
+    linkedin_url: validLinkedInProfile(parsed.linkedin_url) || validLinkedInProfile(current.linkedin_url),
+    current_company: parsed.current_company || current.current_company,
+    current_designation: parsed.current_designation || current.current_designation,
+    experience_years: parsed.experience_years ?? current.experience_years,
+    certifications: parsed.certifications?.length ? parsed.certifications : current.certifications,
+    summary: parsed.summary || current.summary
   };
 }
 
@@ -289,23 +305,12 @@ function CandidateSearchControls({ filters, setFilters, options, totalCount, res
   );
 }
 
-export function AddCandidateDialog({ open, onClose, onCreated, profileMode = false }) {
+export function CandidateIntakeForm({ onClose, onCreated, profileMode = false }) {
   const [form, setForm] = useState(emptyCandidateForm);
   const [busy, setBusy] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
-
-  useEffect(() => {
-    if (!open) return;
-    setForm(emptyCandidateForm);
-    setBusy(false);
-    setParsing(false);
-    setError("");
-    setMessage("");
-  }, [open]);
-
-  if (!open) return null;
 
   function updateField(key, value) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -322,18 +327,16 @@ export function AddCandidateDialog({ open, onClose, onCreated, profileMode = fal
       payload.append("resume", file);
       const result = await apiForm("/api/candidates/parse-resume", payload);
       setForm((current) => ({
-        ...current,
-        ...formWithParsedResume(result.parsed || {}),
+        ...formWithParsedResume(current, result.parsed),
         pending_upload_id: result.pending_upload_id || null
       }));
-      if (result.confidence === "needs_ai_ocr" || result.provider === "ai-required") {
-        setError(result.warning || "This CV could not be read cleanly. Upload a text-based PDF/DOCX or configure AI/OCR parsing before saving.");
+      if (result.warning) {
+        setError(result.warning);
       } else {
-        setMessage(`CV parsed with ${result.confidence || "review"} confidence using ${result.provider || "parser"}. Review fields before adding candidate.`);
+        setMessage("CV parsed. Review the filled-in details before saving.");
       }
     } catch (err) {
       setError(err.message || "CV could not be parsed. You can still add the candidate manually.");
-      setForm((current) => ({ ...current, resume_file_name: file.name, source_ref: file.name, pending_upload_id: null }));
     } finally {
       setParsing(false);
       event.target.value = "";
@@ -355,7 +358,7 @@ export function AddCandidateDialog({ open, onClose, onCreated, profileMode = fal
         experience_years: form.experience_years === "" ? null : Number(form.experience_years),
         skills: listFromText(form.skills),
         languages: listFromText(form.languages),
-        certifications: listFromText(form.certifications)
+        certifications: [...new Set(form.certifications.map((item) => item.trim()).filter(Boolean))]
       };
       const result = await api("/api/candidates", {
         method: "POST",
@@ -363,7 +366,7 @@ export function AddCandidateDialog({ open, onClose, onCreated, profileMode = fal
       });
       setMessage(`${result.candidate?.full_name || form.full_name} was added to the candidate queue.`);
       await onCreated?.(result.candidate);
-      onClose();
+      if (profileMode) onClose();
     } catch (err) {
       setError(err.message || "Candidate could not be added.");
     } finally {
@@ -372,57 +375,71 @@ export function AddCandidateDialog({ open, onClose, onCreated, profileMode = fal
   }
 
   return (
-    <div className="modal-backdrop candidate-add-backdrop" role="presentation" onClick={onClose}>
-      <form className="modal candidate-add-dialog" onSubmit={submitCandidate} onClick={(event) => event.stopPropagation()}>
-        <div className="candidate-add-head">
-          <div>
-            <span>{profileMode ? "Shared profile intake" : "Candidate intake"}</span>
-            <h2>{profileMode ? "Add profile" : "Add new candidate"}</h2>
-            <p>Upload a CV to prefill fields or enter the profile manually. The completed profile and its document will be stored in the shared candidate directory.</p>
-          </div>
-          <button className="icon-button" type="button" onClick={onClose} aria-label="Close add candidate"><X size={18} /></button>
+    <form className="panel candidate-add-page" onSubmit={submitCandidate}>
+      <div className="candidate-add-head">
+        <div>
+          <span>{profileMode ? "Shared profile intake" : "Candidate intake"}</span>
+          <h2>{profileMode ? "Add profile" : "Add new candidate"}</h2>
+          <p>Upload a CV to prefill fields or enter the profile manually. The completed profile and its document will be stored in the shared candidate directory.</p>
         </div>
+        <button className="icon-button" type="button" onClick={onClose} disabled={busy} aria-label={profileMode ? "Back to Add Profiles" : "Back to Candidates"}><X size={18} /></button>
+      </div>
 
-        <div className="candidate-add-body">
-          {error && <div className="error-banner">{error}</div>}
-          {message && <div className="success-banner">{message}</div>}
+      <div className="candidate-add-body" aria-busy={parsing}>
+        {error && <div className="error-banner">{error}</div>}
+        {message && <div className="success-banner" role="status">{message}</div>}
 
-          <label className="candidate-cv-drop">
-            <FileUp size={20} />
-            <span>{parsing ? "Parsing CV..." : form.resume_file_name || "Upload CV to prefill candidate details"}</span>
-            <input type="file" accept=".pdf,.doc,.docx" onChange={parseResume} disabled={parsing || busy} />
-          </label>
+        <label className="candidate-cv-drop">
+          <FileUp size={20} />
+          <span><strong>Upload CV</strong><small>{parsing ? "Parsing CV…" : form.resume_file_name || "PDF, DOC, or DOCX. Review details after auto-fill."}</small></span>
+          <input type="file" aria-label="Upload CV" accept=".pdf,.doc,.docx" onChange={parseResume} disabled={parsing || busy} />
+        </label>
 
-          <div className="candidate-add-grid">
-            <label><span>Profile type</span><select required value={form.profile_type} onChange={(event) => updateField("profile_type", event.target.value)}><option>Candidate</option><option>Specialist</option><option>Consultant</option><option>Contractor</option><option>Executive</option><option>Intern / Graduate</option><option>Future talent</option></select></label>
-            <label><span>Full name</span><input required value={form.full_name} onChange={(event) => updateField("full_name", event.target.value)} /></label>
-            <label><span>Email</span><input type="email" value={form.email} onChange={(event) => updateField("email", event.target.value)} /></label>
-            <label><span>Phone</span><input value={form.phone} onChange={(event) => updateField("phone", event.target.value)} /></label>
-            <label><span>Location</span><input required value={form.location} onChange={(event) => updateField("location", event.target.value)} /></label>
-            <label><span>Work authorization</span><input required value={form.work_auth} onChange={(event) => updateField("work_auth", event.target.value)} /></label>
-            <label><span>Notice days</span><input type="number" min="0" max="365" value={form.notice_period_days} onChange={(event) => updateField("notice_period_days", event.target.value)} /></label>
-            <label><span>Current company</span><input value={form.current_company} onChange={(event) => updateField("current_company", event.target.value)} /></label>
-            <label><span>Current designation</span><input value={form.current_designation} onChange={(event) => updateField("current_designation", event.target.value)} /></label>
-            <label><span>Experience years</span><input type="number" min="0" max="60" step="0.5" value={form.experience_years} onChange={(event) => updateField("experience_years", event.target.value)} /></label>
-            <label><span>Expected CTC</span><input type="number" min="0" value={form.expected_ctc} onChange={(event) => updateField("expected_ctc", event.target.value)} /></label>
-            <label><span>Currency</span><input value={form.currency} maxLength={3} onChange={(event) => updateField("currency", event.target.value.toUpperCase())} /></label>
-            <label><span>Source</span><select value={form.source} onChange={(event) => updateField("source", event.target.value)}><option>Recruiter upload</option><option>Referral</option><option>Agency</option><option>Walk-in</option><option>LinkedIn</option><option>Direct sourcing</option></select></label>
-            <label className="candidate-add-wide"><span>Skills</span><input value={form.skills} onChange={(event) => updateField("skills", event.target.value)} placeholder="Comma separated skills" /></label>
-            <label className="candidate-add-wide"><span>Languages</span><input value={form.languages} onChange={(event) => updateField("languages", event.target.value)} placeholder="English, Arabic" /></label>
-            <label className="candidate-add-wide"><span>Certifications</span><input value={form.certifications} onChange={(event) => updateField("certifications", event.target.value)} placeholder="Comma separated certifications" /></label>
-            <label className="candidate-add-wide"><span>Summary</span><textarea value={form.summary} onChange={(event) => updateField("summary", event.target.value)} rows={4} /></label>
-          </div>
+        <div className="candidate-add-grid">
+          <label><span>Profile type</span><select required value={form.profile_type} onChange={(event) => updateField("profile_type", event.target.value)}><option>Candidate</option><option>Specialist</option><option>Consultant</option><option>Contractor</option><option>Executive</option><option>Intern / Graduate</option><option>Future talent</option></select></label>
+          <label><span>Full name</span><input required value={form.full_name} onChange={(event) => updateField("full_name", event.target.value)} /></label>
+          <label><span>Email</span><input type="email" value={form.email} onChange={(event) => updateField("email", event.target.value)} /></label>
+          <label><span>Phone</span><input value={form.phone} onChange={(event) => updateField("phone", event.target.value)} /></label>
+          <label><span>Location</span><input required value={form.location} onChange={(event) => updateField("location", event.target.value)} /></label>
+          <label><span>Work authorization</span><input required value={form.work_auth} onChange={(event) => updateField("work_auth", event.target.value)} /></label>
+          <label><span>Notice days</span><input type="number" min="0" max="365" value={form.notice_period_days} onChange={(event) => updateField("notice_period_days", event.target.value)} /></label>
+          <label><span>LinkedIn URL (optional)</span><input type="url" name="linkedin_url" autoComplete="off" value={form.linkedin_url} onChange={(event) => updateField("linkedin_url", event.target.value)} placeholder="https://www.linkedin.com/in/your-profile" maxLength={500} /></label>
+          <label><span>Current company</span><input value={form.current_company} onChange={(event) => updateField("current_company", event.target.value)} /></label>
+          <label><span>Current designation</span><input value={form.current_designation} onChange={(event) => updateField("current_designation", event.target.value)} /></label>
+          <label><span>Experience years</span><input type="number" min="0" max="60" step="0.5" value={form.experience_years} onChange={(event) => updateField("experience_years", event.target.value)} /></label>
+          <label><span>Expected CTC</span><input type="number" min="0" value={form.expected_ctc} onChange={(event) => updateField("expected_ctc", event.target.value)} /></label>
+          <label><span>Currency</span><input value={form.currency} maxLength={3} onChange={(event) => updateField("currency", event.target.value.toUpperCase())} /></label>
+          <label><span>Source</span><select value={form.source} onChange={(event) => updateField("source", event.target.value)}><option>Recruiter upload</option><option>Referral</option><option>Agency</option><option>Walk-in</option><option>LinkedIn</option><option>Direct sourcing</option></select></label>
+          <label className="candidate-add-wide"><span>Skills</span><input value={form.skills} onChange={(event) => updateField("skills", event.target.value)} placeholder="Comma separated skills" /></label>
+          <label className="candidate-add-wide"><span>Languages</span><input value={form.languages} onChange={(event) => updateField("languages", event.target.value)} placeholder="English, Arabic" /></label>
+          <fieldset className="candidate-add-wide candidate-certifications">
+            <legend>Certifications</legend>
+            {form.certifications.map((certification, index) => (
+              <div className="candidate-certification-row" key={index}>
+                <input
+                  aria-label={"Certification " + (index + 1)}
+                  value={certification}
+                  maxLength={120}
+                  placeholder="Enter certification name"
+                  onChange={(event) => updateField("certifications", form.certifications.map((item, position) => position === index ? event.target.value : item))}
+                />
+                <button className="secondary-button" type="button" aria-label={"Remove certification " + (index + 1)} onClick={() => updateField("certifications", form.certifications.filter((_, position) => position !== index))}>Remove</button>
+              </div>
+            ))}
+            <button className="secondary-button" type="button" onClick={() => updateField("certifications", [...form.certifications, ""])}><Plus size={16} /> Add certification</button>
+          </fieldset>
+          <label className="candidate-add-wide"><span>Summary</span><textarea value={form.summary} onChange={(event) => updateField("summary", event.target.value)} rows={4} /></label>
         </div>
+      </div>
 
-        <div className="candidate-add-actions">
-          <button className="secondary-button" type="button" onClick={onClose} disabled={busy}>Cancel</button>
-          <button className="primary-button" type="submit" disabled={busy || parsing}>
-            {busy ? <Loader2 className="spin" size={16} /> : <Plus size={16} />}
-            {profileMode ? "Store profile" : "Add candidate"}
-          </button>
-        </div>
-      </form>
-    </div>
+      <div className="candidate-add-actions">
+        <button className="secondary-button" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+        <button className="primary-button" type="submit" disabled={busy || parsing}>
+          {busy ? <Loader2 className="spin" size={16} /> : <Plus size={16} />}
+          {profileMode ? "Store profile" : "Add candidate"}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -696,9 +713,12 @@ function CandidateDirectoryCard({ candidate, selected, onSelect, onNavigate, onA
       {onBulkSelect && <label className="candidate-bulk-check"><input type="checkbox" checked={bulkSelected} onChange={(event) => onBulkSelect(candidate.id, event.target.checked)} /> Select</label>}
       <button className="candidate-directory-main" type="button" onClick={() => onSelect(candidate.id)}>
         <div className="candidate-card-head">
-          <div>
-            <strong>{candidate.full_name}</strong>
-            <small>{candidate.location} - {candidate.work_auth}</small>
+          <div className="candidate-directory-identity">
+            <div className="candidate-directory-avatar" aria-hidden="true"><UserRound size={20} /></div>
+            <div>
+              <strong>{candidate.full_name}</strong>
+              <small>{[candidate.location, candidate.work_auth].filter(Boolean).join(" · ") || "Location and work authorization not set"}</small>
+            </div>
           </div>
           <StatusPill value={workflowControl.status || candidate.screening_status || (candidate.consent_flag ? "Active" : "Pending")} />
         </div>
@@ -720,7 +740,7 @@ function CandidateDirectoryCard({ candidate, selected, onSelect, onNavigate, onA
           </div>
         </div>
         <div className="tag-row candidate-card-tags">
-          {(candidate.skills || []).slice(0, 3).map((skill) => <em key={skill}>{skill}</em>)}
+          {(candidate.skills || []).map((skill) => <em key={skill}>{skill}</em>)}
         </div>
       </button>
       {actionLocked && <div className="candidate-workflow-lock" role="status"><strong>Actions locked</strong><span>{lockReason}</span></div>}
@@ -734,7 +754,23 @@ function CandidateDirectoryCard({ candidate, selected, onSelect, onNavigate, onA
   );
 }
 
-function DuplicateChecker({ role, selectedCandidate }) {
+const duplicateEmailSchema = z.string().email();
+const duplicateFields = [
+  { name: "full_name", label: "Full name", type: "text", autoComplete: "name" },
+  { name: "email", label: "Email (optional)", type: "email", autoComplete: "email" },
+  { name: "phone", label: "Phone (optional)", type: "tel", autoComplete: "tel" }
+];
+
+function duplicateRequestError(status) {
+  if (status === 401) return "Your session has expired. Sign in again to check for duplicates.";
+  if (status === 403) return "You don’t have permission to check for duplicates. Ask your administrator for access.";
+  if (status === 400 || status === 422) return "The server rejected these details. Review the name, email, and phone, then try again.";
+  if (status === 429) return "Too many checks were submitted. Wait a moment and try again.";
+  return "The duplicate check couldn’t finish. Check your connection and try again.";
+}
+
+function DuplicateChecker({ selectedCandidate }) {
+  const fieldId = useId();
   const blankForm = { candidate_id: "", full_name: "", email: "", phone: "" };
   const formFromCandidate = (candidate) => ({
     candidate_id: candidate?.id || "",
@@ -745,20 +781,53 @@ function DuplicateChecker({ role, selectedCandidate }) {
   const [form, setForm] = useState(() => formFromCandidate(selectedCandidate));
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState({});
+  const [requestError, setRequestError] = useState("");
 
   useEffect(() => {
     setForm(formFromCandidate(selectedCandidate));
     setResult(null);
+    setFieldErrors({});
+    setRequestError("");
   }, [selectedCandidate?.id]);
+
+  function changeField(event) {
+    const { name, value } = event.target;
+    setForm((current) => ({ ...current, [name]: value }));
+    setFieldErrors((current) => ({ ...current, [name]: undefined }));
+    setRequestError("");
+    setResult(null);
+  }
 
   async function submit(event) {
     event.preventDefault();
+    if (busy) return;
+    const { full_name, email, phone } = form;
+    const values = { full_name: full_name.trim(), email: email.trim(), phone: phone.trim() };
+    const errors = {};
+    if (values.full_name.length < 2) errors.full_name = "Enter a full name with at least 2 characters.";
+    if (values.email && !duplicateEmailSchema.safeParse(values.email).success) {
+      errors.email = "Enter a valid email address, such as name@example.com.";
+    }
+    if (values.phone && (!/^\+?[\d\s().-]+$/.test(values.phone) || !/^\d{7,15}$/.test(values.phone.replace(/\D/g, "")))) {
+      errors.phone = "Enter 7 to 15 digits. You can include a country code and separators.";
+    }
+    setFieldErrors(errors);
+    setRequestError("");
+    setResult(null);
+    const firstInvalid = Object.keys(errors)[0];
+    if (firstInvalid) {
+      event.currentTarget.elements.namedItem(firstInvalid)?.focus();
+      return;
+    }
     setBusy(true);
     try {
-      setResult(await api(`/api/candidates/detect-duplicates`, {
+      setResult(await api("/api/candidates/detect-duplicates", {
         method: "POST",
-        body: JSON.stringify({ ...form, candidate_id: form.candidate_id || undefined })
+        body: JSON.stringify({ ...values, candidate_id: form.candidate_id || undefined })
       }));
+    } catch (error) {
+      setRequestError(duplicateRequestError(error.status));
     } finally {
       setBusy(false);
     }
@@ -774,21 +843,42 @@ function DuplicateChecker({ role, selectedCandidate }) {
         </div>
         {selectedCandidate && <StatusPill value="Selected profile" />}
       </div>
-      <form onSubmit={submit} className="duplicate-form">
-        <input value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} placeholder="Full name" />
-        <input value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="Email" />
-        <input value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} placeholder="Phone" />
+      <form onSubmit={submit} className="duplicate-form" noValidate>
+        {duplicateFields.map(({ name, label, type, autoComplete }) => {
+          const errorId = fieldId + "-" + name + "-error";
+          return (
+            <label className="duplicate-field" key={name}>
+              <span>{label}</span>
+              <input
+                name={name}
+                type={type}
+                autoComplete={autoComplete}
+                value={form[name]}
+                onChange={changeField}
+                required={name === "full_name"}
+                minLength={name === "full_name" ? 2 : undefined}
+                disabled={busy}
+                aria-invalid={Boolean(fieldErrors[name])}
+                aria-describedby={fieldErrors[name] ? errorId : undefined}
+              />
+              {fieldErrors[name] && <small className="field-error" id={errorId} role="alert">{fieldErrors[name]}</small>}
+            </label>
+          );
+        })}
         <button type="submit" className="primary-button" disabled={busy}>
           {busy ? <Loader2 className="spin" size={16} /> : <ShieldCheck size={16} />}
-          Check
+          {busy ? "Checking…" : "Check"}
         </button>
-        <button type="button" className="secondary-button" onClick={() => {
+        <button type="button" className="secondary-button" disabled={busy} onClick={() => {
           setForm(selectedCandidate ? formFromCandidate(selectedCandidate) : blankForm);
           setResult(null);
+          setFieldErrors({});
+          setRequestError("");
         }}>
           {selectedCandidate ? "Use selected" : "Clear"}
         </button>
       </form>
+      {requestError && <p className="error-banner duplicate-request-error" role="alert">{requestError}</p>}
       {result && (
         <div className="duplicate-result">
           <StatusPill value={result.policy.includes("Block") ? "At Risk" : result.matches.length ? "Pending" : "Healthy"} />
@@ -913,7 +1003,7 @@ function CandidatesModule({ data, loading, role, search }) {
         description="Review candidate profiles, protect PII by role, run duplicate checks, and track every application tied to a person."
       />
       <div className="module-grid">
-        <DuplicateChecker role={role} />
+        <DuplicateChecker />
         <AiCvRanker candidates={allCandidates} />
       </div>
       <section className="panel">
@@ -962,9 +1052,8 @@ function CandidatesModule({ data, loading, role, search }) {
   );
 }
 
-export default function CandidatesModuleInteractive({ data, loading, role, search, onNavigate, onApplicationTransition, onCandidateCreated, requisitions = [], onAttachCandidate }) {
+export default function CandidatesModuleInteractive({ data, loading, role, search, onNavigate, onApplicationTransition, onCandidateCreated, requisitions = [], onAttachCandidate, intelligencePanel, addingCandidate }) {
   const [filters, setFilters] = useState(defaultCandidateFilters);
-  const [addingCandidate, setAddingCandidate] = useState(false);
   const [aiQueueFeedback, setAiQueueFeedback] = useState(null);
   const [selectedCandidateIds, setSelectedCandidateIds] = useState(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -985,6 +1074,18 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
       setBulkBusy(false);
     }
   }
+  if (addingCandidate) {
+    return (
+      <CandidateIntakeForm
+        onClose={() => onNavigate("/app/candidates")}
+        onCreated={async (candidate) => {
+          await onCandidateCreated?.(candidate);
+          onNavigate(candidate?.id ? "/app/candidates/" + candidate.id : "/app/candidates");
+        }}
+      />
+    );
+  }
+
   return (
     <>
       <ModuleHeader
@@ -992,19 +1093,11 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
         title="Candidate Management"
         description="Click any candidate to open a detailed recruitment profile with applications, skills, source, consent, and AI next-step guidance."
         action={
-          <button className="primary-button" type="button" onClick={() => setAddingCandidate(true)}>
+          <button className="primary-button" type="button" onClick={() => onNavigate("/app/candidates/new")}>
             <Plus size={16} />
             Add candidate
           </button>
         }
-      />
-      <AddCandidateDialog
-        open={addingCandidate}
-        onClose={() => setAddingCandidate(false)}
-        onCreated={async (candidate) => {
-          await onCandidateCreated?.(candidate);
-          if (candidate?.id) onNavigate?.(`/app/candidates/${candidate.id}`);
-        }}
       />
       {aiQueueFeedback && (
         <div className={`candidate-handoff-toast ${aiQueueFeedback.type === "error" ? "error" : "success"}`} role="status" aria-live="polite">
@@ -1013,10 +1106,6 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
           {aiQueueFeedback.detail ? <small>{aiQueueFeedback.detail}</small> : null}
         </div>
       )}
-      <div className="module-grid">
-        <DuplicateChecker role={role} selectedCandidate={null} />
-        <AiCvRanker candidates={allCandidates} onNavigate={onNavigate} />
-      </div>
       <div className="candidate-workspace candidate-directory-workspace">
         <section className="panel candidate-directory-panel candidate-directory-lock" id="candidate-directory" data-action-target="candidate-directory" tabIndex={-1}>
           <div className="panel-heading">
@@ -1049,8 +1138,8 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
           {candidates.length === 0 ? (
             <EmptyModule
               icon={Users}
-              title="No candidate records"
-              copy="Candidates will appear here after your real career site, agency submissions, referrals, or import pipeline begins writing to the database."
+              title={allCandidates.length ? "No matching candidates" : "No candidate records"}
+              copy={allCandidates.length ? "Try a different search or reset the filters." : "Add a candidate or upload a CV to start building the directory."}
             />
           ) : (
             <div className="candidate-directory-list">
@@ -1083,6 +1172,11 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
             </div>
           )}
         </section>
+      </div>
+      {intelligencePanel}
+      <div className="module-grid">
+        <DuplicateChecker />
+        <AiCvRanker candidates={allCandidates} onNavigate={onNavigate} />
       </div>
     </>
   );

@@ -107,10 +107,12 @@ export function createWorkspaceRouter({
     const candidate = candidateRows(role).find((item) => Number(item.id) === Number(candidateId));
     if (!candidate) return null;
     const applicationIds = (candidate.applications || []).map((item) => Number(item.id));
+    const documents = all("SELECT * FROM candidate_documents WHERE candidate_id = ? ORDER BY created_at DESC", candidateId);
+    const hasResume = documents.some(({ category }) => /^(resume|cv)$/i.test(category?.trim() || ""));
     return {
       ...candidate,
       consents: all("SELECT * FROM candidate_consents WHERE candidate_id = ? ORDER BY captured_at DESC", candidateId),
-      documents: all("SELECT * FROM candidate_documents WHERE candidate_id = ? ORDER BY created_at DESC", candidateId),
+      documents,
       applications_detail: applicationIds.map((id) => applicationContext(id, role)).filter(Boolean),
       interviews: interviewRows(role).filter((row) => applicationIds.includes(Number(row.application_id))),
       offers: offerRows(role).filter((row) => applicationIds.includes(Number(row.application_id))),
@@ -121,7 +123,7 @@ export function createWorkspaceRouter({
         protected_fields: "Excluded from ranking"
       },
       ai_readout: {
-        profile_quality: candidate.resume_blob_id ? "Resume attached" : "Resume not attached",
+        profile_quality: hasResume ? "Resume attached" : "Resume not attached",
         consent_ready: candidate.consent_flag ? "Consent captured" : "Consent missing",
         active_applications: applicationIds.length
       },

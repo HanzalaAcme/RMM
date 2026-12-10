@@ -3217,17 +3217,8 @@ function answerAiScreeningFaq(application, message = "") {
 async function extractResumeTextFromUpload(file) {
   try {
     return await extractResumeText(file);
-  } catch (extractionError) {
-    try {
-      const { createTextractProvider } = await import("./providers/ai/aws-ai.providers.js");
-      const textract = createTextractProvider({ env: process.env });
-      if (!textract) return "";
-      const buffer = file.buffer || readFileSync(file.path);
-      const result = await textract.extractText({ bytes: buffer });
-      return result.text || "";
-    } catch {
-      return "";
-    }
+  } catch {
+    return "";
   }
 }
 

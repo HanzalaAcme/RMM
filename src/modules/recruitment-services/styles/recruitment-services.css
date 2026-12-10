@@ -1328,6 +1328,35 @@
   outline: none;
 }
 
+.rs-foundation-column:has(.rs-compact-filter) {
+  container: requirement-filters / inline-size;
+}
+
+@container requirement-filters (max-width: 600px) {
+  .rs-card-header:has(.rs-compact-filter) {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .rs-column-header-actions:has(.rs-compact-filter) {
+    align-items: flex-end;
+    flex-wrap: wrap;
+  }
+
+  .rs-compact-filter {
+    align-items: stretch;
+    flex: 1 1 160px;
+    flex-direction: column;
+  }
+
+  .rs-compact-filter select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
 .rs-column-search {
   display: grid;
   gap: 7px;

@@ -527,7 +527,7 @@ function AddCandidateDrawer({ detail, open, onClose, onCreateAndAttach, busy }) 
           <section className="candidate-drawer-section">
             <div className="candidate-section-title">
               <h3>Upload Resume</h3>
-              <span>PDF, DOC, DOCX. Parsed fields stay editable.</span>
+              <span>PDF, DOC, or DOCX. Parsed fields stay editable.</span>
             </div>
             <label
               className={cx("candidate-upload-zone", dragging && "dragging")}

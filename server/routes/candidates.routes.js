@@ -1,13 +1,8 @@
 import { readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import express from "express";
-import mammoth from "mammoth";
-import OpenAI from "openai";
 import { z } from "zod";
-import { bedrockConfig, resumeBedrockEnvironment } from "../ai/bedrock-config.js";
-import { openAiConfig } from "../ai/openai-config.js";
-import { createBedrockAiProvider } from "../providers/ai/bedrock.provider.js";
-import { createTextractProvider } from "../providers/ai/aws-ai.providers.js";
+import mammoth from "mammoth";
 
 const commonResumeSkills = [
   "SQL", "Power BI", "D365 FO", "Procure-to-pay", "UAT", "Arabic documentation",
@@ -168,17 +163,6 @@ function cleanupNameCandidate(value = "") {
     .trim();
 }
 
-function inferCandidateNameFromFileName(fileName = "") {
-  const base = path.basename(String(fileName), path.extname(String(fileName)))
-    .replace(/(?:^|[\s_.-])(resume|cv|curriculum|vitae|profile|copy|final|updated|latest)(?=$|[\s_.-])/gi, " ")
-    .replace(/[_.-]+/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
-  const words = base.split(" ").filter(Boolean);
-  if (words.length < 2 || words.length > 6 || words.some((word) => !/^[\p{L}\p{M}.'â€™-]{2,}$/u.test(word))) return "";
-  return words.map((word) => word.charAt(0).toLocaleUpperCase() + word.slice(1).toLocaleLowerCase()).join(" ");
-}
-
 function inferCandidateName(text, fileName) {
   const resumeFor = firstMatch(text, [
     /(?:^|\n)\s*(?:[A-Za-z]+\s+)?(?:resume|cv|curriculum\s+vitae)\s+(?:for|of)\s+([A-Za-z][A-Za-z0-9.' -]{2,80})(?:\n|$)/i
@@ -223,15 +207,91 @@ function inferCandidateName(text, fileName) {
 
 function inferSkills(text, requiredSkills = []) {
   const section = firstMatch(text, [
-    /(?:^|\n)\s*(?:Skills|Technical Skills|Core Skills|Skill Set)\s*[:\-]?\s*([\s\S]{0,500}?)(?:\n\s*(?:Experience|Certifications|Education|Summary|Projects|Employment)\b|$)/i
+    /(?:^|\n)[ \t]*(?:Technical Skills|Core Skills|Skills|Skill Set|Technologies|Programming Languages|Programming Skills)[ \t]*[:：–—-]?[ \t]*([\s\S]{0,1000}?)(?=\n[ \t]*(?:Internship(?:s| Experience)?|Work Experience|Professional Experience|Experience|Certifications|Education|Summary|Projects|Employment)\b|$)/i
   ]);
   const sectionSkills = section
-    ? section.split(/[,;|•\n]/).map((skill) => skill.trim()).filter((skill) => skill.length > 1 && skill.length < 80)
-    : [];
+    .replace(/\b(?:programming(?: languages)?|languages|core skills|web(?: technologies)?|frontend|front-end|backend|back-end|databases|tools|frameworks)\s*[:：]\s*/gi, ",")
+    .split(/[,;|•\n]/)
+    .map((skill) => skill.trim())
+    .filter((skill) => skill.length < 80 && (skill.length > 1 || /^C$/i.test(skill)));
+
+  const technicalSkills = text.match(/(?<![\p{L}\p{N}_+#])(?:Python|JavaScript|Java|C\+\+|HTML(?:5)?|CSS(?:3)?)(?![\p{L}\p{N}_+#])/giu) || [];
+  const standaloneC = /(?:[,;|][ \t]*C[ \t]*(?=[,;|]|$)|\bC[ \t]*[,;/][ \t]*C\+\+)/im.test(text) ? ["C"] : [];
   const haystack = text.toLowerCase();
   const dictionarySkills = uniqueList([...requiredSkills, ...commonResumeSkills])
     .filter((skill) => haystack.includes(String(skill).toLowerCase()));
-  return uniqueList([...dictionarySkills, ...sectionSkills]).slice(0, 18);
+  const skills = new Map();
+  for (const skill of [...sectionSkills, ...technicalSkills, ...standaloneC, ...dictionarySkills]) {
+    const key = skill.toLowerCase();
+    if (!skills.has(key)) skills.set(key, skill);
+  }
+  return [...skills.values()].slice(0, 18);
+}
+
+function inferResumeLocation(text) {
+  const labels = "(?:current[ \\t]+(?:location|address|city|residence)|present[ \\t]+address|residential[ \\t]+address|contact[ \\t]+address|location|address|city|based[ \\t]+in)";
+  const labelled = firstMatch(text, [
+    new RegExp(`(?:^|[\\n|•·])[ \\t]*${labels}[ \\t]*[:：–—-][ \\t]*(?:\\n[ \\t]*)?([^\\n|•·]{2,160})`, "i"),
+    new RegExp(`(?:^|\\n)[ \\t]*${labels}[ \\t]*\\n[ \\t]*([^\\n|•·]{2,160})`, "i"),
+    /(?:^|\n)[ \t]*(?:current[ \t]+location|location|address|city)[ \t]+([^\n|•·]{2,160})/i,
+    /(?:^|\n)[ \t]*(?:currently[ \t]+)?based[ \t]+in[ \t]+([^\n|•·]{2,160})/i
+  ]);
+  if (labelled && !/[@]|https?:|^(?:email|phone|mobile|experience|skills|education|summary)\b/i.test(labelled)) {
+    return labelled;
+  }
+
+  const lines = text.split("\n").slice(0, 14);
+  const sectionStart = lines.findIndex((line) => /^(?:professional summary|summary|profile summary|objective|(?:work|professional) experience|experience|employment(?: history)?|education|(?:technical )?skills|projects|certifications)\b/i.test(line));
+  const header = sectionStart < 0 ? lines : lines.slice(0, sectionStart);
+  const contact = header.findIndex((line) => /@|\+?\d[\d .()-]{7,}\d/.test(line));
+  const contactLines = contact < 0 ? header : header.slice(Math.max(0, contact - 2), contact + 4);
+  const region = /^(?:(?:[\p{L}\p{M}.'’ -]+,\s*){1,2})?(?:India|Pakistan|Bangladesh|Sri Lanka|Nepal|Philippines|United Arab Emirates|UAE|Saudi Arabia|KSA|Qatar|Oman|Bahrain|Kuwait|United Kingdom|UK|United States|USA|Canada|Australia|Singapore)$/iu;
+  const cityAndRegion = /^(?:[\p{L}\p{M}.'’ -]{2,45},\s*){1,2}(?:[A-Z]{2}|[\p{Lu}][\p{L}\p{M}.'’ -]{2,32})(?:\s+\d{4,10})?$/u;
+  const gccCity = /^(?:Abu Dhabi|Dubai|Doha|Riyadh|Jeddah|Sharjah)$/i;
+
+  for (const line of contactLines) {
+    for (const part of line.split(/[|•·]/)) {
+      const value = part.trim();
+      if (region.test(value) || gccCity.test(value) || (contact >= 0 && cityAndRegion.test(value))) return value;
+    }
+  }
+  return "";
+}
+
+function inferCurrentCompany(text) {
+  const labelled = firstMatch(text, [
+    /^(?:current[ \t]+)?(?:company(?: name)?|employer(?: name)?|organi[sz]ation(?: name)?)[ \t]*(?:[:：–—-][ \t]*|\n[ \t]*)([^\n]{2,120})/im
+  ]);
+  const companyName = /^([\p{L}\p{N}][\p{L}\p{M}\p{N} &().’\x27/-]{1,100}?[ \t]+(?:pvt\.?[ \t]+ltd\.?|private[ \t]+limited|llp\.?|llc\.?|inc\.?|limited|ltd\.?))(?=[ \t]*(?:,|$))/iu;
+  if (labelled && !/^(?:n\/?a|none|not (?:available|specified|applicable)|[-–—])$/i.test(labelled)) {
+    return labelled.match(companyName)?.[1] || labelled;
+  }
+
+  const workHistory = firstMatch(text, [
+    /^(?:(?:professional|work|employment)[ \t]+experience|employment history|work history|experience)[ \t]*[:：]?[ \t]*\n([\s\S]+?)(?=\n[ \t]*(?:education|technical skills|skills|projects|certifications|internships?)(?:[ \t]+experience)?[ \t]*(?:[:：]|\n|$)|(?![\s\S]))/im
+  ]);
+  const current = firstMatch(workHistory, [
+    /^.{2,100}?[ \t]+(?:at|@)[ \t]+([^\n|]{2,120}?)(?=[ \t]*(?:\||,|\n|[–—])[ \t]*(?:[A-Za-z]{3,9}[ \t]+)?(?:19|20)\d{2}[ \t]*[-–—][ \t]*(?:present|current|now|ongoing)\b)/im,
+    /^.{2,100}?\|[ \t]*([^\n|]{2,120}?)[ \t]*(?:\||\n)[ \t]*(?:[A-Za-z]{3,9}[ \t]+)?(?:19|20)\d{2}[ \t]*[-–—][ \t]*(?:present|current|now|ongoing)\b/im
+  ]);
+  if (current) return current.match(companyName)?.[1] || current;
+
+  const employerText = workHistory || text;
+  if (/\b(?:19|20)\d{2}[ \t]*[-–—][ \t]*(?:[\p{L}]{3,9}[ \t]+)?(?:19|20)\d{2}\b/iu.test(employerText)) return "";
+  const candidates = uniqueList(employerText.split("\n").map((line) => line.trim().match(companyName)?.[1] || ""));
+  return candidates.length === 1 ? candidates[0] : "";
+}
+
+function linkedInProfileUrl(value) {
+  const candidate = value.trim();
+  if (!candidate) return "";
+  const url = URL.parse(/^https?:\/\//i.test(candidate) ? candidate : "https://" + candidate);
+  return url && ["https:", "http:"].includes(url.protocol)
+    && /(^|\.)linkedin\.com$/i.test(url.hostname)
+    && /^\/(?:in|pub)\/[^/]+/i.test(url.pathname)
+    && !url.username && !url.password
+    ? url.href
+    : "";
 }
 
 export function parseResumeText(text, fileName, requiredSkills = []) {
@@ -256,19 +316,19 @@ export function parseResumeText(text, fileName, requiredSkills = []) {
     /expected\s*ctc\D{0,30}([\d,]+(?:\.\d+)?)/i,
     /expected\s*salary\D{0,30}([\d,]+(?:\.\d+)?)/i
   ]));
-  const currentCompany = firstSectionLine(cleaned, ["Current Company", "Company", "Employer", "Current Employer"]);
+  const currentCompany = inferCurrentCompany(cleaned);
   const currentDesignation = firstSectionLine(cleaned, ["Current Designation", "Designation", "Current Role", "Role", "Title"]);
-  const location = firstSectionLine(cleaned, ["Location", "Current Location", "City", "Address"])
-    || firstMatch(cleaned, [/\b(Abu Dhabi|Dubai|Doha|Riyadh|Jeddah|Sharjah|Qatar|UAE|Saudi Arabia)\b/i]);
-  const workAuth = firstSectionLine(cleaned, ["Work Authorization", "Work Authorisation", "Visa Status"])
-    || (/\b(UAE|GCC|Qatar|Saudi)\b/i.test(cleaned) ? "GCC work authorized" : "");
-  const certificationsSection = firstMatch(cleaned, [
-    /(?:^|\n)\s*(?:Certifications|Certificates)\s*[:\-]?\s*([\s\S]{0,350}?)(?:\n\s*(?:Education|Experience|Summary|Projects|Skills)\b|$)/i
-  ]);
-  const certifications = uniqueList(certificationsSection.split(/[,;|•\n]/)).slice(0, 8);
+  const location = inferResumeLocation(cleaned);
+  const workAuth = firstSectionLine(cleaned, ["Work Authorization", "Work Authorisation", "Visa Status"]);
+  const certificationText = cleaned.match(
+    /^(?:Certifications|Certificates)[ \t]*(?:[:：–—-][ \t]*|\n)([\s\S]*?)(?=\n(?:Additional Details|Education|(?:Work |Professional )?Experience|(?:Professional )?Summary|Projects|(?:Technical )?Skills|Languages|References|Awards|Interests)\b|(?![\s\S]))/im
+  )?.[1] || "";
+  const delimiter = certificationText.includes(";") ? /[;|•]/ : /[;|•\n]/;
+  const certifications = uniqueList(certificationText.split(delimiter).map((item) => item.replace(/\s+/g, " ")))
+    .filter((item) => item.length <= 120).slice(0, 8);
   const summary = firstSectionLine(cleaned, ["Summary", "Profile Summary", "Professional Summary"])
     || cleaned.split("\n").find((line) => line.length > 80 && line.length < 300)
-    || `Resume parsed from ${fileName}. Review extracted fields before adding this profile.`;
+    || "";
 
   const inferredName = inferCandidateName(cleaned, fileName);
   return {
@@ -277,9 +337,13 @@ export function parseResumeText(text, fileName, requiredSkills = []) {
     phone,
     location,
     work_auth: workAuth,
+    languages: uniqueList(firstSectionLine(cleaned, ["Languages", "Languages Spoken"]).split(/[,;|]/)),
     notice_period_days: notice,
     current_ctc: currentCtc,
     expected_ctc: expectedCtc,
+    linkedin_url: linkedInProfileUrl(firstMatch(cleaned, [
+      /(?:^|[\s<(])((?:https?:\/\/)?(?:[a-z0-9-]+\.)?linkedin\.com\/(?:in|pub)\/[a-z0-9_%/-]+)(?=$|[\s),.>;|?])/i
+    ])),
     current_company: currentCompany,
     current_designation: currentDesignation,
     experience_years: experience,
@@ -293,148 +357,6 @@ export function parseResumeText(text, fileName, requiredSkills = []) {
       email: email ? 0.98 : 0,
       phone: phone ? 0.9 : 0
     }
-  };
-}
-
-function mergeParsedResume(deterministic, enhanced, fileName, requiredSkills = []) {
-  const base = deterministic || fallbackParsedResume(fileName, requiredSkills);
-  if (!enhanced) return base;
-  const preferSource = (key) => base[key] !== null && base[key] !== undefined && base[key] !== "" ? base[key] : enhanced[key];
-  return {
-    ...base,
-    full_name: preferSource("full_name") || "",
-    email: preferSource("email") || "",
-    phone: preferSource("phone") || "",
-    location: preferSource("location") || "",
-    work_auth: preferSource("work_auth") || "",
-    notice_period_days: preferSource("notice_period_days") ?? null,
-    current_ctc: preferSource("current_ctc") ?? null,
-    expected_ctc: preferSource("expected_ctc") ?? null,
-    current_company: preferSource("current_company") || "",
-    current_designation: preferSource("current_designation") || "",
-    experience_years: preferSource("experience_years") ?? null,
-    skills: uniqueList([...(base.skills || []), ...(enhanced.skills || [])]).slice(0, 18),
-    certifications: uniqueList([...(base.certifications || []), ...(enhanced.certifications || [])]).slice(0, 8),
-    summary: base.summary && !base.summary.startsWith("Resume parsed from") ? base.summary : enhanced.summary || base.summary,
-    resume_file_name: fileName,
-    extracted_text_preview: base.extracted_text_preview || enhanced.extracted_text_preview || "",
-    field_confidence: { ...(enhanced.field_confidence || {}), ...(base.field_confidence || {}) },
-    field_sources: { ...(enhanced.field_sources || {}), ...(base.field_sources || {}) }
-  };
-}
-
-function fallbackParsedResume(fileName, requiredSkills = []) {
-  return {
-    full_name: "",
-    email: "",
-    phone: "",
-    location: "",
-    work_auth: "",
-    notice_period_days: null,
-    current_ctc: null,
-    expected_ctc: null,
-    current_company: "",
-    current_designation: "",
-    experience_years: null,
-    skills: uniqueList(requiredSkills).slice(0, 12),
-    certifications: [],
-    summary: `Resume uploaded as ${fileName || "candidate resume"}, but readable candidate text could not be extracted. Review the attachment and enter the missing fields manually.`,
-    resume_file_name: fileName,
-    extracted_text_preview: ""
-  };
-}
-
-function normalizeAiParsedResume(parsed = {}, fileName, requiredSkills = [], sourceText = "") {
-  const fallback = fallbackParsedResume(fileName, requiredSkills);
-  const candidateName = cleanupNameCandidate(parsed.full_name || parsed.name || "");
-  const candidateNameKey = normalizeComparableName(candidateName);
-  const sourceNameKey = normalizeComparableName(sourceText);
-  return {
-    full_name: candidateName && (!looksLikeFileName(candidateName, fileName) || sourceNameKey.includes(candidateNameKey)) ? candidateName : fallback.full_name,
-    email: parsed.email || fallback.email,
-    phone: parsed.phone || fallback.phone,
-    location: parsed.location || fallback.location,
-    work_auth: parsed.work_auth || parsed.work_authorization || fallback.work_auth,
-    notice_period_days: parsed.notice_period_days ?? parsed.notice_days ?? fallback.notice_period_days,
-    current_ctc: parsed.current_ctc ?? fallback.current_ctc,
-    expected_ctc: parsed.expected_ctc ?? fallback.expected_ctc,
-    current_company: parsed.current_company || fallback.current_company,
-    current_designation: parsed.current_designation || parsed.current_role || parsed.title || fallback.current_designation,
-    experience_years: parsed.experience_years ?? parsed.total_experience_years ?? fallback.experience_years,
-    skills: uniqueList([...(Array.isArray(parsed.skills) ? parsed.skills : []), ...requiredSkills]).slice(0, 18),
-    certifications: uniqueList(Array.isArray(parsed.certifications) ? parsed.certifications : []).slice(0, 8),
-    summary: String(parsed.summary || fallback.summary).slice(0, 900),
-    resume_file_name: fileName,
-    extracted_text_preview: cleanExtractedText(sourceText).slice(0, 1200)
-  };
-}
-
-function extractOpenAiText(response) {
-  if (response.output_text) return response.output_text;
-  return (response.output || [])
-    .flatMap((item) => item.content || [])
-    .map((item) => item.text || "")
-    .filter(Boolean)
-    .join("\n")
-    .trim();
-}
-
-async function aiNormalizeResumeText({ text, fileName, requiredSkills = [] }) {
-  const resumeEnv = resumeBedrockEnvironment(process.env);
-  const bedrock = bedrockConfig(resumeEnv);
-  if (bedrock.configured && text?.trim()) {
-    const provider = createBedrockAiProvider({ env: resumeEnv });
-    const result = await provider.generateJson({
-      system: "Extract candidate resume fields into strict JSON using only the resume_text content. Do not infer the candidate name or any other field from file_name. Return only JSON with keys: full_name, email, phone, location, work_auth, notice_period_days, current_ctc, expected_ctc, current_company, current_designation, experience_years, skills, certifications, summary. Use null for unknown numbers and empty strings/arrays for unknown text/list fields.",
-      payload: {
-        file_name: fileName,
-        required_skills: requiredSkills,
-        resume_text: text.slice(0, 16000)
-      }
-    });
-    return {
-      parsed: normalizeAiParsedResume(result.parsed, fileName, requiredSkills, text),
-      provider: "bedrock",
-      model: result.model,
-      usage: result.usage,
-      requestId: result.requestId
-    };
-  }
-  const config = openAiConfig(process.env);
-  if (!config.configured || !text?.trim()) return null;
-  const client = new OpenAI({
-    apiKey: config.apiKey,
-    project: config.projectId,
-    organization: config.organizationId,
-    timeout: config.timeoutMs
-  });
-  const response = await client.responses.create({
-    model: config.fastModel,
-    store: false,
-    input: [
-      {
-        role: "system",
-        content: "Extract candidate resume fields into strict JSON using only the resume_text content. Do not infer the candidate name or any other field from file_name. Return only JSON with keys: full_name, email, phone, location, work_auth, notice_period_days, current_ctc, expected_ctc, current_company, current_designation, experience_years, skills, certifications, summary. Use null for unknown numbers and empty strings/arrays for unknown text/list fields."
-      },
-      {
-        role: "user",
-        content: JSON.stringify({
-          file_name: fileName,
-          required_skills: requiredSkills,
-          resume_text: text.slice(0, 16000)
-        })
-      }
-    ]
-  });
-  const output = extractOpenAiText(response);
-  if (!output) return null;
-  const jsonText = output.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/```$/i, "").trim();
-  return {
-    parsed: normalizeAiParsedResume(JSON.parse(jsonText), fileName, requiredSkills, text),
-    provider: "openai",
-    model: config.fastModel,
-    usage: response.usage || {},
-    requestId: response.id || null
   };
 }
 
@@ -452,22 +374,6 @@ function printableTextFromBuffer(buffer) {
     .filter((value) => value.length > 40)
     .sort((a, b) => b.length - a.length);
   return cleaned[0] || "";
-}
-
-function aiRequiredResume(fileName, requiredSkills = [], reason = "resume_text_not_readable") {
-  const fileNameCandidate = inferCandidateNameFromFileName(fileName);
-  return {
-    ...fallbackParsedResume(fileName, requiredSkills),
-    full_name: fileNameCandidate,
-    summary: `The uploaded CV could not be read as clean resume text (${reason}). Use an AI/OCR document parser or upload a text-based PDF/DOCX, then review the extracted fields.`,
-    parse_blocked_reason: reason,
-    field_confidence: {
-      full_name: fileNameCandidate ? 0.58 : 0,
-      email: 0,
-      phone: 0
-    },
-    field_sources: fileNameCandidate ? { full_name: "file_name_requires_review" } : {}
-  };
 }
 
 export async function extractResumeText(file) {
@@ -563,6 +469,9 @@ export function createCandidatesRouter({
       source_ref: z.string().trim().max(160).optional().or(z.literal("")),
       resume_file_name: z.string().trim().max(220).optional().or(z.literal("")),
       pending_upload_id: z.coerce.number().int().positive().optional().nullable(),
+      linkedin_url: z.string().trim().max(500)
+        .refine((value) => !value || Boolean(linkedInProfileUrl(value)), "Enter a personal LinkedIn profile URL.")
+        .transform(linkedInProfileUrl).optional(),
       current_company: z.string().trim().max(120).optional().or(z.literal("")),
       current_designation: z.string().trim().max(120).optional().or(z.literal("")),
       experience_years: z.coerce.number().min(0).max(60).optional().nullable(),
@@ -625,6 +534,7 @@ export function createCandidatesRouter({
       : null;
     const profile = {
       profile_type: body.profile_type,
+      linkedin_url: body.linkedin_url || "",
       current_company: body.current_company || "",
       current_designation: body.current_designation || "",
       experience_years: body.experience_years ?? null,
@@ -689,7 +599,7 @@ export function createCandidatesRouter({
   router.post("/candidates/parse-resume", requireStaff, upload.single("resume"), async (req, res, next) => {
     try {
       if (!req.file) {
-        return res.status(400).json({ error: "Upload a PDF, DOC, or DOCX resume to parse." });
+        return res.status(400).json({ error: "Upload a PDF, DOC, or DOCX résumé to parse." });
       }
       const uploadValidation = validateUploadedDocument(req.file);
       if (!uploadValidation.valid) {
@@ -703,49 +613,14 @@ export function createCandidatesRouter({
         ? one("SELECT * FROM requisitions WHERE id = ? AND tenant_id = ?", requisitionId, tenantId())
         : null;
       const requiredSkills = requisition?.required_skills_json ? parseJson(requisition.required_skills_json, []) : [];
-      let text = "";
+      let normalizedText = "";
       let extractionError = null;
       try {
-        text = await extractResumeText(req.file);
+        normalizedText = await extractResumeText(req.file);
       } catch (error) {
         extractionError = error;
       }
-      const cleanedText = cleanExtractedText(text);
-      let quality = textQuality(cleanedText);
-      let documentProvider = null;
-      if (!quality.usable) {
-        try {
-          const textract = createTextractProvider({ env: process.env });
-          if (textract) {
-            const buffer = req.file.buffer || await readFile(req.file.path);
-            const ocr = await textract.extractText({ bytes: buffer });
-            const ocrText = cleanExtractedText(ocr.text);
-            const ocrQuality = textQuality(ocrText);
-            if (ocrQuality.usable || ocrQuality.length > quality.length) {
-              text = ocrText;
-              quality = ocrQuality;
-              documentProvider = ocr.provider;
-            }
-            audit(req, "Candidate", 0, "resume.ocr_completed", null, {
-              file_name: req.file.originalname,
-              requisition_id: requisitionId || null,
-              provider: ocr.provider,
-              request_id: ocr.requestId,
-              pages: ocr.pages,
-              line_count: ocr.lineCount,
-              usable: ocrQuality.usable
-            });
-          }
-        } catch (error) {
-          audit(req, "Candidate", 0, "resume.ocr_failed", null, {
-            file_name: req.file.originalname,
-            requisition_id: requisitionId || null,
-            provider: "amazon-textract",
-            error: error.code || error.message?.slice(0, 180) || "Textract OCR failed"
-          });
-        }
-      }
-      const normalizedText = cleanExtractedText(text);
+      const quality = textQuality(normalizedText);
       const usableText = quality.usable ? normalizedText : "";
       const partialText = !usableText
         && normalizedText.length >= 40
@@ -753,53 +628,21 @@ export function createCandidatesRouter({
         && quality.alphaRatio >= 0.2
           ? normalizedText
           : "";
-      let aiParsed = null;
-      let aiProvider = null;
-      if (usableText) {
-        try {
-          const aiResult = await aiNormalizeResumeText({ text: usableText, fileName: req.file.originalname, requiredSkills });
-          aiParsed = aiResult?.parsed || null;
-          aiProvider = aiResult?.provider || null;
-        } catch (error) {
-          audit(req, "Candidate", 0, "resume.ai_parse_failed", null, {
-            file_name: req.file.originalname,
-            requisition_id: requisitionId || null,
-            error: error.message?.slice(0, 180) || "AI parse failed"
-          });
-        }
-      }
-      const config = openAiConfig(process.env);
-      const bedrock = bedrockConfig(process.env);
-      const blockedReason = extractionError
-        ? "document_text_extraction_failed"
-        : normalizedText && !quality.usable
-          ? "extracted_text_failed_quality_gate"
-          : !cleanedText
-            ? "no_extractable_text"
-            : "";
-      const deterministicText = usableText || partialText;
-      const deterministicParsed = deterministicText
-        ? parseResumeText(deterministicText, req.file.originalname, requiredSkills)
-        : null;
-      const fileNameCandidate = inferCandidateNameFromFileName(req.file.originalname);
-      if (deterministicParsed && !deterministicParsed.full_name && fileNameCandidate) {
-        deterministicParsed.full_name = fileNameCandidate;
-        deterministicParsed.field_confidence = { ...(deterministicParsed.field_confidence || {}), full_name: 0.58 };
-        deterministicParsed.field_sources = { ...(deterministicParsed.field_sources || {}), full_name: "file_name_requires_review" };
-      }
-      const parsed = deterministicParsed || aiParsed
-        ? mergeParsedResume(deterministicParsed, aiParsed, req.file.originalname, requiredSkills)
-        : aiRequiredResume(req.file.originalname, requiredSkills, blockedReason || "no_extractable_text");
+      const detectedText = usableText || partialText;
+      const parsed = detectedText
+        ? parseResumeText(detectedText, req.file.originalname, requiredSkills)
+        : { resume_file_name: req.file.originalname };
+      const parsingProvider = extractionError ? null : "local-text";
       const extractedFieldCount = Object.entries(parsed)
-        .filter(([key, value]) => !["resume_file_name", "extracted_text_preview", "parse_blocked_reason"].includes(key) && (
+        .filter(([key, value]) => !["resume_file_name", "extracted_text_preview", "field_confidence"].includes(key) && (
           Array.isArray(value) ? value.length : value !== null && value !== undefined && value !== ""
         )).length;
       audit(req, "Candidate", 0, "resume.parsed", null, {
         file_name: req.file.originalname,
         requisition_id: requisitionId || null,
         extracted_fields: extractedFieldCount,
-          provider: aiParsed ? aiProvider : documentProvider || (usableText ? "local-text" : partialText ? "local-partial-text" : "filename-assisted-review"),
-        extraction_error: extractionError?.message?.slice(0, 180) || null,
+        provider: parsingProvider,
+        extraction_error: extractionError?.code || extractionError?.name || null,
         text_quality: quality
       });
       const storedDocument = await documentStorage.putObject({
@@ -827,22 +670,14 @@ export function createCandidatesRouter({
       res.json({
         parsed,
         pending_upload_id: pendingUploadId,
-        confidence: aiParsed ? "high" : usableText ? extractedFieldCount >= 7 ? "high" : extractedFieldCount >= 4 ? "medium" : "low" : partialText ? "low" : "needs_ai_ocr",
+        confidence: !extractedFieldCount ? "needs_ai_ocr" : !usableText ? "low" : extractedFieldCount >= 7 ? "high" : extractedFieldCount >= 4 ? "medium" : "low",
         extracted_fields: extractedFieldCount,
-        provider: aiParsed ? aiProvider : documentProvider || (usableText ? "local-text" : partialText ? "local-partial-text" : "filename-assisted-review"),
+        provider: parsingProvider,
         text_quality: quality,
-        ai_configured: bedrock.configured || config.configured,
-        ai_provider_preference: bedrock.configured ? "bedrock" : config.configured ? "openai" : "local",
-        warning: !usableText
-          ? bedrock.configured || config.configured
-            ? "The CV text could not be read cleanly. Upload a text-based PDF/DOCX or an OCR-readable file; fields were left blank to avoid random output."
-            : partialText
-              ? "Only part of the CV text could be recovered. Reliable fields were prefilled and must be reviewed before saving; no production AI/OCR provider is configured."
-              : fileNameCandidate
-                ? "The PDF has no clean extractable text. The candidate name was cautiously prefilled from the filename and must be reviewed; other fields require an OCR-readable CV or configured AI/OCR provider."
-                : "No production AI/OCR provider is configured and the CV text could not be read cleanly. Unreliable fields were left blank instead of using random characters."
-          : extractionError
-            ? "Resume text extraction was partial; review parsed fields before saving."
+        warning: extractionError || !extractedFieldCount
+          ? "The CV was attached, but no readable details were found. Try a PDF with selectable text or a DOCX file, or enter details manually."
+          : !usableText
+            ? "Only some CV details could be read. Review the prefilled fields and enter any missing details."
             : undefined
       });
     } catch (error) {

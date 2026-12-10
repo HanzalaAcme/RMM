@@ -378,21 +378,30 @@ body .app-shell .dm-approval-inline-actions button.undo-decision-action.danger:d
   grid-column: 1 / -1;
 }
 
-/* Desktop directory viewport: filters plus six full candidate cards. */
-@media (min-width: 900px) {
-  .focused-layout.module-candidates .candidate-workspace.candidate-directory-workspace {
-    grid-auto-rows: minmax(2580px, auto) !important;
-  }
+.focused-layout.module-candidates .candidate-workspace.candidate-directory-workspace {
+  grid-auto-rows: auto !important;
+  align-content: start !important;
+  min-block-size: 0 !important;
+}
 
-  .focused-layout.module-candidates .candidate-directory-workspace > #candidate-directory.candidate-directory-panel {
-    min-block-size: 2580px !important;
-    min-height: 2580px !important;
-  }
+.focused-layout.module-candidates .candidate-directory-workspace > #candidate-directory.candidate-directory-panel,
+.focused-layout.module-candidates .candidate-workspace.candidate-directory-workspace > #candidate-directory.candidate-directory-panel > .candidate-directory-list {
+  block-size: auto !important;
+  min-block-size: 0 !important;
+  max-block-size: none !important;
+  overflow: visible !important;
+}
 
-  .focused-layout.module-candidates .candidate-directory-workspace .candidate-directory-list {
-    min-block-size: 2160px !important;
-    min-height: 2160px !important;
-  }
+.focused-layout.module-candidates .candidate-workspace.candidate-directory-workspace > #candidate-directory.candidate-directory-panel > .candidate-directory-list {
+  contain: none !important;
+  flex: 0 0 auto !important;
+  grid-auto-rows: max-content !important;
+  align-content: start !important;
+  padding-inline-end: 0;
+}
+
+.focused-layout.module-candidates #candidate-directory > .module-empty {
+  padding-block: 16px;
 }
 
 /* Soften the nested surfaces inside full-width candidate queue cards. */
@@ -961,4 +970,103 @@ button.rs-workstream-card.is-selected::before {
     inset 0 -4px 9px rgba(59, 130, 246, 0.12),
     0 0 0 3px rgba(96, 165, 250, 0.14),
     0 6px 16px rgba(37, 99, 235, 0.11) !important;
+}
+
+/* Directory controls and cards share the candidate profile's calmer surfaces. */
+#candidate-directory .candidate-search-panel {
+  min-inline-size: 0;
+  border: 1px solid #dce6f1;
+  border-radius: 14px;
+  background: #f3f7fc;
+  padding: clamp(12px, 2vw, 18px);
+}
+
+#candidate-directory .candidate-search-row {
+  grid-template-columns: minmax(0, 1fr) auto !important;
+}
+
+#candidate-directory .candidate-search-field,
+#candidate-directory .candidate-search-field input,
+#candidate-directory .candidate-filter-grid > * {
+  min-inline-size: 0;
+}
+
+#candidate-directory .candidate-filter-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(132px, 100%), 1fr)) !important;
+}
+
+#candidate-directory .candidate-bulk-toolbar {
+  margin: 0;
+  border-radius: 10px;
+  background: #f8fafc;
+}
+
+#candidate-directory .candidate-directory-card {
+  animation: none;
+  transform: none;
+  min-inline-size: 0;
+  border-radius: 14px;
+  padding: clamp(10px, 1.5vw, 16px);
+  background: #fff;
+  box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
+}
+
+#candidate-directory .candidate-directory-main {
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: none;
+}
+
+#candidate-directory .candidate-directory-main:hover {
+  background: #f8fbff;
+}
+
+#candidate-directory .candidate-directory-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+#candidate-directory .candidate-directory-identity > div:last-child {
+  min-inline-size: 0;
+}
+
+#candidate-directory .candidate-directory-avatar {
+  display: grid;
+  flex: 0 0 42px;
+  inline-size: 42px;
+  block-size: 42px;
+  place-items: center;
+  border-radius: 10px;
+  background: #e2edff;
+  color: #2458a8;
+}
+
+#candidate-directory .candidate-card-head,
+#candidate-directory .candidate-card-tags {
+  flex-wrap: wrap;
+}
+
+#candidate-directory .candidate-card-tags em {
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+#candidate-directory .candidate-card-meta > div {
+  min-inline-size: 0;
+  border-radius: 10px;
+  background: #f3f7fc;
+  box-shadow: none;
+}
+
+#candidate-directory .candidate-card-actions {
+  grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
+}
+
+@media (max-width: 560px) {
+  #candidate-directory .candidate-search-row,
+  #candidate-directory .candidate-card-meta {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
 }

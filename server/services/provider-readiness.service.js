@@ -289,8 +289,8 @@ export const PROVIDER_CATALOG = [
     adapter_contract: "IDocumentTextExtractionProvider",
     feature_flag: null,
     enabled_env: "TEXTRACT_ENABLED",
-    local_mode: "pdf-parse and DOCX text extraction fallback",
-    env_groups: [["TEXTRACT_ENABLED", "AWS_REGION"]]
+    local_mode: "Manual entry when Amazon Textract is unavailable",
+    env_groups: [["TEXTRACT_ENABLED", "AWS_REGION", "TEXTRACT_RESUME_BUCKET"]]
   },
   {
     key: "amazon-comprehend",

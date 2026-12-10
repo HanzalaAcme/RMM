@@ -13,6 +13,12 @@ Enterprise recruitment workspace built from the supplied ACME RMM requirements a
 - Explainable rules-based candidate recommendations with hard filters, weighted factors, model metadata, feature snapshots, and recruiter feedback capture.
 - PostgreSQL is the only application runtime database for local development, automated integration tests, Neon, and AWS RDS/Aurora deployments. `server/postgres-schema.sql` is the generated PostgreSQL baseline; `server/mysql-schema.sql` is retained only as historical production-direction documentation.
 
+## Local CV auto-fill
+
+Candidate Intake reads PDFs with selectable text and Word documents locally. RMM maps extracted details into the editable profile form. Review the fields before saving. Legacy DOC extraction is best effort. Image-only scans can still be attached with manual entry.
+
+CV auto-fill requires no AWS settings. The portal continues to use its configured document storage for attachments.
+
 ## Enterprise Installation Mode
 
 By default, the app now starts with schema only. It does not create sample tenants, users, requisitions, candidates, offers, or audit data.

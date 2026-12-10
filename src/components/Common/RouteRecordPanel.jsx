@@ -44,9 +44,9 @@ function signatureRequestCount(offer) {
   return Number(offer?.signature_request_count || offer?.signature?.request_count || 0);
 }
 
-function FieldGrid({ items }) {
+function FieldGrid({ items, candidateSummary = false }) {
   return (
-    <div className="detail-grid route-detail-grid">
+    <div className={candidateSummary ? "detail-grid route-detail-grid candidate-profile-summary" : "detail-grid route-detail-grid"}>
       {items.map((item) => (
         <div key={item.label}>
           <span>{item.label}</span>
@@ -589,6 +589,7 @@ function buildCvOverview({ candidate = {}, applications = [], matchedSkills = []
   const evidence = documents.length ? `${documents.length} document${documents.length === 1 ? "" : "s"} attached` : "no document attachment found";
   return {
     headline: `${candidate.full_name || "This candidate"} shows a ${bestScore >= 80 ? "strong" : bestScore >= 60 ? "moderate" : "review-required"} fit for ${domain} roles.`,
+    fitLabel: `${domainSignals.length ? domain.charAt(0).toUpperCase() + domain.slice(1) + " fit" : "Role fit"} · ${bestScore >= 80 ? "Strong" : bestScore >= 60 ? "Moderate" : "Needs review"}`,
     summary: [
       `${matchedSkills.length || skills.length} relevant skill signals were found across the profile${languages.length ? `, with language coverage in ${languages.join(", ")}` : ""}.`,
       `The local NLP-style review uses parsed skills, role history, document evidence, source quality, notice period, compensation context, and semantic overlap with active requisitions.`,
@@ -603,6 +604,7 @@ function CandidateRouteProfile({ data, onClose }) {
   const bestApplication = [...applications].sort((a, b) => Number(b.score || 0) - Number(a.score || 0))[0] || null;
   const activeApplications = applications.filter((item) => item.status !== "Rejected" && item.status !== "Closed");
   const documents = candidate.documents || [];
+  const hasResume = documents.some(({ category }) => /^(resume|cv)$/i.test(category?.trim() || ""));
   const interviews = candidate.interviews || [];
   const offers = candidate.offers || [];
   const preboarding = candidate.preboarding || [];
@@ -612,6 +614,17 @@ function CandidateRouteProfile({ data, onClose }) {
   const missingSkills = bestApplication?.missing_skills || [];
   const matchedSkills = bestApplication?.matched_skills || [];
   const cvOverview = buildCvOverview({ candidate, applications, matchedSkills, missingSkills, documents });
+  const savedLinkedInUrl = candidate.profile?.linkedin_url || candidate.linkedin_url;
+  const parsedLinkedInUrl = URL.parse(String(savedLinkedInUrl || ""));
+  const linkedInUrl = parsedLinkedInUrl
+    && ["https:", "http:"].includes(parsedLinkedInUrl.protocol)
+    && /(^|\.)linkedin\.com$/i.test(parsedLinkedInUrl.hostname)
+    && !parsedLinkedInUrl.username && !parsedLinkedInUrl.password
+    ? parsedLinkedInUrl.href
+    : null;
+  const rawExperience = candidate.profile?.experience_years ?? candidate.experience_years;
+  const years = rawExperience == null || String(rawExperience).trim() === "" ? NaN : Number(rawExperience);
+  const totalExperience = Number.isFinite(years) && years >= 0 ? `${years} ${years === 1 ? "year" : "years"}` : "Not specified";
   const optimizationSteps = [
     candidate.consent_flag ? "Consent is available for recruiter outreach and document processing." : "Capture consent before outreach, ranking, or document processing.",
     bestApplication?.score >= 75 ? "High match candidate. Prioritize recruiter review and structured interview scheduling." : "Review role fit, missing skills, and evidence before shortlisting.",
@@ -622,10 +635,17 @@ function CandidateRouteProfile({ data, onClose }) {
   return (
     <section className="panel route-record-panel candidate-route-profile">
       <div className="candidate-route-hero">
-        <div>
-          <span>Dedicated candidate profile</span>
-          <h2>{candidate.full_name}</h2>
-          <p>{candidate.location || "Location not set"} - {candidate.work_auth || "Work authorization not set"} - {candidate.source || "Direct"}</p>
+        <div className="candidate-route-identity">
+          <div className="candidate-route-avatar" aria-hidden="true"><UserRound size={26} /></div>
+          <div>
+            <span>Dedicated candidate profile</span>
+            <h2>{candidate.full_name}</h2>
+            <ul className="candidate-route-context" aria-label="Candidate context">
+              <li>{candidate.location || "Location not set"}</li>
+              <li>{candidate.work_auth || "Work authorization not set"}</li>
+              <li>{candidate.source || "Direct"}</li>
+            </ul>
+          </div>
         </div>
         <div className="candidate-route-actions">
           <StatusPill value={candidate.consent_flag ? "Active" : "Consent pending"} />
@@ -633,26 +653,28 @@ function CandidateRouteProfile({ data, onClose }) {
         </div>
       </div>
 
-      <FieldGrid items={[
-        { label: "Best AI match", value: bestApplication ? `${bestApplication.score || 0}%` : "No application" },
+      <FieldGrid candidateSummary items={[
         { label: "Active applications", value: activeApplications.length },
         { label: "Notice period", value: `${candidate.notice_period_days ?? 0} days` },
         { label: "Expected CTC", value: formatMoney(candidate.expected_ctc, candidate.currency) },
         { label: "Email", value: candidate.email },
-        { label: "Phone", value: candidate.phone }
+        { label: "Phone", value: candidate.phone },
+        { label: "Total Experience", value: totalExperience },
+        { label: "LinkedIn URL", value: linkedInUrl ? <a className="candidate-linkedin-url" href={linkedInUrl} target="_blank" rel="noopener noreferrer">{linkedInUrl}</a> : "Not specified" },
+        { label: "Current Company", value: String(candidate.profile?.current_company || candidate.current_company || "").trim() || "Not specified" },
+        { label: "Current Designation", value: String(candidate.profile?.current_designation || candidate.current_designation || "").trim() || "Not specified" }
       ]} />
 
       <div className="candidate-route-grid">
         <section className="mini-section">
-          <div className="mini-heading"><h3>CV overview for recruiter</h3><span>{aiReadout.profile_quality || "Local NLP"}</span></div>
+          <div className="mini-heading"><h3>CV overview for recruiter</h3><span className="candidate-resume-indicator" data-attached={hasResume}>{hasResume ? "Resume attached" : "Resume not attached"}</span></div>
           <div className="cv-overview-card">
-            <strong>{cvOverview.headline}</strong>
-            {cvOverview.summary.map((line) => <p key={line}>{line}</p>)}
+            <strong className="candidate-fit-label">{cvOverview.fitLabel}</strong>
           </div>
           <div className="candidate-analysis-stack">
             <div><span>Consent readiness</span><strong>{aiReadout.consent_ready || (candidate.consent_flag ? "Consent captured" : "Consent missing")}</strong></div>
             <div><span>Application activity</span><strong>{aiReadout.active_applications ?? activeApplications.length} active records</strong></div>
-            <div><span>Profile evidence</span><strong>{documents.length ? `${documents.length} documents` : "No documents attached"}</strong></div>
+            <div><span>Profile evidence</span><strong>{documents.length ? `${documents.length} ${documents.length === 1 ? "document" : "documents"}` : "No documents attached"}</strong></div>
           </div>
         </section>
 
@@ -664,28 +686,11 @@ function CandidateRouteProfile({ data, onClose }) {
         </section>
       </div>
 
-      <section className="mini-section">
-        <div className="mini-heading"><h3>Applications and role fit</h3><span>{applications.length}</span></div>
-        <div className="route-card-list">
-          {applications.map((application) => (
-            <article className="route-application-card" key={application.id}>
-              <div className="candidate-score">{application.score ?? "NA"}</div>
-              <div>
-                <strong>{application.requisition?.req_code || application.req_code} - {application.requisition?.title || application.requisition_title}</strong>
-                <span>{application.stage} - {application.status} - submitted {formatDate(application.submitted_at)}</span>
-                <TagRow items={(application.matched_skills || []).slice(0, 6)} empty="No matched skills stored" />
-              </div>
-            </article>
-          ))}
-          {!applications.length && <p className="muted-copy">No applications are tied to this candidate yet.</p>}
-        </div>
-      </section>
-
       <div className="candidate-route-grid">
         <section className="mini-section">
           <div className="mini-heading"><h3>Skills and languages</h3><span>{skills.length} skills</span></div>
           <TagRow items={skills} empty="No skills parsed yet" />
-          <TagRow items={languages} empty="No languages recorded" />
+          <div className="candidate-route-languages" aria-label="Languages"><TagRow items={languages} empty="No languages recorded" /></div>
         </section>
         <section className="mini-section">
           <div className="mini-heading"><h3>Documents and consent</h3><span>{documents.length} files</span></div>
@@ -711,6 +716,23 @@ function CandidateRouteProfile({ data, onClose }) {
           </div>
         </section>
       </div>
+
+      <section className="mini-section">
+        <div className="mini-heading"><h3>Applications and role fit</h3><span>{applications.length}</span></div>
+        <div className="route-card-list">
+          {applications.map((application) => (
+            <article className="route-application-card" key={application.id}>
+              <div className="candidate-score">{application.score ?? "NA"}</div>
+              <div>
+                <strong>{application.requisition?.req_code || application.req_code} - {application.requisition?.title || application.requisition_title}</strong>
+                <span>{application.stage} - {application.status} - submitted {formatDate(application.submitted_at)}</span>
+                <TagRow items={(application.matched_skills || []).slice(0, 6)} empty="No matched skills stored" />
+              </div>
+            </article>
+          ))}
+          {!applications.length && <p className="muted-copy">No applications are tied to this candidate yet.</p>}
+        </div>
+      </section>
 
       <div className="candidate-route-grid">
         <section className="mini-section">

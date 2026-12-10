@@ -33,7 +33,7 @@ export function resolveRuntimeRole(env = process.env) {
     for (const [name, value] of Object.entries(expected)) {
       if (env[name] !== value) throw new Error(`AWS native deployment requires ${name}=${value}.`);
     }
-    for (const name of ["DATABASE_URL", "S3_DOCUMENT_BUCKET", "BEDROCK_MODEL_ID", "BEDROCK_RESUME_MODEL_ID", "SQS_OUTBOX_QUEUE_URL", "EVENTBRIDGE_BUS_NAME", "EMAIL_FROM", "RMM_CSRF_SECRET", "RMM_LINK_SIGNING_SECRET", "RMM_SETUP_TOKEN", "RMM_WEBHOOK_SECRET"]) {
+    for (const name of ["DATABASE_URL", "S3_DOCUMENT_BUCKET", "BEDROCK_MODEL_ID", "SQS_OUTBOX_QUEUE_URL", "EVENTBRIDGE_BUS_NAME", "EMAIL_FROM", "RMM_CSRF_SECRET", "RMM_LINK_SIGNING_SECRET", "RMM_SETUP_TOKEN", "RMM_WEBHOOK_SECRET"]) {
       if (!env[name] || /(replace-with|your_|change-me)/i.test(String(env[name]))) {
         throw new Error(`AWS native deployment requires a configured ${name}.`);
       }

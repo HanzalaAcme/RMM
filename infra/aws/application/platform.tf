@@ -87,7 +87,10 @@ resource "aws_iam_role_policy" "task" {
       "arn:aws:bedrock:${var.aws_region}:${data.aws_caller_identity.current.account_id}:inference-profile/*"
     ] },
     { Effect = "Allow", Action = ["textract:DetectDocumentText", "comprehend:DetectPiiEntities", "comprehend:DetectKeyPhrases", "comprehend:DetectDominantLanguage", "transcribe:StartTranscriptionJob", "transcribe:GetTranscriptionJob", "sagemaker:InvokeEndpoint"], Resource = ["*"] }
-  ]) })
+  ], each.key != "worker" && var.textract_resume_bucket_name != "" ? [
+    { Effect = "Allow", Action = ["textract:StartDocumentTextDetection", "textract:GetDocumentTextDetection"], Resource = ["*"] },
+    { Effect = "Allow", Action = ["s3:PutObject", "s3:GetObject", "s3:DeleteObject"], Resource = ["arn:aws:s3:::${var.textract_resume_bucket_name}/textract-resume-temp/*"] }
+  ] : []) })
 }
 
 resource "aws_ecs_task_definition" "app" {
@@ -129,8 +132,8 @@ resource "aws_ecs_task_definition" "app" {
       { name = "AI_PROVIDER", value = "bedrock" },
       { name = "BEDROCK_ENABLED", value = "true" },
       { name = "BEDROCK_MODEL_ID", value = var.bedrock_model_id },
-      { name = "BEDROCK_RESUME_MODEL_ID", value = var.bedrock_resume_model_id },
-      { name = "TEXTRACT_ENABLED", value = "true" },
+      { name = "TEXTRACT_ENABLED", value = tostring(var.textract_resume_bucket_name != "") },
+      { name = "TEXTRACT_RESUME_BUCKET", value = var.textract_resume_bucket_name },
       { name = "SAGEMAKER_ENABLED", value = var.sagemaker_scoring_endpoint_name == "" ? "false" : "true" },
       { name = "SAGEMAKER_ENDPOINT_NAME", value = var.sagemaker_scoring_endpoint_name },
       { name = "SAGEMAKER_TIMEOUT_MS", value = "5000" },

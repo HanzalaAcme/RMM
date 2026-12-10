@@ -187,7 +187,7 @@ export default function PipelineModule({ data, loading, role, search, onAdvance,
             </div>
             <StatusPill value={loading ? "Pending" : `${cardCount} applications`} />
           </div>
-          <div className="pipeline-filterbar" aria-label="Pipeline filters">
+          <div className="pipeline-stage-filters" role="group" aria-label="Pipeline filters">
             <label>
               <span>Stage</span>
               <select value={filters.stage} onChange={(event) => updateFilter("stage", event.target.value)}>

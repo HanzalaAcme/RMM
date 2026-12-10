@@ -148,7 +148,7 @@ const configGuideMap = {
   "amazon-textract": {
     title: "Amazon Textract setup required",
     paragraph: "Textract extracts structured text from uploaded CVs, certificates, contracts, and offer documents before the recruitment AI workflow interprets them.",
-    items: ["TEXTRACT_ENABLED=true", "AWS_REGION", "Optional TEXTRACT_MAX_SYNC_BYTES"]
+    items: ["TEXTRACT_ENABLED=true", "AWS_REGION", "TEXTRACT_RESUME_BUCKET"]
   },
   "amazon-comprehend": {
     title: "Amazon Comprehend setup required",
