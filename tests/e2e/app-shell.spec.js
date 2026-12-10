@@ -113,7 +113,7 @@ test("staff opening a new tab keeps the shared session until explicit sign-out",
 
   await secondTab.getByTitle(/^Signed in as /).click();
   await secondTab.getByRole("button", { name: "Sign out", exact: true }).click();
-  await expect(secondTab).toHaveURL(/\/client-register\?view=employee-login$/);
+  await expect(secondTab).toHaveURL(/\/staff\/sign-in$/);
   expect((await authWithOriginalSession()).authenticated).toBe(false);
 
   await expect(page.locator(".login-panel")).toBeVisible({ timeout: 25000 });
