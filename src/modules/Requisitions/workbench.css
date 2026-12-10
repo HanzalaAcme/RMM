@@ -1,0 +1,95 @@
+#requisition-workbench.requisition-workbench-panel {
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+  gap: 1rem !important;
+  padding: clamp(1rem, 2vw, 1.65rem) !important;
+  background: #f8faff !important;
+}
+
+.rq-workbench-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: .75rem 1rem;
+}
+
+.rq-workbench-header h2 { margin: 0; }
+.rq-workbench-header p { margin: .25rem 0 0; color: #4e627c; }
+.rq-workbench-filter { display: grid; gap: .25rem; width: min(100%, 16rem); }
+.rq-workbench-filter span { color: #4e627c; font-size: .84rem; font-weight: 650; }
+.rq-workbench-filter select {
+  width: 100%;
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: .45rem .65rem;
+  border: 1px solid #d5e1f1;
+  border-radius: .55rem;
+  background: #fff;
+  color: var(--ink);
+}
+
+.rq-workbench-list { display: grid; gap: .8rem; list-style: none; margin: 0; padding: 0; min-width: 0; }
+.rq-workbench-record { min-width: 0; border: 1px solid #d8e4f5; border-radius: .95rem; background: #fff; }
+.rq-workbench-record[data-selected="true"], .rq-workbench-record:focus-within { border-color: #83a7e9; }
+
+.rq-workbench-open {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: .65rem 1rem;
+  padding: .85rem 1rem;
+  border-radius: .9rem .9rem 0 0;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.rq-workbench-open:hover { background: #f1f6ff; }
+.rq-workbench-open:hover .rq-queue-review-label { background: #174698; }
+.rq-workbench-open:focus-visible, .rq-workbench-pipeline summary:focus-visible { outline: 2px solid #204eaf; outline-offset: 2px; }
+.rq-workbench-open > .status-pill { justify-self: start; max-width: 14rem; white-space: normal; }
+.rq-workbench-record:is([data-status="Accepted"], [data-status="Recruiter Accepted"], [data-status="Recruitment Started"]) .rq-workbench-open > .status-pill {
+  color: #204783;
+  background: #e7f0ff;
+  border-color: #c9dbf6;
+}
+
+.rq-workbench-name { display: grid; min-width: 0; gap: .25rem; overflow-wrap: anywhere; }
+.rq-workbench-name > strong { font-size: 1.1rem; line-height: 1.3; }
+.rq-workbench-name > span { color: #4e627c; font-size: .86rem; }
+.rq-workbench-reference { display: flex; align-items: center; flex-wrap: wrap; gap: .3rem .65rem; }
+.rq-workbench-reference > span:first-child { color: #314c71; font-weight: 750; }
+.rq-workbench-reference > span:last-child { padding: .1rem .45rem; border-radius: 1rem; background: #eaf1fc; color: #2d5592; font-size: .76rem; }
+
+.rq-workbench-context {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .65rem 1rem;
+  padding: .7rem 1rem;
+  border-top: 1px solid #e3eaf6;
+  border-radius: 0 0 .9rem .9rem;
+  background: #f7f9fd;
+}
+
+.rq-workbench-context > div { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: .3rem .5rem; }
+.rq-workbench-context > div > span:first-child, .rq-workbench-context small { color: #4e627c; font-size: .83rem; }
+.rq-workbench-pipeline summary { cursor: pointer; color: #224f9d; font-weight: 700; min-height: 2rem; }
+.rq-workbench-pipeline[open] { grid-column: 1 / -1; border-top: 1px solid #e3eaf6; padding-top: .6rem; }
+.rq-workbench-pipeline dl { margin: .35rem 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 7rem), 1fr)); gap: .45rem; }
+.rq-workbench-pipeline dl div { padding: .45rem .6rem; background: #fff; border: 1px solid #e0e9f7; border-radius: .45rem; }
+.rq-workbench-pipeline dt { color: #4e627c; font-size: .8rem; }
+.rq-workbench-pipeline dd { margin: .15rem 0 0; font-weight: 750; }
+
+@media (max-width: 760px) {
+  .rq-workbench-open { grid-template-columns: minmax(0, 1fr) auto; }
+  .rq-workbench-open > .rq-queue-review-label { grid-column: 1 / -1; }
+  .rq-workbench-context { grid-template-columns: minmax(0, 1fr); gap: .5rem; }
+}
+
+@media (max-width: 420px) {
+  .rq-workbench-open { grid-template-columns: minmax(0, 1fr); }
+  .rq-workbench-open > .status-pill { max-width: 100%; }
+}

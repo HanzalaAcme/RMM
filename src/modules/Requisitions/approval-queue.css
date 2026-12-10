@@ -147,7 +147,6 @@
   background: #edf8f3;
 }
 .rq-open-next strong, .rq-open-next span { display: block; color: #1c5943; }
-.rq-workbench-detail-link { color: #1b4ba3; font-weight: 700; text-underline-offset: .2em; }
 #requisition-candidates { scroll-margin-block-start: 1rem; }
 
 @media (max-width: 760px) {

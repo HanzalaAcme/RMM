@@ -8,6 +8,7 @@ import { api, apiForm } from "../../services/api.js";
 import { runRecruitmentServicesAssignmentAction } from "../recruitment-services/api/index.js";
 import { displayRoleLabel } from "../../utils/roleLabels.js";
 import "./approval-queue.css";
+import "./workbench.css";
 
 const stageOrder = ["Applied", "Screening", "HM Review", "Interview", "Offer", "Pre-boarding", "Hired"];
 
@@ -40,40 +41,6 @@ function defaultInterviewStart() {
 function cx(...values) {
   return values.filter(Boolean).join(" ");
 }
-
-function StageStack({ counts }) {
-  const max = Math.max(1, ...Object.values(counts || {}));
-  return (
-    <div className="stage-stack" aria-label="Pipeline stages">
-      {stageOrder.slice(0, 6).map((stage) => (
-        <div className="stage-stack-bar" key={stage} title={`${stage}: ${counts?.[stage] || 0}`}>
-          <span className="stage-stack-track">
-            <i style={{ height: `${Math.max(10, ((counts?.[stage] || 0) / max) * 32)}px` }} />
-          </span>
-          <small>{stage.replace("Pre-boarding", "Pre").replace("HM Review", "Div").replace("Screening", "Screen")}</small>
-          <strong>{counts?.[stage] || 0}</strong>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function RequisitionOriginBadge({ req }) {
-  const isClient = Boolean(req?.is_client_origin);
-  const openCount = Math.max(0, Number(req?.openings || 0) - Number(req?.filled_openings || 0));
-  const titleParts = isClient
-    ? [req.service_client_name, req.service_requirement_code].filter(Boolean)
-    : [`${openCount} open`];
-  return (
-    <span
-      className={cx("origin-badge", isClient ? "origin-badge-client" : "origin-badge-internal")}
-      title={titleParts.join(" - ")}
-    >
-      {isClient ? "Client requisition" : "Internal requisition"}
-    </span>
-  );
-}
-
 
 function approvalOwner(req) {
   if (req?.pending_approval_owner) return req.pending_approval_owner;
@@ -188,7 +155,7 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, fil
   );
 }
 
-function RequisitionTable({ requisitions, selectedId, setSelectedId, search, filter, setFilter, onNavigate, role }) {
+function RequisitionWorkbench({ requisitions, selectedId, setSelectedId, search, filter, setFilter, onNavigate, role }) {
   const isRecruiter = displayRoleLabel(role) === "Recruiter";
   const filtered = requisitions.filter((req) => {
     const assignmentStatus = req.service_assignment?.status || req.service_assignment_status || "";
@@ -200,79 +167,61 @@ function RequisitionTable({ requisitions, selectedId, setSelectedId, search, fil
   const filterOptions = isRecruiter
     ? ["All", "Accepted", "Recruitment Started", "Clarification Requested", "Submitted to Sales", "Joined", "Replacement Required", "At Risk"]
     : ["All", "Open", "Pending Approval", "At Risk", "Approval Hold"];
+
   return (
-    <section
-      className="panel requisition-panel requisition-workbench-panel"
-      id="requisition-workbench"
-      data-action-target="requisition-workbench"
-      tabIndex={-1}
-    >
-      <div className="panel-heading">
+    <section className="panel requisition-workbench-panel" id="requisition-workbench" data-action-target="requisition-workbench" tabIndex={-1} aria-labelledby="rq-workbench-title">
+      <div className="rq-workbench-header">
         <div>
-          <span>Hiring demand</span>
-          <h2>Requisition workbench</h2>
+          <h2 id="rq-workbench-title">Requisition workbench</h2>
+          <p role="status">{filtered.length} {filtered.length === 1 ? "requisition" : "requisitions"}</p>
         </div>
-        <label className="filter-control">
-          <Filter size={15} />
+        <label className="rq-workbench-filter">
+          <span>Status or SLA</span>
           <select value={filter} onChange={(event) => setFilter(event.target.value)}>
-            {filterOptions.map((item) => (
-              <option key={item}>{item}</option>
-            ))}
+            {filterOptions.map((item) => <option key={item} value={item}>{item === "All" ? "All requisitions" : item}</option>)}
           </select>
         </label>
       </div>
-      <div className="table-wrap">
-        <table className="requisition-workbench-table">
-          <thead>
-            <tr>
-              <th>Req</th>
-              <th>Role</th>
-              <th>Location</th>
-              <th>Owner</th>
-              <th>Pipeline</th>
-              <th>Budget</th>
-              <th>SLA</th>
-              <th>Status</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filtered.map((req) => (
-              <tr
-                key={req.id}
-                className={selectedId === req.id ? "selected" : ""}
-                onClick={() => {
+      {filtered.length ? (
+        <ul className="rq-workbench-list" role="list" aria-label="Requisition results">
+          {filtered.map((req) => {
+            const href = `/app/requisitions/${req.id}`;
+            const location = [req.city, req.country].filter(Boolean).join(", ");
+            const owner = req.operational_owner || req.service_assignment_recruiter || req.recruiter || "Unassigned";
+            const assignmentStatus = req.service_assignment?.status || req.service_assignment_status;
+            const status = isRecruiter && assignmentStatus ? assignmentStatus : req.status;
+            return (
+              <li className="rq-workbench-record" key={req.id} data-selected={selectedId === req.id} data-status={status}>
+                <a className="rq-workbench-open" href={href} onClick={(event) => {
+                  if (!onNavigate || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                  event.preventDefault();
                   setSelectedId(req.id);
-                  onNavigate?.(`/app/requisitions/${req.id}`);
-                }}
-              >
-                <td>
-                  <strong>{req.req_code}</strong>
-                  <RequisitionOriginBadge req={req} />
-                </td>
-                <td>
-                  <a className="rq-workbench-detail-link" href={`/app/requisitions/${req.id}`} onClick={(event) => {
-                    event.stopPropagation();
-                    if (!onNavigate || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-                    event.preventDefault();
-                    setSelectedId(req.id);
-                    onNavigate(`/app/requisitions/${req.id}`);
-                  }}>{req.title}</a>
-                  <span>{req.department} - {req.grade}</span>
-                </td>
-                <td>{req.city}<span>{req.country}</span></td>
-                <td>
-                  {req.operational_owner || req.service_assignment_recruiter || req.recruiter}
-                  <span>{req.operational_owner_role || "Recruiter owner"}</span>
-                </td>
-                <td><StageStack counts={req.stage_counts} /></td>
-                <td>{formatMoney(req.budget_max, req.currency)}<span>{req.currency}</span></td>
-                <td><StatusPill value={req.sla_health} /><span>{req.days_open} days open</span></td>
-                <td><StatusPill value={isRecruiter && req.service_assignment ? req.service_assignment.status : req.status} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+                  onNavigate(href);
+                }}>
+                  <span className="rq-workbench-name">
+                    <span className="rq-workbench-reference"><span>{req.req_code}</span><span>{req.is_client_origin ? "Client requisition" : "Internal requisition"}</span></span>
+                    <strong>{req.title}</strong>
+                    <span>{[req.department, req.grade, location].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  <StatusPill value={status} />
+                  <span className="rq-queue-review-label">View requisition <ArrowRight size={16} aria-hidden="true" /></span>
+                </a>
+                <div className="rq-workbench-context">
+                  <div><span>{req.operational_owner_role || "Recruiter owner"}</span><strong>{owner}</strong></div>
+                  <div><span>Hiring SLA</span><StatusPill value={req.sla_health} /><small>{req.days_open} days open</small></div>
+                  <details className="rq-workbench-pipeline">
+                    <summary>Pipeline and budget</summary>
+                    <dl>
+                      {stageOrder.map((stage) => <div key={stage}><dt>{stage}</dt><dd>{req.stage_counts?.[stage] || 0}</dd></div>)}
+                      <div><dt>Maximum budget</dt><dd>{formatMoney(req.budget_max, req.currency)}</dd></div>
+                    </dl>
+                  </details>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : <p className="muted-copy">No requisitions match the current filters.</p>}
     </section>
   );
 }
@@ -2093,7 +2042,7 @@ export default function RequisitionsModule({ bootstrap, detail, detailLoading, s
                 <p className="muted-copy">{recruiterNextMove}</p>
               </section>
             )}
-            <RequisitionTable requisitions={requisitions} selectedId={selectedId} setSelectedId={setSelectedId} search={search} filter={filter} setFilter={setFilter} onNavigate={onNavigate} role={role} />
+            <RequisitionWorkbench requisitions={requisitions} selectedId={selectedId} setSelectedId={setSelectedId} search={search} filter={filter} setFilter={setFilter} onNavigate={onNavigate} role={role} />
           </div>
         </div>
       )}
