@@ -19,6 +19,33 @@
 .rq-queue-heading h2 { margin: 0; }
 .rq-queue-heading p { margin: .25rem 0 0; color: var(--muted); max-width: 66ch; }
 
+.rq-queue-tabs { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+#requisition-approval-queue .rq-queue-tabs > button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .6rem;
+  min-height: 2.75rem;
+  padding: .45rem .8rem;
+  border: 1px solid #d6e2f4;
+  border-radius: .6rem;
+  background: #fff !important;
+  color: #314866;
+  box-shadow: none !important;
+  cursor: pointer;
+}
+
+#requisition-approval-queue .rq-queue-tabs > button[aria-pressed="true"] {
+  background: #e7efff !important;
+  border-color: #7fa3ea;
+  color: #1b4397;
+  font-weight: 750;
+}
+
+.rq-queue-tabs > button > span { border-radius: 1rem; padding: .1rem .45rem; background: #dce8fb; }
+.rq-queue-more { align-self: flex-start; }
+
 .rq-queue-summary {
   display: flex;
   flex-wrap: wrap;
@@ -103,8 +130,25 @@
 .rq-queue-state { color: #526782; font-size: .84rem; }
 .rq-queue-owner { display: grid; min-width: 0; gap: .12rem; overflow-wrap: anywhere; }
 .rq-queue-status { padding: .24rem .55rem; border-radius: 1rem; color: #744515; background: #fff0d6; font-weight: 700; }
+.rq-queue-card[data-open="true"] .rq-queue-status { color: #14583f; background: #dff4e9; }
+.rq-queue-card[data-open="true"][data-selected="true"] .rq-queue-next { background: #edf8f3; }
 .rq-queue-decisions > button { min-height: 2.5rem; }
 .rq-detail-approval { border: 1px solid #d2e1fa !important; background: #f3f7ff !important; }
+
+.rq-open-next {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem 1rem;
+  padding: .75rem 1rem;
+  border: 1px solid #c6e5d6;
+  border-radius: .7rem;
+  background: #edf8f3;
+}
+.rq-open-next strong, .rq-open-next span { display: block; color: #1c5943; }
+.rq-workbench-detail-link { color: #1b4ba3; font-weight: 700; text-underline-offset: .2em; }
+#requisition-candidates { scroll-margin-block-start: 1rem; }
 
 @media (max-width: 760px) {
   .rq-queue-card .rq-queue-review { grid-template-columns: auto minmax(0, 1fr); }

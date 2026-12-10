@@ -223,6 +223,44 @@ test("new requisition opens the real scrollable form", async ({ page, viewport }
   expect(bodyOverflow).toBe("auto");
 });
 
+test("a fully approved requisition stays visible in the open queue", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await authenticateStaff(page)).toBeTruthy();
+  const db = getDb();
+  const template = db.prepare("SELECT * FROM requisitions ORDER BY id LIMIT 1").get();
+  delete template.id;
+  const code = `REQ-OPEN-${crypto.randomUUID().slice(0, 8)}`;
+  const requisitionId = insert(db, "requisitions", {
+    ...template,
+    req_code: code,
+    filled_openings: 0,
+    approval_route: JSON.stringify(["Divisional Manager", "Sales - Business Development Manager"]),
+    status: "Pending Approval",
+    created_at: nowIso(),
+    updated_at: nowIso()
+  });
+  insert(db, "requisition_approvals", { requisition_id: requisitionId, step_order: 1, approver_role: "Divisional Manager", status: "Pending" });
+  insert(db, "requisition_approvals", { requisition_id: requisitionId, step_order: 2, approver_role: "Sales - Business Development Manager", status: "Waiting" });
+
+  await page.goto("/app/requisitions");
+  const queue = page.getByRole("region", { name: "Requisitions queue" });
+  const card = queue.getByRole("listitem").filter({ hasText: code });
+  const approve = card.getByRole("button", { name: "Approve step" });
+  await approve.click();
+  await expect(card).toContainText("Step 2 of 2");
+  await expect(queue.getByRole("button", { name: /Awaiting approval/ })).toHaveAttribute("aria-pressed", "true");
+  await approve.click();
+  await expect(queue.getByRole("button", { name: /Open requisitions/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(queue.getByRole("list", { name: "Open requisitions" }).getByRole("listitem").first()).toContainText(code);
+  await expect(card).toContainText("Just approved");
+  await card.getByRole("link", { name: /View requisition/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/requisitions/${requisitionId}$`));
+  await page.getByRole("button", { name: "View candidates" }).click();
+  await expect(page.locator("#requisition-candidates")).toBeFocused();
+  await page.getByRole("button", { name: "Back to open requisitions" }).click();
+  await expect(queue.getByRole("list", { name: "Open requisitions" }).getByRole("listitem").filter({ hasText: code })).toBeVisible();
+});
+
 test("interviews page exposes the AI priority queue", async ({ page }) => {
   test.skip(!(await authenticateStaff(page)), "no local tenant available for priority queue test");
   await page.goto("/app/interviews");
