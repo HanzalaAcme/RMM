@@ -503,6 +503,15 @@ export function createApplicationsRouter({
     if (linkedSubmission) {
       return res.status(409).json({ error: "This candidate has already been sent to a client. Close or decide the client submission before removing the requisition link." });
     }
+    const removal = update(
+      "applications",
+      { status: "Removed", updated_at: nowIso() },
+      "id = ? AND requisition_id = ? AND tenant_id = ? AND status != ?",
+      [application.id, application.requisition_id, tenantId(), "Removed"]
+    );
+    if (!Number(removal?.changes || 0)) {
+      return res.status(409).json({ error: "The candidate was not detached from this requisition. Refresh and try again." });
+    }
     insert("application_events", {
       application_id: application.id,
       event_type: "candidate.removed_from_requisition",
@@ -516,15 +525,6 @@ export function createApplicationsRouter({
       requisition_id: application.requisition_id,
       candidate_id: application.candidate_id
     });
-    const removal = update(
-      "applications",
-      { status: "Removed", updated_at: nowIso() },
-      "id = ? AND requisition_id = ? AND tenant_id = ? AND status != ?",
-      [application.id, application.requisition_id, tenantId(), "Removed"]
-    );
-    if (!Number(removal?.changes || 0)) {
-      return res.status(409).json({ error: "The candidate was not detached from this requisition. Refresh and try again." });
-    }
     const detail = requisitionDetail(application.requisition_id, roleFromReq(req));
     res.json({ ...detail, detached_application_id: application.id });
   });

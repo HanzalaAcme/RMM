@@ -662,8 +662,8 @@ function CandidateRouteProfile({ data, onClose }) {
         { label: "Phone", value: candidate.phone },
         { label: "Total Experience", value: totalExperience },
         { label: "LinkedIn URL", value: linkedInUrl ? <a className="candidate-linkedin-url" href={linkedInUrl} target="_blank" rel="noopener noreferrer">{linkedInUrl}</a> : "Not specified" },
-        { label: "Current Company", value: String(candidate.profile?.current_company || candidate.current_company || "").trim() || "Not specified" },
-        { label: "Current Designation", value: String(candidate.profile?.current_designation || candidate.current_designation || "").trim() || "Not specified" }
+        { label: "Current Company", value: String(candidate.profile?.current_company || candidate.profile?.currentCompany || candidate.profile?.company || candidate.profile?.employer || candidate.current_company || "").trim() || "Not specified" },
+        { label: "Current Designation", value: String(candidate.profile?.current_designation || candidate.profile?.currentDesignation || candidate.profile?.designation || candidate.profile?.job_title || candidate.profile?.title || candidate.current_designation || "").trim() || "Not specified" }
       ]} />
 
       <div className="candidate-route-grid">

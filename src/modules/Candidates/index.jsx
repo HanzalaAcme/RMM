@@ -1,7 +1,8 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { ArrowRightLeft, BriefcaseBusiness, ClipboardList, Database, FileUp, Link2, Loader2, PhoneCall, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, Users, X } from "lucide-react";
+import { ArrowRightLeft, BriefcaseBusiness, ClipboardList, Database, FileUp, Link2, Loader2, Pencil, PhoneCall, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, Unlink, UserRound, Users, X } from "lucide-react";
 import { z } from "zod";
 import EmptyModule from "../../components/Common/EmptyModule.jsx";
+import CandidateMaintenanceDialog from "./CandidateMaintenanceDialog.jsx";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
 import { api, apiForm } from "../../services/api.js";
@@ -23,6 +24,12 @@ const closedApplicationStatuses = new Set(["Rejected", "Closed", "Withdrawn", "C
 
 function liveCandidateApplications(candidate) {
   return (candidate?.applications || []).filter((application) => !closedApplicationStatuses.has(application.status));
+}
+
+function removableCandidateApplications(candidate) {
+  return liveCandidateApplications(candidate).filter((app) =>
+    app.can_act !== false && app.stage !== "Hired" && !["Hired", "Joined", "Client Submitted", "Submitted to Client", "Client Review"].includes(app.status)
+  );
 }
 
 const defaultCandidateFilters = {
@@ -702,7 +709,7 @@ function CandidateAiQueueActions({ candidate, onQueued, actionLocked = false, lo
   );
 }
 
-function CandidateDirectoryCard({ candidate, selected, onSelect, onNavigate, onApplicationTransition, onAiQueued, requisitions, onAttach, bulkSelected, onBulkSelect }) {
+function CandidateDirectoryCard({ candidate, selected, onSelect, onNavigate, onApplicationTransition, onAiQueued, requisitions, onAttach, onEdit, onDetach, bulkSelected, onBulkSelect }) {
   const liveApplications = liveCandidateApplications(candidate);
   const primaryApp = liveApplications[0];
   const workflowControl = candidate.workflow_control || {};
@@ -748,6 +755,10 @@ function CandidateDirectoryCard({ candidate, selected, onSelect, onNavigate, onA
         <CandidateAiQueueActions candidate={candidate} onQueued={onAiQueued} actionLocked={actionLocked} lockReason={lockReason} />
         <CandidateRequisitionAttach candidate={candidate} requisitions={requisitions} onAttach={onAttach} actionLocked={actionLocked} lockReason={lockReason} />
         <CandidateMoveMenu candidate={candidate} onApplicationTransition={onApplicationTransition} onAiQueued={onAiQueued} actionLocked={actionLocked} lockReason={lockReason} />
+        {onEdit && <button className="small-action ghost-action" type="button" onClick={() => onEdit(candidate)}><Pencil size={14} /> Edit profile</button>}
+        {removableCandidateApplications(candidate).length > 0 && (
+          <button className="small-action ghost-action" type="button" onClick={() => onDetach(candidate)}><Unlink size={14} /> Remove from requisition</button>
+        )}
         <button className="small-action ghost-action" type="button" onClick={() => onNavigate?.(`/app/candidates/${candidate.id}`)}>Details</button>
       </div>
     </article>
@@ -1052,8 +1063,11 @@ function CandidatesModule({ data, loading, role, search }) {
   );
 }
 
-export default function CandidatesModuleInteractive({ data, loading, role, search, onNavigate, onApplicationTransition, onCandidateCreated, requisitions = [], onAttachCandidate, intelligencePanel, addingCandidate }) {
+export default function CandidatesModuleInteractive({ data, loading, role, search, onNavigate, onApplicationTransition, onCandidateCreated, requisitions = [], onAttachCandidate, intelligencePanel, addingCandidate, onCandidateChanged }) {
   const [filters, setFilters] = useState(defaultCandidateFilters);
+  const [maintenance, setMaintenance] = useState(null);
+  const [maintenanceNotice, setMaintenanceNotice] = useState("");
+  const canEdit = ["Admin", "TA Lead", "Recruiter"].includes(role);
   const [aiQueueFeedback, setAiQueueFeedback] = useState(null);
   const [selectedCandidateIds, setSelectedCandidateIds] = useState(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -1099,6 +1113,22 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
           </button>
         }
       />
+      {maintenance && <CandidateMaintenanceDialog
+        key={maintenance.candidate.id + "-" + maintenance.action}
+        {...maintenance}
+        applications={removableCandidateApplications(maintenance.candidate)}
+        onClose={() => setMaintenance(null)}
+        onSaved={async (message) => {
+          setMaintenance(null);
+          setMaintenanceNotice(message);
+          try {
+            await (onCandidateChanged || onCandidateCreated)?.();
+          } catch {
+            setMaintenanceNotice(message + " Refresh to see the updated list.");
+          }
+        }}
+      />}
+      {maintenanceNotice && <div className="success-banner" role="status">{maintenanceNotice}</div>}
       {aiQueueFeedback && (
         <div className={`candidate-handoff-toast ${aiQueueFeedback.type === "error" ? "error" : "success"}`} role="status" aria-live="polite">
           <strong>{aiQueueFeedback.type === "error" ? "Action blocked" : "Workflow updated"}</strong>
@@ -1153,6 +1183,8 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
                   onApplicationTransition={onApplicationTransition}
                   requisitions={requisitions}
                   onAttach={onAttachCandidate}
+                  onEdit={canEdit ? (candidate) => setMaintenance({ candidate, action: "edit" }) : undefined}
+                  onDetach={(candidate) => setMaintenance({ candidate, action: "detach" })}
                   bulkSelected={selectedCandidateIds.has(candidate.id)}
                   onBulkSelect={(candidateId, checked) => setSelectedCandidateIds((current) => { const next = new Set(current); if (checked) next.add(candidateId); else next.delete(candidateId); return next; })}
                   onAiQueued={async (feedback) => {

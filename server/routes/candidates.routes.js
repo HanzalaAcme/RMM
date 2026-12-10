@@ -449,6 +449,75 @@ export function createCandidatesRouter({
     });
   });
 
+  router.patch("/candidates/:id/profile", requireStaff, requireRole("Admin", "TA Lead", "Recruiter"), (req, res) => {
+    const fail = (status, message) => res.status(status).json({ error: { message } });
+    const id = z.coerce.number().int().positive().parse(req.params.id);
+    const body = z.strictObject({
+      email: z.string().trim().max(254).email().or(z.literal("")).optional(),
+      phone: z.string().trim().max(40).regex(/^(?:\+?[\d(). \-]*\d[\d(). \-]*|)$/).optional(),
+      current_company: z.string().trim().max(120).optional(),
+      current_designation: z.string().trim().max(120).optional()
+    }).refine((value) => Object.keys(value).length > 0, "Include at least one profile field.").parse(req.body);
+    const tenant = tenantId();
+    const candidate = one("SELECT * FROM candidates WHERE id = ? AND tenant_id = ?", id, tenant);
+    if (!candidate) return fail(404, "Candidate profile not found.");
+
+    const profile = parseJson(candidate.profile_json, {});
+    const patch = {};
+    const before = {};
+    const after = {};
+    for (const [field, normalize] of [
+      ["email", (value) => value.toLowerCase()],
+      ["phone", (value) => value.replace(/\D/g, "")]
+    ]) {
+      if (body[field] === undefined) continue;
+      const column = field + "_normalized";
+      const value = normalize(body[field]) || null;
+      if (candidate[column] === value) continue;
+      if (value && one("SELECT id FROM candidates WHERE tenant_id = ? AND id <> ? AND " + column + " = ? LIMIT 1", tenant, id, value)) {
+        return fail(409, "Another candidate already uses this " + (field === "phone" ? "phone number." : "email."));
+      }
+      patch[column] = value;
+      before[field] = candidate[column];
+      after[field] = value;
+    }
+    const nextProfile = { ...profile };
+    for (const [field, aliases] of [
+      ["current_company", ["currentCompany", "company", "employer"]],
+      ["current_designation", ["currentDesignation", "designation", "job_title", "title"]]
+    ]) {
+      if (body[field] === undefined) continue;
+      const previous = [field, ...aliases].map((key) => profile[key]).find((value) => value != null && String(value).trim()) || "";
+      if (previous === body[field]) continue;
+      nextProfile[field] = body[field];
+      for (const alias of aliases) {
+        if (Object.hasOwn(nextProfile, alias)) nextProfile[alias] = body[field];
+      }
+      before[field] = previous;
+      after[field] = body[field];
+      patch.profile_json = json(nextProfile);
+    }
+    if (!Object.keys(patch).length) return res.json(candidateDto(candidate, roleFromReq(req)));
+
+    patch.last_activity_at = nowIso();
+    let saved;
+    try {
+      saved = update("candidates", patch,
+        "id = ? AND tenant_id = ? AND profile_json = ? AND COALESCE(email_normalized, '') = ? AND COALESCE(phone_normalized, '') = ?",
+        [id, tenant, candidate.profile_json, candidate.email_normalized || "", candidate.phone_normalized || ""]);
+    } catch (error) {
+      if (error.code === "23505" || error.code === "SQLITE_CONSTRAINT_UNIQUE" || error.errcode === 2067) {
+        return fail(409, "Another candidate already uses this email.");
+      }
+      throw error;
+    }
+    if (!Number(saved?.changes)) {
+      return fail(409, "The candidate profile changed. Reload it before editing again.");
+    }
+    audit(req, "Candidate", id, "candidate.profile.updated", before, after);
+    res.json(candidateDto({ ...candidate, ...patch }, roleFromReq(req)));
+  });
+
   router.post("/candidates", requireStaff, (req, res) => {
     const body = z.object({
       profile_type: z.enum(["Candidate", "Specialist", "Consultant", "Contractor", "Executive", "Intern / Graduate", "Future talent"]).optional().default("Candidate"),

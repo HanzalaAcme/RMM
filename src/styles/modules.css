@@ -6432,6 +6432,16 @@ tbody tr.selected {
   flex-direction: column;
 }
 
+.candidate-maintenance-dialog {
+  width: min(560px, 100%);
+}
+.candidate-add-grid.candidate-maintenance-fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 216px), 1fr));
+}
+.candidate-maintenance-dialog .candidate-add-actions {
+  margin-top: 18px;
+}
+
 .candidate-add-head,
 .candidate-add-actions {
   display: flex;

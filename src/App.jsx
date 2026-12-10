@@ -3475,6 +3475,14 @@ export default function App() {
             await loadModuleData("candidates", { force: true });
             await loadModuleData("pipeline", { force: true });
           }}
+          onCandidateChanged={async () => {
+            await loadBootstrap();
+            await Promise.all([
+              loadModuleData("candidates", { force: true }),
+              loadModuleData("pipeline", { force: true }),
+              loadModuleData("requisitions", { force: true })
+            ]);
+          }}
           onCandidateCreated={async () => {
             await loadBootstrap();
             await loadModuleData("candidates");
