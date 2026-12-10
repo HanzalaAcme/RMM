@@ -449,6 +449,23 @@ export function createCandidatesRouter({
     });
   });
 
+  router.patch("/candidates/:id/directory-status", requireStaff, requireRole("Admin", "TA Lead"), (req, res) => {
+    const id = z.coerce.number().int().positive().parse(req.params.id);
+    const { archived } = z.strictObject({ archived: z.boolean() }).parse(req.body);
+    const tenant = tenantId();
+    const current = one("SELECT id, directory_archived_at FROM candidates WHERE id = ? AND tenant_id = ?", id, tenant);
+    if (!current) return res.status(404).json({ error: { message: "Candidate profile not found." } });
+    if (Boolean(current.directory_archived_at) === archived) return res.json(current);
+
+    const directory_archived_at = archived ? nowIso() : null;
+    const saved = update("candidates", { directory_archived_at },
+      "id = ? AND tenant_id = ? AND COALESCE(directory_archived_at, '') = ?", [id, tenant, current.directory_archived_at || ""]);
+    if (!Number(saved?.changes)) return res.status(409).json({ error: { message: "The directory status changed. Reload the profile and try again." } });
+    audit(req, "Candidate", id, archived ? "candidate.directory.archived" : "candidate.directory.restored",
+      { directory_archived_at: current.directory_archived_at }, { directory_archived_at });
+    res.json({ id, directory_archived_at });
+  });
+
   router.patch("/candidates/:id/profile", requireStaff, requireRole("Admin", "TA Lead", "Recruiter"), (req, res) => {
     const fail = (status, message) => res.status(status).json({ error: { message } });
     const id = z.coerce.number().int().positive().parse(req.params.id);

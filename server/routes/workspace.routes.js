@@ -106,7 +106,7 @@ export function createWorkspaceRouter({
   }
 
   function candidateContext(candidateId, role) {
-    const candidate = candidateRows(role).find((item) => Number(item.id) === Number(candidateId));
+    const [candidate] = candidateRows(role, { candidateId, limit: 1, includeArchived: ["Admin", "TA Lead"].includes(role) });
     if (!candidate) return null;
     const applicationIds = (candidate.applications || []).map((item) => Number(item.id));
     const documents = all("SELECT * FROM candidate_documents WHERE candidate_id = ? ORDER BY created_at DESC", candidateId);

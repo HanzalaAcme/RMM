@@ -83,45 +83,6 @@ export function createRequisitionsRouter({
     }
   }
 
-  function normalizeSkill(value) {
-    return String(value || "").trim().toLowerCase();
-  }
-
-  function candidateFitForRequisition(candidate, requisition) {
-    const requiredSkills = parseJson(requisition.required_skills_json, []).map(normalizeSkill).filter(Boolean);
-    const candidateSkills = parseJson(candidate.skills_json, []).map(normalizeSkill).filter(Boolean);
-    const matchedSkills = requiredSkills.filter((skill) => candidateSkills.some((candidateSkill) => candidateSkill.includes(skill) || skill.includes(candidateSkill)));
-    const missingSkills = requiredSkills.filter((skill) => !matchedSkills.includes(skill));
-    const skillScore = requiredSkills.length ? Math.round((matchedSkills.length / requiredSkills.length) * 100) : 70;
-    const budgetPenalty = candidate.expected_ctc && requisition.budget_max && Number(candidate.expected_ctc) > Number(requisition.budget_max) ? 8 : 0;
-    const noticePenalty = Number(candidate.notice_period_days || 0) > 45 ? 5 : 0;
-    const score = Math.max(35, Math.min(98, skillScore + 10 - budgetPenalty - noticePenalty));
-    return {
-      score,
-      matchedSkills: matchedSkills.map((skill) => skill.replace(/\b\w/g, (letter) => letter.toUpperCase())),
-      missingSkills: missingSkills.map((skill) => skill.replace(/\b\w/g, (letter) => letter.toUpperCase())),
-      knockoutFlags: budgetPenalty ? ["Budget review"] : []
-    };
-  }
-
-  function parseCandidateOptionQuery(rawQuery) {
-    const raw = String(rawQuery || "").trim();
-    if (!raw) return { text: "", minFit: null };
-
-    const fitMatch = raw.match(/(?:^|\s)(\d{1,3})\s*%(?:\s*(?:fit|match|score)\b)?|\b(?:fit|match|score)\s*(?:>=|above|over|at\s+least)?\s*(\d{1,3})\b/i);
-    const fitValue = fitMatch ? Number(fitMatch[1] || fitMatch[2]) : null;
-    const minFit = Number.isFinite(fitValue) ? Math.max(0, Math.min(100, fitValue)) : null;
-    const text = minFit === null
-      ? raw
-      : raw
-        .replace(/\b\d{1,3}\s*%\s*(?:fit|match|score)?\b/gi, " ")
-        .replace(/\b(?:fit|match|score)\s*(?:>=|above|over|at\s+least)?\s*\d{1,3}\b/gi, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-
-    return { text: text.toLowerCase(), minFit };
-  }
-
   function cvCollectorCandidate(result, requisitionId, thresholds) {
     const application = result.application || {};
     const candidate = result.candidate || application.candidate || {};
@@ -182,62 +143,6 @@ export function createRequisitionsRouter({
 
   router.get("/requisitions", requireStaff, (_req, res) => {
     res.json({ requisitions: requisitionRows().map(requisitionDto) });
-  });
-
-  router.get("/requisitions/:id/candidate-options", requireStaff, (req, res) => {
-    const requisition = one("SELECT * FROM requisitions WHERE id = ? AND tenant_id = ?", req.params.id, tenantId(req));
-    if (!requisition) return res.status(404).json({ error: "Requisition not found" });
-    const { text: q, minFit } = parseCandidateOptionQuery(req.query.q);
-    const candidates = all(`
-      SELECT c.*
-      FROM candidates c
-      WHERE c.tenant_id = ?
-        AND c.id NOT IN (
-          SELECT candidate_id
-          FROM applications
-          WHERE requisition_id = ? AND tenant_id = ? AND status != 'Removed'
-        )
-      ORDER BY c.last_activity_at DESC, c.full_name ASC
-      LIMIT 250
-    `, tenantId(req), requisition.id, tenantId(req))
-      .filter((candidate) => {
-        const fit = candidateFitForRequisition(candidate, requisition);
-        if (minFit !== null && fit.score < minFit) return false;
-        if (!q) return true;
-        const haystack = [
-          candidate.full_name,
-          candidate.email_normalized,
-          candidate.phone_e164,
-          candidate.phone,
-          candidate.location,
-          candidate.work_auth,
-          candidate.source,
-          candidate.current_company,
-          candidate.current_designation,
-          parseJson(candidate.skills_json, []).join(" ")
-        ].join(" ").toLowerCase();
-        return haystack.includes(q);
-      })
-      .slice(0, 25)
-      .map((candidate) => {
-        const fit = candidateFitForRequisition(candidate, requisition);
-        return {
-          id: candidate.id,
-          full_name: candidate.full_name,
-          email: candidate.email_normalized,
-          location: candidate.location,
-          work_auth: candidate.work_auth,
-          source: candidate.source,
-          expected_ctc: candidate.expected_ctc,
-          notice_period_days: candidate.notice_period_days,
-          skills: parseJson(candidate.skills_json, []),
-          languages: parseJson(candidate.languages_json, []),
-          fit_score: fit.score,
-          matched_skills: fit.matchedSkills,
-          missing_skills: fit.missingSkills
-        };
-      });
-    res.json({ requisition_id: Number(requisition.id), candidates });
   });
 
   router.get("/requisitions/:id", requireStaff, (req, res) => {

@@ -348,57 +348,57 @@ export function createApplicationsRouter({
     if (!recruiterCanAccessRequisition(requisition.id, roleFromReq(req))) {
       return res.status(403).json(apiError(req, "RECRUITER_REQUISITION_SCOPE_REQUIRED", "You can only attach candidates to requisitions assigned to you."));
     }
-    const { text: q, minFit } = parseCandidateOptionQuery(req.query.q);
+    const filters = z.object({
+      q: z.string().trim().max(200).optional(),
+      source: z.string().trim().max(80).optional(),
+      min_fit: z.coerce.number().int().min(0).max(100).optional(),
+      max_notice: z.coerce.number().int().min(0).max(365).optional()
+    }).parse(req.query);
+    const { text, minFit } = parseCandidateOptionQuery(filters.q);
+    const minimumFit = Math.max(minFit ?? 0, filters.min_fit ?? 0);
     const candidates = all(`
-      SELECT c.*
+      SELECT c.id, c.full_name, c.email_normalized, c.phone_normalized, c.location, c.work_auth, c.source,
+             c.expected_ctc, c.notice_period_days, c.skills_json, c.languages_json, c.profile_json
       FROM candidates c
       WHERE c.tenant_id = ?
-        AND c.id NOT IN (
-          SELECT candidate_id
-          FROM applications
-          WHERE requisition_id = ? AND tenant_id = ? AND status != 'Removed'
+        AND c.directory_archived_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM applications a
+          WHERE a.candidate_id = c.id AND a.tenant_id = c.tenant_id
+            AND (a.requisition_id = ? AND a.status != 'Removed'
+              OR a.status NOT IN ('Removed', 'Rejected', 'Closed', 'Withdrawn', 'Client Rejected'))
         )
-      ORDER BY c.last_activity_at DESC, c.full_name ASC
-      LIMIT 250
-    `, tenantId(), requisition.id, tenantId())
-      .filter((candidate) => {
-        const fit = candidateFitForRequisition(candidate, requisition);
-        if (minFit !== null && fit.score < minFit) return false;
-        if (!q) return true;
-        const haystack = [
-          candidate.full_name,
-          candidate.email_normalized,
-          candidate.phone_e164,
-          candidate.phone,
-          candidate.location,
-          candidate.work_auth,
-          candidate.source,
-          candidate.current_company,
-          candidate.current_designation,
-          parseJson(candidate.skills_json, []).join(" ")
-        ].join(" ").toLowerCase();
-        return haystack.includes(q);
-      })
-      .slice(0, 25)
-      .map((candidate) => {
-        const fit = candidateFitForRequisition(candidate, requisition);
-        return {
-          id: candidate.id,
-          full_name: candidate.full_name,
-          email: candidate.email_normalized,
-          location: candidate.location,
-          work_auth: candidate.work_auth,
-          source: candidate.source,
-          expected_ctc: candidate.expected_ctc,
-          notice_period_days: candidate.notice_period_days,
-          skills: parseJson(candidate.skills_json, []),
-          languages: parseJson(candidate.languages_json, []),
-          fit_score: fit.score,
-          matched_skills: fit.matchedSkills,
-          missing_skills: fit.missingSkills
-        };
-      });
-    res.json({ requisition_id: Number(requisition.id), candidates });
+      ORDER BY c.last_activity_at DESC, c.full_name ASC, c.id ASC
+    `, tenantId(), requisition.id);
+    const sources = [...new Set(candidates.map((candidate) => candidate.source).filter(Boolean))].sort();
+    const results = candidates.flatMap((candidate) => {
+      if (filters.source && candidate.source !== filters.source) return [];
+      if (filters.max_notice !== undefined && candidate.notice_period_days > filters.max_notice) return [];
+      const skills = parseJson(candidate.skills_json, []);
+      const profile = parseJson(candidate.profile_json, {});
+      const searchText = [
+        candidate.full_name, candidate.email_normalized, candidate.phone_normalized, candidate.location,
+        candidate.work_auth, candidate.source, profile.current_company, profile.current_designation, ...skills
+      ].join(" ").toLowerCase();
+      if (text && !searchText.includes(text)) return [];
+      const fit = candidateFitForRequisition(candidate, requisition);
+      if (fit.score < minimumFit) return [];
+      return [{
+        id: candidate.id,
+        full_name: candidate.full_name,
+        location: candidate.location,
+        work_auth: candidate.work_auth,
+        source: candidate.source,
+        expected_ctc: candidate.expected_ctc,
+        notice_period_days: candidate.notice_period_days,
+        skills,
+        languages: parseJson(candidate.languages_json, []),
+        fit_score: fit.score,
+        matched_skills: fit.matchedSkills,
+        missing_skills: fit.missingSkills
+      }];
+    }).sort((left, right) => right.fit_score - left.fit_score);
+    res.json({ requisition_id: Number(requisition.id), candidates: results.slice(0, 25), total: results.length, sources });
   });
 
   router.post("/requisitions/:id/applications", requireStaff, (req, res) => {
@@ -409,11 +409,15 @@ export function createApplicationsRouter({
     }).parse(req.body);
     const requisition = one("SELECT * FROM requisitions WHERE id = ? AND tenant_id = ?", req.params.id, tenantId());
     if (!requisition) return res.status(404).json({ error: "Requisition not found" });
+    if (!recruiterCanAccessRequisition(requisition.id, roleFromReq(req))) {
+      return res.status(403).json(apiError(req, "RECRUITER_REQUISITION_SCOPE_REQUIRED", "You can only attach candidates to requisitions assigned to you."));
+    }
     if (!["Open", "Approved", "Approved for Recruitment"].includes(requisition.status)) {
       return res.status(409).json({ error: "Candidate profiles can be added after the requisition is approved and open." });
     }
     const candidate = one("SELECT * FROM candidates WHERE id = ? AND tenant_id = ?", body.candidate_id, tenantId());
     if (!candidate) return res.status(404).json({ error: "Candidate profile not found" });
+    if (candidate.directory_archived_at) return res.status(409).json({ error: "Restore this profile to the directory before attaching it." });
     update("applications", {
       status: "Rejected",
       updated_at: nowIso()

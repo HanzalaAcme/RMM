@@ -2,6 +2,7 @@ import "@testing-library/jest-dom/vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Candidates from "../../src/modules/Candidates/index.jsx";
+import { CandidateAttachPanel } from "../../src/modules/Requisitions/index.jsx";
 import RouteRecordPanel from "../../src/components/Common/RouteRecordPanel.jsx";
 import { api } from "../../src/services/api.js";
 
@@ -100,6 +101,34 @@ describe("Candidate actions", () => {
     const select = screen.getByLabelText("Requisition to attach");
     expect(within(select).getByRole("option", { name: /REQ-31/ })).toBeVisible();
     expect(within(select).queryByRole("option", { name: /REQ-32/ })).toBeNull();
+  });
+
+  it("archives through the candidate profile without changing its application", async () => {
+    vi.mocked(api).mockResolvedValue({});
+    renderProfile({ role: "Admin" });
+    fireEvent.click(screen.getByRole("button", { name: "Archive from directory" }));
+    const dialog = screen.getByRole("dialog", { name: "Archive candidate profile" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Archive profile" }));
+    expect(await screen.findByText("Candidate archived from the directory.")).toBeVisible();
+    expect(api).toHaveBeenCalledExactlyOnceWith("/api/candidates/11/directory-status", {
+      method: "PATCH", body: JSON.stringify({ archived: true })
+    });
+    expect(screen.getByText("REQ-31 - Analyst")).toBeVisible();
+  });
+
+  it("filters available profiles and adds the selected result directly", async () => {
+    const option = { id: 5, full_name: "Discoverable Candidate", source: "Referral", notice_period_days: 0, fit_score: 75 };
+    vi.mocked(api).mockResolvedValue({ candidates: [option], sources: ["Referral"], total: 1 });
+    const attach = vi.fn().mockResolvedValue(true);
+    render(<CandidateAttachPanel detail={{ id: 31, status: "Open" }} onAttach={attach} />);
+    await screen.findByRole("button", { name: "Add Discoverable Candidate to requisition" });
+    fireEvent.change(screen.getByLabelText("Search profiles"), { target: { value: "Cloud" } });
+    fireEvent.change(screen.getByLabelText("Source"), { target: { value: "Referral" } });
+    fireEvent.change(screen.getByLabelText("Minimum fit"), { target: { value: "70" } });
+    fireEvent.change(screen.getByLabelText("Notice period"), { target: { value: "0" } });
+    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/requisitions/31/candidate-options?q=Cloud&source=Referral&min_fit=70&max_notice=0"));
+    fireEvent.click(await screen.findByRole("button", { name: "Add Discoverable Candidate to requisition" }));
+    expect(attach).toHaveBeenCalledWith(option);
   });
 
   it("keeps the draft available on a failed save", async () => {

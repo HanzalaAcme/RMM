@@ -495,6 +495,7 @@ CREATE TABLE IF NOT EXISTS candidates (
   source_ref TEXT,
   date_of_birth TEXT,
   profile_json TEXT NOT NULL,
+  directory_archived_at TEXT,
   created_at TEXT NOT NULL,
   last_activity_at TEXT NOT NULL,
   FOREIGN KEY (tenant_id) REFERENCES tenants(id),

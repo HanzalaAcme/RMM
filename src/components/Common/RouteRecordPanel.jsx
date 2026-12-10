@@ -614,7 +614,9 @@ function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, 
   const bestApplication = [...detailsById.values(), ...applications].sort((a, b) => Number(b.score || 0) - Number(a.score || 0))[0] || null;
   const workflowLocked = candidate.workflow_control?.can_act === false;
   const canEdit = ["Admin", "TA Lead", "Recruiter"].includes(role);
-  const canAttach = !workflowLocked && !activeApplications.length;
+  const canManageDirectory = ["Admin", "TA Lead"].includes(role);
+  const archived = Boolean(candidate.directory_archived_at);
+  const canAttach = !archived && !workflowLocked && !activeApplications.length;
 
   async function refreshAfterSave(update) {
     setFeedback(update);
@@ -669,6 +671,7 @@ function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, 
           </div>
         </div>
         <div className="candidate-route-actions">
+          {archived && <StatusPill value="Archived" />}
           <StatusPill value={candidate.consent_flag ? "Active" : "Consent pending"} />
           <button className="small-action" type="button" onClick={onClose}>Back to candidates</button>
         </div>
@@ -823,6 +826,16 @@ function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, 
           </div>
         </section>
       </div>
+      {canManageDirectory && (
+        <section className="mini-section">
+          <div className="mini-heading">
+            <h3>Directory visibility</h3>
+            <button className="small-action ghost-action" type="button" onClick={() => setMaintenance({ action: archived ? "restore" : "archive" })}>
+              {archived ? "Restore to directory" : "Archive from directory"}
+            </button>
+          </div>
+        </section>
+      )}
     </section>
   );
 }

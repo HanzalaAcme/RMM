@@ -593,143 +593,134 @@ function AddCandidateDrawer({ detail, open, onClose, onCreateAndAttach, busy }) 
   );
 }
 
-function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, attaching, creating }) {
-  const [options, setOptions] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [query, setQuery] = useState("");
-  const [candidateId, setCandidateId] = useState("");
+const emptyCandidateFilters = { query: "", source: "", minimumFit: "", maximumNotice: "" };
+
+export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onNavigate, attaching, creating }) {
+  const [results, setResults] = useState({ candidates: [], sources: [], total: 0 });
+  const [filters, setFilters] = useState(emptyCandidateFilters);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [reload, setReload] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const canAttach = ["Open", "Approved", "Approved for Recruitment"].includes(detail?.status);
 
-  function parseAttachQuery(value) {
-    const raw = String(value || "").trim();
-    const match = raw.match(/(?:^|\s)(\d{1,3})\s*%(?:\s*(?:fit|match|score)\b)?|\b(?:fit|match|score)\s*(?:>=|above|over|at\s+least)?\s*(\d{1,3})\b/i);
-    const numberValue = match ? Number(match[1] || match[2]) : null;
-    const minFit = Number.isFinite(numberValue) ? Math.max(0, Math.min(100, numberValue)) : null;
-    const text = minFit === null
-      ? raw
-      : raw
-        .replace(/\b\d{1,3}\s*%(?:\s*(?:fit|match|score)\b)?/gi, " ")
-        .replace(/\b(?:fit|match|score)\s*(?:>=|above|over|at\s+least)?\s*\d{1,3}\b/gi, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-    return { text, minFit };
-  }
-
   useEffect(() => {
+    if (!detail?.id || !canAttach) return;
     let cancelled = false;
-    async function loadOptions() {
-      if (!detail?.id || !canAttach) {
-        setOptions([]);
-        return;
-      }
-      setLoading(true);
+    setLoading(true);
+    setLoadError("");
+    const timer = window.setTimeout(async () => {
+      const params = new URLSearchParams();
+      if (filters.query.trim()) params.set("q", filters.query.trim());
+      if (filters.source) params.set("source", filters.source);
+      if (filters.minimumFit) params.set("min_fit", filters.minimumFit);
+      if (filters.maximumNotice) params.set("max_notice", filters.maximumNotice);
       try {
-        const parsedQuery = parseAttachQuery(query);
-        const suffix = parsedQuery.text ? `?q=${encodeURIComponent(parsedQuery.text)}` : "";
-        const data = await api(`/api/requisitions/${detail.id}/candidate-options${suffix}`);
-        if (!cancelled) {
-          const candidates = (data.candidates || []).filter((candidate) => (
-            parsedQuery.minFit === null || Number(candidate.fit_score || 0) >= parsedQuery.minFit
-          ));
-          setOptions(candidates);
-          setCandidateId((current) => {
-            if (current && candidates.some((candidate) => String(candidate.id) === String(current))) return current;
-            return candidates[0]?.id ? String(candidates[0].id) : "";
-          });
-        }
-      } catch {
-        if (!cancelled) setOptions([]);
+        const data = await api(`/api/requisitions/${detail.id}/candidate-options${params.size ? "?" + params : ""}`);
+        if (!cancelled) setResults({ candidates: data.candidates || [], sources: data.sources || [], total: data.total ?? data.candidates?.length ?? 0 });
+      } catch (error) {
+        if (!cancelled) setLoadError(error.message || "Could not load candidate profiles.");
       } finally {
         if (!cancelled) setLoading(false);
       }
-    }
-    const timer = window.setTimeout(loadOptions, 180);
+    }, 180);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [detail?.id, canAttach, query]);
+  }, [detail?.id, canAttach, filters, reload]);
 
-  const selected = options.find((candidate) => String(candidate.id) === String(candidateId));
+  if (!canAttach) return <p className="muted-copy">Candidate profiles can be added after the requisition is approved for recruitment.</p>;
+
+  function updateFilter(name, value) {
+    setLoading(true);
+    setFilters((current) => ({ ...current, [name]: value }));
+  }
 
   return (
-    <div className={cx("candidate-attach-panel", !canAttach && "locked")}>
-      <div className="candidate-attach-header">
+    <section className="requisition-candidate-picker" aria-label="Add candidates">
+      <header className="requisition-picker-header">
         <div>
-          <strong>Add candidates to this requisition</strong>
-          <span>{canAttach ? "Search existing profiles or create a new candidate. Added profiles appear below and become available for AI ranking." : "Candidate profiles unlock after this requisition is approved for recruitment."}</span>
+          <h4>Add candidates</h4>
+          <p>Find a profile in the candidate directory or create one here.</p>
         </div>
-        <StatusPill value={canAttach ? `${options.length} available` : detail?.status || "Approval required"} />
-      </div>
-      {!canAttach && (
-        <div className="candidate-attach-locked-note">
-          <ClipboardList size={16} />
-          <span>Approve the current requisition step to activate Add profile, New candidate, workflow movement, and client submission controls.</span>
-        </div>
-      )}
-      <div className="candidate-attach-controls">
-        <input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search name, skill, source, location, or 70% fit"
-          aria-label="Search candidate profiles"
-          disabled={!canAttach}
-        />
-        <select value={candidateId} onChange={(event) => setCandidateId(event.target.value)} disabled={!canAttach || loading || !options.length}>
-          {!canAttach && <option>Approval required before adding candidates</option>}
-          {loading && <option>Loading candidates...</option>}
-          {canAttach && !loading && !options.length && <option>No available profiles</option>}
-          {canAttach && !loading && options.map((candidate) => (
-            <option key={candidate.id} value={candidate.id}>
-              {candidate.full_name} - {candidate.fit_score}% fit
-            </option>
-          ))}
-        </select>
-        <button
-          className="small-action secondary-action"
-          type="button"
-          onClick={() => setDrawerOpen(true)}
-          disabled={!canAttach || creating}
-        >
-          {creating ? <Loader2 className="spin" size={14} /> : <Plus size={14} />}
-          New candidate
+        <button className="small-action secondary-action" type="button" onClick={() => setDrawerOpen(true)} disabled={creating || attaching}>
+          {creating ? <Loader2 className="spin" size={14} /> : <Plus size={14} />} New candidate
         </button>
+      </header>
+
+      <div className="requisition-picker-filters">
+        <label><span>Search profiles</span>
+          <input type="search" maxLength={200} value={filters.query} onChange={(event) => updateFilter("query", event.target.value)} placeholder="Name, skill, company, or location" />
+        </label>
+        <label><span>Source</span>
+          <select value={filters.source} onChange={(event) => updateFilter("source", event.target.value)}>
+            <option value="">All sources</option>
+            {(results.sources || []).map((source) => <option key={source}>{source}</option>)}
+          </select>
+        </label>
+        <label><span>Minimum fit</span>
+          <select value={filters.minimumFit} onChange={(event) => updateFilter("minimumFit", event.target.value)}>
+            <option value="">Any score</option>
+            {[50, 70, 85].map((value) => <option key={value} value={value}>{value}% or more</option>)}
+          </select>
+        </label>
+        <label><span>Notice period</span>
+          <select value={filters.maximumNotice} onChange={(event) => updateFilter("maximumNotice", event.target.value)}>
+            <option value="">Any notice period</option>
+            <option value="0">Immediate</option>
+            {[15, 30, 60, 90].map((days) => <option key={days} value={days}>Up to {days} days</option>)}
+          </select>
+        </label>
       </div>
-      {selected && (
-        <div className="candidate-attach-preview">
-          <div className="candidate-attach-preview-main">
-            <div>
-              <strong>{selected.full_name}</strong>
-              <span>{selected.location} - {selected.source || "Talent Pool"} - notice {selected.notice_period_days || 0} days</span>
-            </div>
-            <button
-              className="small-action candidate-attach-preview-action"
-              type="button"
-              onClick={() => selected && onAttach(selected)}
-              disabled={!canAttach || !selected || attaching}
-            >
-              {attaching ? <Loader2 className="spin" size={14} /> : <Plus size={14} />}
-              Add profile to requisition
-            </button>
-          </div>
-          <div className="tag-row">
-            {(selected.matched_skills?.length ? selected.matched_skills : selected.skills || []).slice(0, 4).map((skill) => <em key={skill}>{skill}</em>)}
-          </div>
-        </div>
+
+      <div className="requisition-picker-summary">
+        <p role="status">{loading ? "Finding available profiles…" : !loadError && (
+          results.total > results.candidates.length
+            ? `Showing ${results.candidates.length} of ${results.total} matching profiles.`
+            : `${results.candidates.length} matching profile${results.candidates.length === 1 ? "" : "s"}`
+        )}</p>
+        {Object.values(filters).some(Boolean) && <button type="button" className="small-action ghost-action" onClick={() => setFilters(emptyCandidateFilters)}>Clear filters</button>}
+      </div>
+
+      {loadError && <div className="requisition-picker-summary" role="alert">
+        <p>{loadError}</p>
+        <button type="button" className="small-action ghost-action" onClick={() => setReload((count) => count + 1)}>Retry</button>
+      </div>}
+      {!loading && !loadError && (
+        results.candidates.length ? <ul className="requisition-picker-results">
+          {results.candidates.map((candidate) => (
+            <li key={candidate.id}>
+              <div className="requisition-picker-candidate">
+                <button type="button" className="requisition-picker-profile-link" onClick={() => onNavigate?.(`/app/candidates/${candidate.id}`)}>{candidate.full_name}</button>
+                <p>{[candidate.location, candidate.source || "Talent pool", candidate.notice_period_days ? `${candidate.notice_period_days} days’ notice` : "Immediate"].filter(Boolean).join(" · ")}</p>
+                <div className="tag-row">
+                  {(candidate.matched_skills?.length ? candidate.matched_skills : candidate.skills || []).slice(0, 4).map((skill) => <em key={skill}>{skill}</em>)}
+                </div>
+              </div>
+              <span className="requisition-picker-fit">{candidate.fit_score}% fit</span>
+              <button type="button" className="small-action primary-button" aria-label={`Add ${candidate.full_name} to requisition`} disabled={attaching || creating} onClick={async () => {
+                if (await onAttach(candidate)) setReload((count) => count + 1);
+              }}><Plus size={14} /> Add</button>
+            </li>
+          ))}
+        </ul> : <p className="muted-copy requisition-picker-empty">No available profiles match these filters.</p>
       )}
+
       <AddCandidateDrawer
         detail={detail}
         open={drawerOpen}
         busy={creating}
         onClose={() => setDrawerOpen(false)}
         onCreateAndAttach={async (payload) => {
-          await onCreateCandidate(payload);
-          setDrawerOpen(false);
-          setQuery("");
+          if (await onCreateCandidate(payload)) {
+            setDrawerOpen(false);
+            setFilters(emptyCandidateFilters);
+            setReload((count) => count + 1);
+          }
         }}
       />
-    </div>
+    </section>
   );
 }
 
@@ -1177,6 +1168,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
       setCvCollectorRun(null);
       setActionNotice(`${candidate.full_name} was added to ${detail.req_code}. You can now rank or move the profile through pipeline stages.`);
       refreshDetail(updated);
+      return true;
     } catch (error) {
       setActionError(error.message || "Candidate profile could not be added to this requisition.");
     } finally {
@@ -1209,6 +1201,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
       setCvCollectorRun(null);
       setActionNotice(`${candidate.full_name} was created and added to ${detail.req_code}. The profile is now tied to this requisition and ready for ranking or workflow movement.`);
       refreshDetail(updated);
+      return true;
     } catch (error) {
       setActionError(error.message || "Candidate profile could not be created and attached to this requisition.");
     } finally {
@@ -1775,8 +1768,10 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
           <span>{detail.applications.length} active</span>
         </div>
         <CandidateAttachPanel
+          key={detail.id}
           detail={detail}
           onAttach={attachCandidate}
+          onNavigate={onNavigate}
           onCreateCandidate={createCandidateAndAttach}
           attaching={String(actionBusy).startsWith("attach-")}
           creating={actionBusy === "create-candidate"}

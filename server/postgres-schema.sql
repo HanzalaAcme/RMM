@@ -404,10 +404,13 @@ CREATE TABLE IF NOT EXISTS candidates (
   source_ref TEXT,
   date_of_birth TEXT,
   profile_json TEXT NOT NULL,
+  directory_archived_at TEXT,
   created_at TEXT NOT NULL,
   last_activity_at TEXT NOT NULL,
   UNIQUE (tenant_id, email_normalized)
 );
+
+ALTER TABLE candidates ADD COLUMN IF NOT EXISTS directory_archived_at TEXT;
 
 CREATE TABLE IF NOT EXISTS candidate_consents (
   id BIGSERIAL PRIMARY KEY,

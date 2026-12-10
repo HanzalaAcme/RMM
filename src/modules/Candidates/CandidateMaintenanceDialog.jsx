@@ -15,6 +15,10 @@ function profileField(profile, keys) {
 
 export default function CandidateMaintenanceDialog({ candidate, action, application, onClose, onSaved }) {
   const editing = action === "edit";
+  const detaching = action === "detach";
+  const archiving = action === "archive";
+  const title = editing ? "Edit candidate profile" : detaching ? "Remove from requisition" : archiving ? "Archive candidate profile" : "Restore candidate profile";
+  const submitLabel = editing ? "Save profile" : detaching ? "Confirm removal" : archiving ? "Archive profile" : "Restore profile";
   const profile = candidate.profile || {};
   const [initial] = useState(() => ({
     email: candidate.email || "",
@@ -28,7 +32,7 @@ export default function CandidateMaintenanceDialog({ candidate, action, applicat
   const patch = Object.fromEntries(fields
     .map(([key]) => [key, String(draft[key]).trim()])
     .filter(([key, value]) => value !== String(initial[key]).trim()));
-  const canSave = editing ? Object.keys(patch).length > 0 : Boolean(application);
+  const canSave = editing ? Object.keys(patch).length > 0 : !detaching || Boolean(application);
 
   async function submit(event) {
     event.preventDefault();
@@ -38,15 +42,21 @@ export default function CandidateMaintenanceDialog({ candidate, action, applicat
     try {
       if (editing) {
         await api("/api/candidates/" + candidate.id + "/profile", { method: "PATCH", body: JSON.stringify(patch) });
-      } else {
+      } else if (detaching) {
         await api("/api/requisitions/" + application.requisition_id + "/applications/" + application.id, { method: "DELETE" });
+      } else {
+        await api("/api/candidates/" + candidate.id + "/directory-status", {
+          method: "PATCH", body: JSON.stringify({ archived: archiving })
+        });
       }
     } catch (error) {
       setError(error.message || "The change could not be saved.");
       setBusy(false);
       return;
     }
-    onSaved(editing ? "Candidate profile updated." : "Candidate removed from " + (application.req_code || "the requisition") + ".");
+    onSaved(editing ? "Candidate profile updated."
+      : detaching ? "Candidate removed from " + (application.req_code || "the requisition") + "."
+      : archiving ? "Candidate archived from the directory." : "Candidate restored to the directory.");
   }
 
   return (
@@ -56,7 +66,7 @@ export default function CandidateMaintenanceDialog({ candidate, action, applicat
         onKeyDown={(event) => { if (event.key === "Escape" && !busy) onClose(); }}>
         <div className="candidate-add-head">
           <div>
-            <h2 id="candidate-maintenance-title">{editing ? "Edit candidate profile" : "Remove from requisition"}</h2>
+            <h2 id="candidate-maintenance-title">{title}</h2>
             <p>{candidate.full_name}</p>
           </div>
           <button className="icon-button" type="button" aria-label="Close dialog" onClick={onClose} disabled={busy}><X size={18} /></button>
@@ -70,18 +80,22 @@ export default function CandidateMaintenanceDialog({ candidate, action, applicat
               </label>
             ))}
           </div>
-        ) : (
+        ) : detaching ? (
           <div className="candidate-add-grid candidate-maintenance-fields">
             <p className="candidate-add-wide"><strong>{application.req_code || "Requisition " + application.requisition_id}</strong>
               {application.requisition_title && " — " + application.requisition_title}
             </p>
             <p className="muted-copy candidate-add-wide">The candidate will stay in the talent pool with their application history.</p>
           </div>
+        ) : (
+          <p className="muted-copy candidate-maintenance-fields">{archiving
+            ? "This profile will be hidden from the directory and requisition picker. Existing applications and history will stay available."
+            : "This profile will appear in the directory and can be added to a requisition when eligible."}</p>
         )}
         <div className="candidate-add-actions">
           <button className="secondary-button" type="button" autoFocus={!editing} onClick={onClose} disabled={busy}>Cancel</button>
           <button className="primary-button" type="submit" disabled={busy || !canSave}>
-            {busy ? "Saving…" : editing ? "Save profile" : "Confirm removal"}
+            {busy ? "Saving…" : submitLabel}
           </button>
         </div>
       </form>

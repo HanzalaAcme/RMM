@@ -2063,7 +2063,7 @@ const candidateDirectoryHandoffStatuses = [
   "Client Review"
 ];
 
-function candidateRows(role, { limit = 100, offset = 0 } = {}) {
+function candidateRows(role, { limit = 100, offset = 0, candidateId = null, includeArchived = false } = {}) {
   update(db, "applications", {
     status: "Rejected",
     updated_at: nowIso()
@@ -2080,9 +2080,11 @@ function candidateRows(role, { limit = 100, offset = 0 } = {}) {
     SELECT c.*
     FROM candidates c
     WHERE c.tenant_id = ?
+      ${includeArchived ? "" : "AND c.directory_archived_at IS NULL"}
+      ${candidateId == null ? "" : "AND c.id = ?"}
     ORDER BY c.last_activity_at DESC, c.full_name
     LIMIT ? OFFSET ?
-  `, tenantId(), Math.min(Math.max(Number(limit) || 100, 1), 200), Math.max(Number(offset) || 0, 0));
+  `, tenantId(), ...(candidateId == null ? [] : [candidateId]), Math.min(Math.max(Number(limit) || 100, 1), 200), Math.max(Number(offset) || 0, 0));
   if (!candidates.length) return [];
 
   const applicationMap = new Map(candidates.map((candidate) => [candidate.id, []]));
@@ -2144,6 +2146,7 @@ function candidateRows(role, { limit = 100, offset = 0 } = {}) {
     return {
       ...candidateDto(candidate, role),
       source: candidate.source,
+      directory_archived_at: candidate.directory_archived_at,
       source_ref: candidate.source_ref,
       last_activity_at: candidate.last_activity_at,
       screening_status: workflowStatus,

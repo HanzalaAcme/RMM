@@ -71,6 +71,7 @@ function ensureRuntimeMigrations(dbRef) {
     `);
     dbRef.exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT");
     dbRef.exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS job_title TEXT");
+    dbRef.exec("ALTER TABLE candidates ADD COLUMN IF NOT EXISTS directory_archived_at TEXT");
     dbRef.exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_salt TEXT");
     dbRef.exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_iterations INTEGER NOT NULL DEFAULT 210000");
     dbRef.exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS password_updated_at TEXT");
