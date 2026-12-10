@@ -703,6 +703,32 @@ try {
       ...(data ? { body: JSON.stringify(data) } : {})
     });
   }
+  const archivedSource = await staffRequest("/api/pipeline", "GET");
+  assert.equal(archivedSource.status, 200);
+  const archivedCard = (await archivedSource.json()).columns.flatMap((column) => column.cards)[0];
+  assert.ok(archivedCard?.candidate?.id, "select a seeded application for the archive regression");
+  const archivedId = archivedCard.candidate.id;
+  const archiveRoute = `/api/candidates/${archivedId}/directory-status`;
+  const archiveSearch = `/api/candidates/archived?q=${encodeURIComponent(archivedCard.candidate.full_name)}`;
+  assert.equal((await staffRequest("/api/candidates/archived", "GET", null, recruiterCookie)).status, 403);
+  assert.equal((await staffRequest(archiveRoute, "PATCH", { archived: true })).status, 200);
+  try {
+    const archivedList = await staffRequest(archiveSearch, "GET");
+    assert.equal(archivedList.status, 200);
+    assert.ok((await archivedList.json()).candidates.some((candidate) => candidate.id === archivedId));
+    const activeDirectory = await staffRequest("/api/candidates", "GET");
+    assert.ok(!(await activeDirectory.json()).candidates.some((candidate) => candidate.id === archivedId));
+    const activePipeline = await staffRequest("/api/pipeline", "GET");
+    assert.ok(!(await activePipeline.json()).columns.some((column) => column.cards.some((card) => card.candidate.id === archivedId)));
+    const archivedProfile = await staffRequest(`/api/records/candidate/${archivedId}`, "GET");
+    assert.equal(archivedProfile.status, 200);
+    assert.ok((await archivedProfile.json()).record.applications_detail.some((application) => application.id === archivedCard.id));
+  } finally {
+    assert.equal((await staffRequest(archiveRoute, "PATCH", { archived: false })).status, 200);
+  }
+  const restoredPipeline = await staffRequest("/api/pipeline", "GET");
+  assert.ok((await restoredPipeline.json()).columns.some((column) => column.cards.some((card) => card.id === archivedCard.id)));
+
   const newEmployee = {
     full_name: "Staff Access Test Employee", email: "staff.access@example.com",
     job_title: "Recruitment Specialist", role: "Recruiter", password: "Test-employee-pass!42"

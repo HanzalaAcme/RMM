@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { BriefcaseBusiness, Database, FileUp, Link2, Loader2, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, Users, X } from "lucide-react";
+import { Archive, BriefcaseBusiness, Database, FileUp, Link2, Loader2, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, Users, X } from "lucide-react";
 import { z } from "zod";
+import ArchivedCandidates from "./ArchivedCandidates.jsx";
 import EmptyModule from "../../components/Common/EmptyModule.jsx";
 import { liveCandidateApplications } from "./candidateApplications.js";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
@@ -745,7 +746,7 @@ function CandidatesModule({ data, loading, role, search }) {
             <span>Talent pool</span>
             <h2>Candidate directory</h2>
           </div>
-          <StatusPill value={loading ? "Pending" : `${candidates.length} profiles`} />
+          <StatusPill value={loading ? "Pending" : `${candidates.length} profile${candidates.length === 1 ? "" : "s"}`} />
         </div>
         <CandidateSearchControls
           filters={filters}
@@ -789,6 +790,8 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
   const [filters, setFilters] = useState(defaultCandidateFilters);
   const [selectedCandidateIds, setSelectedCandidateIds] = useState(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [showArchived, setShowArchived] = useState(false);
+  const canManageDirectory = ["Admin", "TA Lead"].includes(role);
   const allCandidates = data?.candidates || [];
   const filterOptions = useMemo(() => buildCandidateFilterOptions(allCandidates), [allCandidates]);
   const candidates = useMemo(
@@ -818,6 +821,14 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
     );
   }
 
+  if (showArchived && canManageDirectory) {
+    return <ArchivedCandidates
+      onBack={() => setShowArchived(false)}
+      onNavigate={onNavigate}
+      onRestored={onCandidateCreated}
+    />;
+  }
+
   return (
     <>
       <ModuleHeader
@@ -825,10 +836,16 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
         title="Candidate Management"
         description="Click any candidate to open a detailed recruitment profile with applications, skills, source, consent, and AI next-step guidance."
         action={
-          <button className="primary-button" type="button" onClick={() => onNavigate("/app/candidates/new")}>
-            <Plus size={16} />
-            Add candidate
-          </button>
+          <div className="archived-candidate-actions">
+            {canManageDirectory && (
+              <button type="button" className="small-action ghost-action" onClick={() => setShowArchived(true)}>
+                <Archive size={16} /> Archived candidates
+              </button>
+            )}
+            <button className="primary-button" type="button" onClick={() => onNavigate("/app/candidates/new")}>
+              <Plus size={16} /> Add candidate
+            </button>
+          </div>
         }
       />
       <div className="candidate-workspace candidate-directory-workspace">

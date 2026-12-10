@@ -449,6 +449,23 @@ export function createCandidatesRouter({
     });
   });
 
+  router.get("/candidates/archived", requireStaff, requireRole("Admin", "TA Lead"), (req, res) => {
+    const { q, offset } = z.object({
+      q: z.string().trim().max(150).default(""),
+      offset: z.coerce.number().int().min(0).default(0)
+    }).parse(req.query);
+    const limit = 25;
+    const rows = all(`
+      SELECT id, full_name, location, source, directory_archived_at
+      FROM candidates
+      WHERE tenant_id = ? AND directory_archived_at IS NOT NULL
+        AND (lower(full_name) LIKE ? OR lower(email_normalized) LIKE ?)
+      ORDER BY directory_archived_at DESC, id DESC
+      LIMIT ? OFFSET ?
+    `, tenantId(), `%${q.toLowerCase()}%`, `%${q.toLowerCase()}%`, limit + 1, offset);
+    res.json({ candidates: rows.slice(0, limit), pagination: { limit, offset, has_more: rows.length > limit } });
+  });
+
   router.patch("/candidates/:id/directory-status", requireStaff, requireRole("Admin", "TA Lead"), (req, res) => {
     const id = z.coerce.number().int().positive().parse(req.params.id);
     const { archived } = z.strictObject({ archived: z.boolean() }).parse(req.body);

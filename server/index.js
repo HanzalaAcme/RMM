@@ -1750,7 +1750,7 @@ function resolveWebhookTenant(req) {
 
 function stageCounts(requisitionId) {
   const counts = Object.fromEntries(STAGES.map((stage) => [stage, 0]));
-  all("SELECT stage, COUNT(*) AS count FROM applications WHERE requisition_id = ? AND tenant_id = ? AND status != 'Removed' GROUP BY stage", requisitionId, tenantId())
+  all("SELECT a.stage, COUNT(*) AS count FROM applications a JOIN candidates c ON c.id = a.candidate_id AND c.tenant_id = a.tenant_id WHERE a.requisition_id = ? AND a.tenant_id = ? AND a.status != 'Removed' AND c.directory_archived_at IS NULL GROUP BY a.stage", requisitionId, tenantId())
     .forEach((row) => {
       counts[row.stage] = row.count;
     });
@@ -1967,7 +1967,7 @@ function requisitionDetail(id, role) {
     ) AS resume_document_id
     FROM applications a
     JOIN candidates c ON c.id = a.candidate_id AND c.tenant_id = a.tenant_id
-    WHERE a.requisition_id = ? AND a.tenant_id = ? AND a.status != 'Removed'
+    WHERE a.requisition_id = ? AND a.tenant_id = ? AND a.status != 'Removed' AND c.directory_archived_at IS NULL
     ORDER BY a.score DESC
   `, row.id, tenantId()).map((appRow) => ({
     ...applicationDto(appRow, role),
@@ -1993,7 +1993,7 @@ function requisitionDetail(id, role) {
       FROM interviews i
       JOIN applications a ON a.id = i.application_id
       JOIN candidates c ON c.id = a.candidate_id
-      WHERE a.requisition_id = ? AND a.tenant_id = ?
+      WHERE a.requisition_id = ? AND a.tenant_id = ? AND c.directory_archived_at IS NULL
       ORDER BY i.scheduled_start
     `, row.id, tenantId()),
     offers: all(`
@@ -2001,7 +2001,7 @@ function requisitionDetail(id, role) {
       FROM offers o
       JOIN applications a ON a.id = o.application_id
       JOIN candidates c ON c.id = a.candidate_id
-      WHERE a.requisition_id = ? AND a.tenant_id = ?
+      WHERE a.requisition_id = ? AND a.tenant_id = ? AND c.directory_archived_at IS NULL
       ORDER BY o.created_at DESC
     `, row.id, tenantId()).map((offer) => ({
       ...offer,
@@ -2018,7 +2018,8 @@ function requisitionDetail(id, role) {
       SELECT pt.*, c.full_name AS candidate_name
       FROM preboarding_tasks pt
       JOIN candidates c ON c.id = pt.candidate_id
-      WHERE pt.application_id IN (SELECT id FROM applications WHERE requisition_id = ? AND tenant_id = ?)
+      WHERE c.directory_archived_at IS NULL
+        AND pt.application_id IN (SELECT id FROM applications WHERE requisition_id = ? AND tenant_id = ?)
       ORDER BY pt.due_date
     `, row.id, tenantId()).map((task) => ({
       ...task,
@@ -2030,7 +2031,7 @@ function requisitionDetail(id, role) {
       JOIN applications a ON a.id = ae.application_id
       JOIN candidates c ON c.id = a.candidate_id
       LEFT JOIN users u ON u.id = ae.actor_user_id
-      WHERE a.requisition_id = ? AND a.tenant_id = ?
+      WHERE a.requisition_id = ? AND a.tenant_id = ? AND c.directory_archived_at IS NULL
       ORDER BY ae.created_at DESC
       LIMIT 12
     `, row.id, tenantId())
@@ -2171,7 +2172,7 @@ function candidateRows(role, { limit = 100, offset = 0, candidateId = null, incl
   });
 }
 
-function interviewRows(role = "Recruiter", { limit = 100, offset = 0, interviewId = null } = {}) {
+function interviewRows(role = "Recruiter", { limit = 100, offset = 0, interviewId = null, historyCandidateId = null } = {}) {
   const scope = interviewWorkflowScopeClause("r", role, "a");
   return all(`
     SELECT i.*, c.full_name AS candidate_name, c.email_normalized AS candidate_email,
@@ -2199,17 +2200,18 @@ function interviewRows(role = "Recruiter", { limit = 100, offset = 0, interviewI
     LEFT JOIN users hm ON hm.id = r.hiring_manager_id
     LEFT JOIN users recruiter ON recruiter.id = r.recruiter_id
     WHERE r.tenant_id = ?
+      ${historyCandidateId === null ? "AND c.directory_archived_at IS NULL" : "AND c.id = ?"}
       ${scope.sql}
       ${interviewId === null ? "" : "AND i.id = ?"}
     ORDER BY i.scheduled_start
     LIMIT ? OFFSET ?
-  `, tenantId(), ...scope.params, ...(interviewId === null ? [] : [interviewId]), Math.min(Math.max(Number(limit) || 100, 1), 200), Math.max(Number(offset) || 0, 0)).map((interview) => ({
+  `, tenantId(), ...(historyCandidateId === null ? [] : [historyCandidateId]), ...scope.params, ...(interviewId === null ? [] : [interviewId]), Math.min(Math.max(Number(limit) || 100, 1), 200), Math.max(Number(offset) || 0, 0)).map((interview) => ({
     ...interview,
     candidate_email: canSeeCandidatePii(role) ? interview.candidate_email : maskEmail(interview.candidate_email)
   }));
 }
 
-function offerRows(role = "Recruiter") {
+function offerRows(role = "Recruiter", { historyCandidateId = null } = {}) {
   const scope = recruiterScopeClause("r", role);
   return all(`
     SELECT o.*, c.full_name AS candidate_name, c.email_normalized AS candidate_email,
@@ -2221,9 +2223,10 @@ function offerRows(role = "Recruiter") {
     JOIN requisitions r ON r.id = a.requisition_id
     JOIN positions p ON p.id = r.position_id
     WHERE r.tenant_id = ?
+      ${historyCandidateId === null ? "AND c.directory_archived_at IS NULL" : "AND c.id = ?"}
       ${scope.sql}
     ORDER BY o.created_at DESC
-  `, tenantId(), ...scope.params).map((offer) => maskOfferRecord({
+  `, tenantId(), ...(historyCandidateId === null ? [] : [historyCandidateId]), ...scope.params).map((offer) => maskOfferRecord({
     ...offer,
     allowances: parseJson(offer.allowances_json, {}),
     benefits: parseJson(offer.benefits_json, {}),
@@ -2237,7 +2240,7 @@ function offerRows(role = "Recruiter") {
   }, role));
 }
 
-function preboardingRows(role = "Recruiter") {
+function preboardingRows(role = "Recruiter", { historyCandidateId = null } = {}) {
   const scope = recruiterScopeClause("r", role);
   return all(`
     SELECT pt.*, c.full_name AS candidate_name, c.email_normalized AS candidate_email,
@@ -2247,10 +2250,11 @@ function preboardingRows(role = "Recruiter") {
     LEFT JOIN applications a ON a.id = pt.application_id
     LEFT JOIN requisitions r ON r.id = a.requisition_id
     LEFT JOIN positions p ON p.id = r.position_id
-    WHERE pt.candidate_id IN (SELECT id FROM candidates WHERE tenant_id = ?)
+    WHERE c.tenant_id = ?
+      ${historyCandidateId === null ? "AND c.directory_archived_at IS NULL" : "AND c.id = ?"}
       ${scope.sql}
     ORDER BY pt.due_date, pt.category
-  `, tenantId(), ...scope.params).map((task) => ({
+  `, tenantId(), ...(historyCandidateId === null ? [] : [historyCandidateId]), ...scope.params).map((task) => ({
     ...task,
     candidate_email: canSeeCandidatePii(role) ? task.candidate_email : maskEmail(task.candidate_email),
     attachments: parseJson(task.attachments_json, [])
@@ -2424,7 +2428,7 @@ function recordAutomaticCvCollectorSnapshot({ tenantIdValue, requisitionId, inta
            (SELECT rf.reason FROM recommendation_feedback rf WHERE rf.application_id = a.id ORDER BY rf.created_at DESC, rf.id DESC LIMIT 1) AS collector_reason
     FROM applications a
     JOIN candidates c ON c.id = a.candidate_id
-    WHERE a.tenant_id = ? AND a.requisition_id = ? AND a.status != 'Removed'
+    WHERE a.tenant_id = ? AND a.requisition_id = ? AND a.status != 'Removed' AND c.directory_archived_at IS NULL
     ORDER BY a.submitted_at DESC, a.id DESC
   `, tenantIdValue, requisitionId);
   if (!applications.length) return null;
@@ -2579,7 +2583,7 @@ function safeRecordAutomaticCvCollectorSnapshot(input) {
   }
 }
 
-function pipelineRows(role) {
+function pipelineRows(role, { historyCandidateId = null } = {}) {
   const scope = interviewWorkflowScopeClause("r", role, "a");
   const cards = all(`
     SELECT a.id, a.stage, a.score, a.status, a.source, a.submitted_at, a.updated_at,
@@ -2597,9 +2601,10 @@ function pipelineRows(role) {
     JOIN positions p ON p.id = r.position_id
     JOIN departments d ON d.id = p.department_id
     WHERE a.tenant_id = ?
+      ${historyCandidateId === null ? "AND c.directory_archived_at IS NULL" : "AND c.id = ?"}
       ${scope.sql}
     ORDER BY a.updated_at DESC
-  `, tenantId(), ...scope.params).map((row) => {
+  `, tenantId(), ...(historyCandidateId === null ? [] : [historyCandidateId]), ...scope.params).map((row) => {
     const card = {
       id: row.id,
       stage: row.stage,
@@ -2910,7 +2915,7 @@ function interviewSlotRecommendations() {
     JOIN requisitions r ON r.id = a.requisition_id
     JOIN positions p ON p.id = r.position_id
     JOIN candidates c ON c.id = a.candidate_id
-    WHERE a.tenant_id = ? AND a.stage IN ('Screening', 'HM Review', 'Interview') AND a.status = 'Active'
+    WHERE a.tenant_id = ? AND c.directory_archived_at IS NULL AND a.stage IN ('Screening', 'HM Review', 'Interview') AND a.status = 'Active'
     ORDER BY a.score DESC, a.updated_at ASC
     LIMIT 8
   `, tenantId());
@@ -2966,7 +2971,7 @@ function aiScreeningAutomationQueue() {
         ORDER BY COALESCE(scheduled_start, created_at, '') DESC, id DESC
         LIMIT 1
       )
-    WHERE a.tenant_id = ?
+    WHERE a.tenant_id = ? AND c.directory_archived_at IS NULL
       AND a.status = 'Active'
       AND a.stage IN ('Applied','Screening','HM Review','Interview')
     ORDER BY queue_activity_at DESC, a.id DESC
@@ -2989,7 +2994,7 @@ function aiScreeningAutomationQueue() {
       ON rt.related_entity_type = 'assessment'
      AND rt.related_entity_id = ass.id
      AND rt.tenant_id = a.tenant_id
-    WHERE a.tenant_id = ?
+    WHERE a.tenant_id = ? AND c.directory_archived_at IS NULL
     ORDER BY COALESCE(ass.completed_at, rt.due_at, a.updated_at, '') DESC, ass.id DESC
     LIMIT 24
   `, tenantId());
@@ -3016,7 +3021,7 @@ function aiScreeningAutomationQueue() {
       ON rt.related_entity_type = 'interview'
      AND rt.related_entity_id = i.id
      AND rt.tenant_id = a.tenant_id
-    WHERE a.tenant_id = ?
+    WHERE a.tenant_id = ? AND c.directory_archived_at IS NULL
       AND (
         LOWER(i.type) LIKE '%ai%'
         OR LOWER(i.mode) LIKE '%ai%'

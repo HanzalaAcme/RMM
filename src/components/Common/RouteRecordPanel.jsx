@@ -612,7 +612,7 @@ function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, 
   const removableIds = new Set(removableCandidateApplications(candidate).map((app) => app.id));
   const detailsById = new Map((candidate.applications_detail || []).map((app) => [String(app.id), app]));
   const bestApplication = [...detailsById.values(), ...applications].sort((a, b) => Number(b.score || 0) - Number(a.score || 0))[0] || null;
-  const workflowLocked = candidate.workflow_control?.can_act === false;
+  const workflowLocked = Boolean(candidate.directory_archived_at) || candidate.workflow_control?.can_act === false;
   const canEdit = ["Admin", "TA Lead", "Recruiter"].includes(role);
   const canManageDirectory = ["Admin", "TA Lead"].includes(role);
   const archived = Boolean(candidate.directory_archived_at);
@@ -714,12 +714,12 @@ function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, 
 
       <section className="mini-section">
         <div className="mini-heading"><h3>Applications</h3><span>{activeApplications.length} active</span></div>
-        {workflowLocked && candidate.workflow_control.reason && <p className="muted-copy">{candidate.workflow_control.reason}</p>}
+        {workflowLocked && !archived && candidate.workflow_control?.reason && <p className="muted-copy">{candidate.workflow_control.reason}</p>}
         <div className="route-card-list">
           {applications.map((application) => {
             const detail = detailsById.get(String(application.id));
             const canAdvance = !workflowLocked && openIds.has(application.id) && application.can_act !== false;
-            const canRemove = removableIds.has(application.id);
+            const canRemove = !archived && removableIds.has(application.id);
             return (
               <article className="route-application-card" key={application.id}>
                 <div className="candidate-score">{application.score ?? "NA"}</div>

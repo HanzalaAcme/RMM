@@ -62,8 +62,8 @@ export function createWorkspaceRouter({
       || region;
   }
 
-  function applicationContext(applicationId, role) {
-    const card = pipelineRows(role).flatMap((column) => column.cards).find((item) => Number(item.id) === Number(applicationId));
+  function applicationContext(applicationId, role, history = {}) {
+    const card = pipelineRows(role, history).flatMap((column) => column.cards).find((item) => Number(item.id) === Number(applicationId));
     if (!card) return null;
     const recruiterOnlyEvidence = role === "Recruiter" ? {
       interview_reviews: all(`
@@ -96,10 +96,10 @@ export function createWorkspaceRouter({
         WHERE ae.application_id = ?
         ORDER BY ae.created_at DESC
       `, applicationId),
-      interviews: interviewRows(role).filter((row) => Number(row.application_id) === Number(applicationId)),
-      offers: offerRows(role).filter((row) => Number(row.application_id) === Number(applicationId)),
+      interviews: interviewRows(role, history).filter((row) => Number(row.application_id) === Number(applicationId)),
+      offers: offerRows(role, history).filter((row) => Number(row.application_id) === Number(applicationId)),
       assessments: all("SELECT * FROM assessments WHERE application_id = ? ORDER BY completed_at DESC, id DESC", applicationId),
-      preboarding: preboardingRows(role).filter((row) => Number(row.application_id) === Number(applicationId)),
+      preboarding: preboardingRows(role, history).filter((row) => Number(row.application_id) === Number(applicationId)),
       recruiter_review_workspace: role === "Recruiter",
       subsections: ["candidate", "requisition", "events", "interviews", "interview_reviews", "ai_interview_runs", "offers", "assessments", "preboarding", "allowed_transitions"]
     };
@@ -108,6 +108,7 @@ export function createWorkspaceRouter({
   function candidateContext(candidateId, role) {
     const [candidate] = candidateRows(role, { candidateId, limit: 1, includeArchived: ["Admin", "TA Lead"].includes(role) });
     if (!candidate) return null;
+    const history = candidate.directory_archived_at ? { historyCandidateId: candidate.id } : {};
     const applicationIds = (candidate.applications || []).map((item) => Number(item.id));
     const documents = all("SELECT * FROM candidate_documents WHERE candidate_id = ? ORDER BY created_at DESC", candidateId);
     const hasResume = documents.some(({ category }) => /^(resume|cv)$/i.test(category?.trim() || ""));
@@ -115,10 +116,10 @@ export function createWorkspaceRouter({
       ...candidate,
       consents: all("SELECT * FROM candidate_consents WHERE candidate_id = ? ORDER BY captured_at DESC", candidateId),
       documents,
-      applications_detail: applicationIds.map((id) => applicationContext(id, role)).filter(Boolean),
-      interviews: interviewRows(role).filter((row) => applicationIds.includes(Number(row.application_id))),
-      offers: offerRows(role).filter((row) => applicationIds.includes(Number(row.application_id))),
-      preboarding: preboardingRows(role).filter((row) => Number(row.candidate_id) === Number(candidateId)),
+      applications_detail: applicationIds.map((id) => applicationContext(id, role, history)).filter(Boolean),
+      interviews: interviewRows(role, history).filter((row) => applicationIds.includes(Number(row.application_id))),
+      offers: offerRows(role, history).filter((row) => applicationIds.includes(Number(row.application_id))),
+      preboarding: preboardingRows(role, history).filter((row) => Number(row.candidate_id) === Number(candidateId)),
       duplicate_policy: {
         email_or_phone: "Block and review merge",
         name_similarity: "Manual review",

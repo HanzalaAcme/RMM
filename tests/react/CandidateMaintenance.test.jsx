@@ -33,6 +33,7 @@ describe("Candidate actions", () => {
     const buttons = within(card).getAllByRole("button");
     expect(buttons).toHaveLength(1);
     expect(buttons[0]).toHaveAccessibleName("View profile");
+    expect(screen.queryByRole("button", { name: "Archived candidates" })).toBeNull();
     fireEvent.click(buttons[0]);
     expect(navigate).toHaveBeenCalledWith("/app/candidates/11");
   });
@@ -101,6 +102,33 @@ describe("Candidate actions", () => {
     const select = screen.getByLabelText("Requisition to attach");
     expect(within(select).getByRole("option", { name: /REQ-31/ })).toBeVisible();
     expect(within(select).queryByRole("option", { name: /REQ-32/ })).toBeNull();
+  });
+
+  it("lets an administrator find and restore a candidate from the archive", async () => {
+    const archived = { ...candidate, directory_archived_at: "2026-12-10T10:20:00Z" };
+    const pagination = { offset: 0, limit: 25, has_more: false };
+    let isArchived = true;
+    vi.mocked(api).mockImplementation(async (path, options) => {
+      if (options?.method === "PATCH") {
+        isArchived = false;
+        return { id: candidate.id, directory_archived_at: null };
+      }
+      return { candidates: isArchived ? [archived] : [], pagination };
+    });
+    const refresh = vi.fn();
+    render(<Candidates data={{ candidates: [] }} role="Admin" onCandidateCreated={refresh} />);
+    fireEvent.click(screen.getByRole("button", { name: "Archived candidates" }));
+    expect(await screen.findByText(candidate.full_name)).toBeVisible();
+    fireEvent.change(screen.getByLabelText("Search archived candidates"), { target: { value: "Sample Candidate" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search", exact: true }));
+    await waitFor(() => expect(api).toHaveBeenCalledWith("/api/candidates/archived?q=Sample+Candidate&offset=0"));
+    fireEvent.click(await screen.findByRole("button", { name: "Restore to directory" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Restore profile" }));
+    expect(await screen.findByText("No archived candidates match your search.")).toBeVisible();
+    expect(api).toHaveBeenCalledWith("/api/candidates/11/directory-status", {
+      method: "PATCH", body: JSON.stringify({ archived: false })
+    });
+    expect(refresh).toHaveBeenCalledOnce();
   });
 
   it("archives through the candidate profile without changing its application", async () => {
