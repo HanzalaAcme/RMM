@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { VercelBlobDocumentStorageProvider } from "../../server/services/document.service.js";
 import { maskCandidateRecord, maskEmail, maskOfferRecord } from "../../server/services/pii-masking.service.js";
 import { HybridCandidateRecommendationEngine } from "../../server/services/recommendation.service.js";
 import { CandidateRecommendationExplanationService } from "../../server/services/recommendation-explanation.service.js";
@@ -17,6 +18,25 @@ import { candidateEmbeddingText, localVectorMatch } from "../../server/ai/local-
 import { allowedTransitionsFor, validateTransition } from "../../server/services/pipeline-workflow.service.js";
 import { analyzeModuleAi, moduleAiRegistry } from "../../server/services/ai/module-ai.service.js";
 import { calculateInterviewPriority, INTERVIEW_PRIORITY_FORMULA_VERSION } from "../../server/services/ai/interview-priority.service.js";
+
+const resumeBytes = Buffer.from("%PDF-1.7\nSynthetic resume");
+const blobPath = "tenants/test/resume/sample.pdf";
+const blobProvider = new VercelBlobDocumentStorageProvider({
+  token: "fake-test-token",
+  getBlob: async (storagePath, options) => {
+    assert.equal(storagePath, blobPath);
+    assert.deepEqual(options, { token: "fake-test-token", access: "private" });
+    return { statusCode: 200, stream: new Response(resumeBytes).body, blob: { contentType: "application/pdf", size: resumeBytes.length } };
+  }
+});
+const resumeObject = await blobProvider.getObject({ storagePath: blobPath });
+assert.equal(resumeObject.contentType, "application/pdf");
+assert.equal(resumeObject.contentLength, resumeBytes.length);
+const resumeChunks = [];
+for await (const chunk of resumeObject.body) resumeChunks.push(chunk);
+assert.deepEqual(Buffer.concat(resumeChunks), resumeBytes);
+const missingBlob = new VercelBlobDocumentStorageProvider({ getBlob: async () => null });
+await assert.rejects(missingBlob.getObject({ storagePath: blobPath }), { statusCode: 404 });
 
 assert.equal(maskEmail("person@example.com"), "pe***@example.com");
 assert.equal(maskCandidateRecord({ email: "person@example.com", expected_ctc: 100 }, "Interviewer").expected_ctc, null);

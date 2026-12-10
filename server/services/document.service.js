@@ -84,10 +84,11 @@ export class LocalDocumentStorageProvider extends IDocumentStorageProvider {
 }
 
 export class VercelBlobDocumentStorageProvider extends IDocumentStorageProvider {
-  constructor({ token, access = "private" } = {}) {
+  constructor({ token, access = "private", getBlob = get } = {}) {
     super();
     this.token = token;
     this.access = access;
+    this.getBlob = getBlob;
   }
 
   objectKey({ tenantId, category, fileName }) {
@@ -143,16 +144,16 @@ export class VercelBlobDocumentStorageProvider extends IDocumentStorageProvider 
   }
 
   async getObject({ storagePath }) {
-    const blob = await get(storagePath, { token: this.token });
-    if (!blob?.body) {
+    const result = await this.getBlob(storagePath, { token: this.token, access: this.access });
+    if (!result?.stream) {
       const error = new Error("Document file is no longer available in Blob storage.");
       error.statusCode = 404;
       throw error;
     }
     return {
-      body: Readable.fromWeb(blob.body),
-      contentType: blob.contentType,
-      contentLength: blob.size
+      body: Readable.fromWeb(result.stream),
+      contentType: result.blob.contentType,
+      contentLength: result.blob.size
     };
   }
 }
