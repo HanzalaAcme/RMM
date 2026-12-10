@@ -20,6 +20,7 @@ import {
   X
 } from "lucide-react";
 import { CandidateApplicationActions, CandidateRequisitionAttach } from "../../modules/Candidates/CandidateApplicationActions.jsx";
+import { candidateProfileValues } from "../../modules/Candidates/CandidateProfileFields.jsx";
 import CandidateMaintenanceDialog from "../../modules/Candidates/CandidateMaintenanceDialog.jsx";
 import { liveCandidateApplications, removableCandidateApplications } from "../../modules/Candidates/candidateApplications.js";
 import StatusPill from "./StatusPill.jsx";
@@ -29,7 +30,7 @@ import { API_BASE, api } from "../../services/api.js";
 import { displayRoleLabel } from "../../utils/roleLabels.js";
 
 function formatDate(value) {
-  if (!value) return "Not set";
+  if (value == null || value === "") return "Not set";
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
 }
 
@@ -627,6 +628,8 @@ function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, 
     }
   }
 
+  const profile = candidateProfileValues(candidate);
+  const certifications = Array.isArray(candidate.profile?.certifications) ? candidate.profile.certifications : [];
   const documents = candidate.documents || [];
   const hasResume = documents.some(({ category }) => /^(resume|cv)$/i.test(category?.trim() || ""));
   const interviews = candidate.interviews || [];
@@ -638,7 +641,7 @@ function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, 
   const missingSkills = bestApplication?.missing_skills || [];
   const matchedSkills = bestApplication?.matched_skills || [];
   const cvOverview = buildCvOverview({ candidate, applications, matchedSkills, missingSkills, documents });
-  const savedLinkedInUrl = candidate.profile?.linkedin_url || candidate.linkedin_url;
+  const savedLinkedInUrl = profile.linkedin_url;
   const parsedLinkedInUrl = URL.parse(String(savedLinkedInUrl || ""));
   const linkedInUrl = parsedLinkedInUrl
     && ["https:", "http:"].includes(parsedLinkedInUrl.protocol)
@@ -646,7 +649,7 @@ function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, 
     && !parsedLinkedInUrl.username && !parsedLinkedInUrl.password
     ? parsedLinkedInUrl.href
     : null;
-  const rawExperience = candidate.profile?.experience_years ?? candidate.experience_years;
+  const rawExperience = profile.experience_years;
   const years = rawExperience == null || String(rawExperience).trim() === "" ? NaN : Number(rawExperience);
   const totalExperience = Number.isFinite(years) && years >= 0 ? `${years} ${years === 1 ? "year" : "years"}` : "Not specified";
   const optimizationSteps = [
@@ -703,13 +706,22 @@ function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, 
         <FieldGrid candidateSummary items={[
           { label: "Email", value: candidate.email },
           { label: "Phone", value: candidate.phone },
-          { label: "Current company", value: candidate.profile?.current_company || candidate.profile?.currentCompany || candidate.profile?.company || candidate.profile?.employer || candidate.current_company },
-          { label: "Current designation", value: candidate.profile?.current_designation || candidate.profile?.currentDesignation || candidate.profile?.designation || candidate.profile?.job_title || candidate.profile?.title || candidate.current_designation },
+          { label: "Current company", value: profile.current_company || null },
+          { label: "Current designation", value: profile.current_designation || null },
           { label: "Total experience", value: totalExperience },
           { label: "LinkedIn URL", value: linkedInUrl ? <a className="candidate-linkedin-url" href={linkedInUrl} target="_blank" rel="noopener noreferrer">{linkedInUrl}</a> : "Not specified" },
           { label: "Notice period", value: `${candidate.notice_period_days ?? 0} days` },
-          { label: "Expected CTC", value: formatMoney(candidate.expected_ctc, candidate.currency) }
+          { label: "Current CTC", value: formatMoney(candidate.current_ctc, candidate.currency) },
+          { label: "Expected CTC", value: formatMoney(candidate.expected_ctc, candidate.currency) },
+          { label: "Currency", value: candidate.currency },
+          { label: "Nationality", value: candidate.nationality },
+          { label: "Profile type", value: profile.profile_type || null },
+          { label: "Source reference", value: candidate.source_ref }
         ]} />
+        {profile.summary && <div className="candidate-route-summary">
+          <h4>Profile summary</h4>
+          <p>{profile.summary}</p>
+        </div>}
       </section>
 
       <section className="mini-section">
@@ -777,6 +789,10 @@ function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, 
           <div className="mini-heading"><h3>Skills and languages</h3><span>{skills.length} skills</span></div>
           <TagRow items={skills} empty="No skills parsed yet" />
           <div className="candidate-route-languages" aria-label="Languages"><TagRow items={languages} empty="No languages recorded" /></div>
+          {certifications.length > 0 && <div className="candidate-route-summary">
+            <h4>Certifications</h4>
+            <TagRow items={certifications} />
+          </div>}
         </section>
         <section className="mini-section">
           <div className="mini-heading"><h3>Documents and consent</h3><span>{documents.length} files</span></div>

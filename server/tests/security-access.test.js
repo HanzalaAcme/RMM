@@ -703,6 +703,36 @@ try {
       ...(data ? { body: JSON.stringify(data) } : {})
     });
   }
+  const profileEditRoute = `/api/candidates/${createdCandidateRecord.id}/profile`;
+  const editedCandidate = await staffRequest(profileEditRoute, "PATCH", {
+    full_name: "Candidate Profile Regression", nationality: "Indian", location: "Bengaluru",
+    work_auth: "Authorized", experience_years: 2.5, linkedin_url: "linkedin.com/in/profile-test",
+    current_ctc: 0, expected_ctc: 125000, currency: "inr", notice_period_days: 0,
+    skills: ["SQL", "SQL", "Java"], languages: ["English", "Hindi"], profile_type: "Specialist",
+    certifications: ["Example certification"], summary: "Works on integrations.", source: "Referral",
+    source_ref: "Internal referral"
+  });
+  assert.equal(editedCandidate.status, 200);
+  const editedProfileData = await staffRequest(`/api/records/candidate/${createdCandidateRecord.id}`, "GET");
+  const editedProfile = (await editedProfileData.json()).record;
+  assert.equal(editedProfile.full_name, "Candidate Profile Regression");
+  assert.equal(editedProfile.profile.experience_years, 2.5);
+  assert.equal(editedProfile.profile.linkedin_url, "https://linkedin.com/in/profile-test");
+  assert.equal(editedProfile.profile.summary, "Works on integrations.");
+  assert.equal(editedProfile.notice_period_days, 0);
+  assert.equal(editedProfile.current_ctc, 0);
+  assert.equal(editedProfile.currency, "INR");
+  assert.deepEqual(editedProfile.skills, ["SQL", "Java"]);
+  assert.deepEqual(editedProfile.profile.certifications, ["Example certification"]);
+  assert.equal(editedProfile.documents[0].id, createdCandidateRecord.documents[0].id);
+  assert.equal((await staffRequest(profileEditRoute, "PATCH", { linkedin_url: "https://example.com/in/fake" })).status, 400);
+  assert.equal((await staffRequest(profileEditRoute, "PATCH", { consent_flag: true })).status, 400);
+  assert.equal((await staffRequest(profileEditRoute, "PATCH", { experience_years: null, linkedin_url: "", certifications: [] })).status, 200);
+  const clearedProfile = (await (await staffRequest(`/api/records/candidate/${createdCandidateRecord.id}`, "GET")).json()).record;
+  assert.equal(clearedProfile.profile.experience_years, null);
+  assert.equal(clearedProfile.profile.linkedin_url, "");
+  assert.deepEqual(clearedProfile.profile.certifications, []);
+
   const archivedSource = await staffRequest("/api/pipeline", "GET");
   assert.equal(archivedSource.status, 200);
   const archivedCard = (await archivedSource.json()).columns.flatMap((column) => column.cards)[0];

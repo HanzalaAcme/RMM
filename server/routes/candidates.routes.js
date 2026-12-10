@@ -294,6 +294,35 @@ function linkedInProfileUrl(value) {
     : "";
 }
 
+const candidateProfileType = z.enum(["Candidate", "Specialist", "Consultant", "Contractor", "Executive", "Intern / Graduate", "Future talent"]);
+const candidateLinkedInUrl = z.string().trim().max(500)
+  .refine((value) => !value || Boolean(linkedInProfileUrl(value)), "Enter a personal LinkedIn profile URL.")
+  .transform(linkedInProfileUrl);
+
+const candidateProfilePatch = z.strictObject({
+  full_name: z.string().trim().min(2).max(120).optional(),
+  email: z.string().trim().max(254).email().or(z.literal("")).optional(),
+  phone: z.string().trim().max(40).regex(/^(?:\+?[\d(). \-]*\d[\d(). \-]*|)$/).optional(),
+  nationality: z.string().trim().max(80).optional(),
+  location: z.string().trim().min(2).max(120).optional(),
+  work_auth: z.string().trim().min(2).max(120).optional(),
+  notice_period_days: z.number().int().min(0).max(365).optional(),
+  current_ctc: z.number().int().min(0).max(2147483647).nullable().optional(),
+  expected_ctc: z.number().int().min(0).max(2147483647).nullable().optional(),
+  currency: z.string().trim().regex(/^[A-Za-z]{3}$/).transform((value) => value.toUpperCase()).optional(),
+  skills: z.array(z.string().trim().min(1).max(80)).max(100).optional(),
+  languages: z.array(z.string().trim().min(1).max(40)).max(40).optional(),
+  source: z.string().trim().min(2).max(80).optional(),
+  source_ref: z.string().trim().max(160).optional(),
+  profile_type: candidateProfileType.optional(),
+  linkedin_url: candidateLinkedInUrl.optional(),
+  current_company: z.string().trim().max(120).optional(),
+  current_designation: z.string().trim().max(120).optional(),
+  experience_years: z.number().min(0).max(60).nullable().optional(),
+  certifications: z.array(z.string().trim().min(1).max(120)).max(60).optional(),
+  summary: z.string().trim().max(1200).optional()
+}).refine((value) => Object.keys(value).length > 0, "Include at least one profile field.");
+
 export function parseResumeText(text, fileName, requiredSkills = []) {
   const cleaned = normalizeResumeLayout(text);
   const contactNormalized = cleaned
@@ -486,12 +515,16 @@ export function createCandidatesRouter({
   router.patch("/candidates/:id/profile", requireStaff, requireRole("Admin", "TA Lead", "Recruiter"), (req, res) => {
     const fail = (status, message) => res.status(status).json({ error: { message } });
     const id = z.coerce.number().int().positive().parse(req.params.id);
-    const body = z.strictObject({
-      email: z.string().trim().max(254).email().or(z.literal("")).optional(),
-      phone: z.string().trim().max(40).regex(/^(?:\+?[\d(). \-]*\d[\d(). \-]*|)$/).optional(),
-      current_company: z.string().trim().max(120).optional(),
-      current_designation: z.string().trim().max(120).optional()
-    }).refine((value) => Object.keys(value).length > 0, "Include at least one profile field.").parse(req.body);
+    const parsed = candidateProfilePatch.safeParse(req.body);
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0];
+      const label = {
+        linkedin_url: "LinkedIn URL", experience_years: "Total experience",
+        current_ctc: "Current CTC", expected_ctc: "Expected CTC", work_auth: "Work authorization"
+      }[issue.path[0]] || String(issue.path[0] || "").replaceAll("_", " ");
+      return fail(400, label ? `${label.charAt(0).toUpperCase()}${label.slice(1)}. ${issue.message}` : issue.message);
+    }
+    const body = parsed.data;
     const tenant = tenantId();
     const candidate = one("SELECT * FROM candidates WHERE id = ? AND tenant_id = ?", id, tenant);
     if (!candidate) return fail(404, "Candidate profile not found.");
@@ -515,20 +548,48 @@ export function createCandidatesRouter({
       before[field] = candidate[column];
       after[field] = value;
     }
+    for (const field of [
+      "full_name", "nationality", "location", "work_auth", "notice_period_days",
+      "current_ctc", "expected_ctc", "currency", "source", "source_ref"
+    ]) {
+      if (body[field] === undefined) continue;
+      const value = field === "nationality" ? body[field] || "Not specified"
+        : field === "source_ref" ? body[field] || null
+        : body[field];
+      if (candidate[field] === value) continue;
+      patch[field] = value;
+      before[field] = candidate[field];
+      after[field] = value;
+    }
+    for (const field of ["skills", "languages"]) {
+      if (body[field] === undefined) continue;
+      const column = field + "_json";
+      const previous = parseJson(candidate[column], []);
+      const value = [...new Set(body[field])];
+      if (json(previous) === json(value)) continue;
+      patch[column] = json(value);
+      before[field] = previous;
+      after[field] = value;
+    }
+
     const nextProfile = { ...profile };
     for (const [field, aliases] of [
       ["current_company", ["currentCompany", "company", "employer"]],
-      ["current_designation", ["currentDesignation", "designation", "job_title", "title"]]
+      ["current_designation", ["currentDesignation", "designation", "job_title", "title"]],
+      ["experience_years", ["experienceYears", "total_experience", "experience"]],
+      ["linkedin_url", ["linkedinUrl", "linkedin"]],
+      ["profile_type", []], ["certifications", []], ["summary", []]
     ]) {
       if (body[field] === undefined) continue;
-      const previous = [field, ...aliases].map((key) => profile[key]).find((value) => value != null && String(value).trim()) || "";
-      if (previous === body[field]) continue;
-      nextProfile[field] = body[field];
+      const previous = profile[field] ?? aliases.map((key) => profile[key]).find((value) => value != null && String(value).trim());
+      const value = Array.isArray(body[field]) ? [...new Set(body[field])] : body[field];
+      if (json(previous) === json(value) && aliases.every((key) => !Object.hasOwn(profile, key) || json(profile[key]) === json(value))) continue;
+      nextProfile[field] = value;
       for (const alias of aliases) {
-        if (Object.hasOwn(nextProfile, alias)) nextProfile[alias] = body[field];
+        if (Object.hasOwn(nextProfile, alias)) nextProfile[alias] = value;
       }
-      before[field] = previous;
-      after[field] = body[field];
+      before[field] = previous ?? null;
+      after[field] = value;
       patch.profile_json = json(nextProfile);
     }
     if (!Object.keys(patch).length) return res.json(candidateDto(candidate, roleFromReq(req)));
@@ -537,8 +598,8 @@ export function createCandidatesRouter({
     let saved;
     try {
       saved = update("candidates", patch,
-        "id = ? AND tenant_id = ? AND profile_json = ? AND COALESCE(email_normalized, '') = ? AND COALESCE(phone_normalized, '') = ?",
-        [id, tenant, candidate.profile_json, candidate.email_normalized || "", candidate.phone_normalized || ""]);
+        "id = ? AND tenant_id = ? AND last_activity_at = ? AND profile_json = ? AND COALESCE(email_normalized, '') = ? AND COALESCE(phone_normalized, '') = ?",
+        [id, tenant, candidate.last_activity_at, candidate.profile_json, candidate.email_normalized || "", candidate.phone_normalized || ""]);
     } catch (error) {
       if (error.code === "23505" || error.code === "SQLITE_CONSTRAINT_UNIQUE" || error.errcode === 2067) {
         return fail(409, "Another candidate already uses this email.");
@@ -554,7 +615,7 @@ export function createCandidatesRouter({
 
   router.post("/candidates", requireStaff, (req, res) => {
     const body = z.object({
-      profile_type: z.enum(["Candidate", "Specialist", "Consultant", "Contractor", "Executive", "Intern / Graduate", "Future talent"]).optional().default("Candidate"),
+      profile_type: candidateProfileType.optional().default("Candidate"),
       intake_context: z.enum(["shared_profile_intake", "candidate_directory"]).optional().default("candidate_directory"),
       full_name: z.string().trim().min(2).max(120),
       email: z.string().trim().email().optional().or(z.literal("")),
@@ -572,9 +633,7 @@ export function createCandidatesRouter({
       source_ref: z.string().trim().max(160).optional().or(z.literal("")),
       resume_file_name: z.string().trim().max(220).optional().or(z.literal("")),
       pending_upload_id: z.coerce.number().int().positive().optional().nullable(),
-      linkedin_url: z.string().trim().max(500)
-        .refine((value) => !value || Boolean(linkedInProfileUrl(value)), "Enter a personal LinkedIn profile URL.")
-        .transform(linkedInProfileUrl).optional(),
+      linkedin_url: candidateLinkedInUrl.optional(),
       current_company: z.string().trim().max(120).optional().or(z.literal("")),
       current_designation: z.string().trim().max(120).optional().or(z.literal("")),
       experience_years: z.coerce.number().min(0).max(60).optional().nullable(),

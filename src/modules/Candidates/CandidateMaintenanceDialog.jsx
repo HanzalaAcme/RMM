@@ -1,17 +1,7 @@
 import { useState } from "react";
 import { X } from "lucide-react";
 import { api } from "../../services/api.js";
-
-const fields = [
-  ["email", "Email", "email", 254],
-  ["phone", "Phone", "tel", 40],
-  ["current_company", "Current company", "text", 120],
-  ["current_designation", "Current designation", "text", 120]
-];
-
-function profileField(profile, keys) {
-  return keys.map((key) => profile[key]).find((value) => value != null && String(value).trim()) || "";
-}
+import CandidateProfileFields, { candidateProfilePatch, candidateProfileValues } from "./CandidateProfileFields.jsx";
 
 export default function CandidateMaintenanceDialog({ candidate, action, application, onClose, onSaved }) {
   const editing = action === "edit";
@@ -19,19 +9,11 @@ export default function CandidateMaintenanceDialog({ candidate, action, applicat
   const archiving = action === "archive";
   const title = editing ? "Edit candidate profile" : detaching ? "Remove from requisition" : archiving ? "Archive candidate profile" : "Restore candidate profile";
   const submitLabel = editing ? "Save profile" : detaching ? "Confirm removal" : archiving ? "Archive profile" : "Restore profile";
-  const profile = candidate.profile || {};
-  const [initial] = useState(() => ({
-    email: candidate.email || "",
-    phone: candidate.phone || "",
-    current_company: profileField(profile, ["current_company", "currentCompany", "company", "employer"]),
-    current_designation: profileField(profile, ["current_designation", "currentDesignation", "designation", "job_title", "title"])
-  }));
+  const [initial] = useState(() => editing ? candidateProfileValues(candidate) : {});
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const patch = Object.fromEntries(fields
-    .map(([key]) => [key, String(draft[key]).trim()])
-    .filter(([key, value]) => value !== String(initial[key]).trim()));
+  const patch = editing ? candidateProfilePatch(initial, draft) : {};
   const canSave = editing ? Object.keys(patch).length > 0 : !detaching || Boolean(application);
 
   async function submit(event) {
@@ -61,7 +43,7 @@ export default function CandidateMaintenanceDialog({ candidate, action, applicat
 
   return (
     <div className="modal-backdrop" onClick={busy ? undefined : onClose}>
-      <form className="modal candidate-maintenance-dialog" role="dialog" aria-modal="true" aria-labelledby="candidate-maintenance-title"
+      <form className={`modal candidate-maintenance-dialog${editing ? " candidate-profile-edit-dialog" : ""}`} role="dialog" aria-modal="true" aria-labelledby="candidate-maintenance-title"
         onSubmit={submit} onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => { if (event.key === "Escape" && !busy) onClose(); }}>
         <div className="candidate-add-head">
@@ -73,13 +55,8 @@ export default function CandidateMaintenanceDialog({ candidate, action, applicat
         </div>
         {error && <p className="form-error-summary" role="alert">{error}</p>}
         {editing ? (
-          <div className="candidate-add-grid candidate-maintenance-fields">
-            {fields.map(([key, label, type, max], index) => (
-              <label key={key}><span>{label}</span>
-                <input autoFocus={index === 0} type={type} maxLength={max} disabled={busy} value={draft[key]} onChange={(event) => setDraft({ ...draft, [key]: event.target.value })} />
-              </label>
-            ))}
-          </div>
+          <CandidateProfileFields initial={initial} draft={draft} disabled={busy}
+            onChange={(key, value) => setDraft((current) => ({ ...current, [key]: value }))} />
         ) : detaching ? (
           <div className="candidate-add-grid candidate-maintenance-fields">
             <p className="candidate-add-wide"><strong>{application.req_code || "Requisition " + application.requisition_id}</strong>

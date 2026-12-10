@@ -10,7 +10,10 @@ vi.mock("../../src/services/api.js", () => ({ api: vi.fn(), apiForm: vi.fn() }))
 
 const candidate = {
   id: 11, full_name: "Sample Candidate", email: "old@example.test", phone: "12345678",
-  profile: { current_company: "Old Company", current_designation: "Engineer" },
+  location: "Dubai", work_auth: "Authorized", nationality: "Not specified", currency: "AED",
+  notice_period_days: 30, current_ctc: 1000, expected_ctc: 1300, source: "Referral",
+  skills: ["Java"], languages: ["English"],
+  profile: { current_company: "Old Company", current_designation: "Engineer", experience_years: 1, certifications: ["Sample Certificate"], linkedin_url: "https://www.linkedin.com/in/sample-profile/" },
   applications: [
     { id: 21, requisition_id: 31, req_code: "REQ-31", requisition_title: "Analyst", stage: "Applied", status: "Active", can_act: true },
     { id: 22, requisition_id: 32, req_code: "REQ-32", requisition_title: "Engineer", stage: "Applied", status: "Active", can_act: true },
@@ -56,6 +59,36 @@ describe("Candidate actions", () => {
       method: "PATCH", body: JSON.stringify({ email: "updated@example.test", current_designation: "Lead Engineer" })
     });
     expect(screen.getByRole("status")).toHaveTextContent("Candidate profile updated.");
+  });
+
+  it("edits experience, LinkedIn, identity, compensation and skills from the full profile", async () => {
+    vi.mocked(api).mockResolvedValue({});
+    renderProfile();
+    fireEvent.click(screen.getByRole("button", { name: "Edit profile" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Edit candidate profile" }));
+    expect(dialog.getByLabelText("Total experience (years)")).toHaveValue(1);
+    expect(dialog.getByLabelText("LinkedIn URL")).toHaveValue("https://www.linkedin.com/in/sample-profile/");
+    expect(dialog.getByLabelText("Notice period (days)")).toHaveValue(30);
+    expect(dialog.getByLabelText("Expected CTC")).toHaveValue(1300);
+    for (const [field, value] of [
+      ["Full name", "Updated Candidate"],
+      ["LinkedIn URL", ""],
+      ["Total experience (years)", "2.5"],
+      ["Notice period (days)", "0"],
+      ["Current CTC", ""],
+      ["Skills", "Java\nSQL\nJava"],
+      ["Certifications", ""]
+    ]) {
+      fireEvent.change(dialog.getByLabelText(field), { target: { value } });
+    }
+    fireEvent.click(dialog.getByRole("button", { name: "Save profile" }));
+    await waitFor(() => expect(api).toHaveBeenCalledOnce());
+    const [endpoint, options] = vi.mocked(api).mock.calls[0];
+    expect(endpoint).toBe("/api/candidates/11/profile");
+    expect(JSON.parse(options.body)).toEqual({
+      full_name: "Updated Candidate", linkedin_url: "", experience_years: 2.5, notice_period_days: 0,
+      current_ctc: null, skills: ["Java", "SQL"], certifications: []
+    });
   });
 
   it("removes only the selected accessible requisition link", async () => {
