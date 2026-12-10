@@ -60,8 +60,15 @@ export function maskAuditPayload(value) {
   const clone = {};
   for (const [key, nested] of Object.entries(value)) {
     const normalizedKey = key.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
-    if (["email", "email_normalized", "candidate_email", "signer_email", "actor_email", "phone", "phone_normalized", "candidate_phone", "signer_phone", "current_ctc", "expected_ctc", "base_amount", "allowances", "benefits", "resume_blob_id", "letter_blob_id"].includes(normalizedKey)) {
+    if (/(password|(^|_)token($|_)|secret|(^|_)salt($|_)|api_key|private_key|credentials|credential_hash|storage_path|(^|_)email($|_)|(^|_)phone($|_)|_base64$)/.test(normalizedKey)
+      || ["email", "email_normalized", "candidate_email", "signer_email", "actor_email", "phone", "phone_normalized", "candidate_phone", "signer_phone", "current_ctc", "expected_ctc", "base_amount", "allowances", "benefits", "resume_blob_id", "letter_blob_id"].includes(normalizedKey)) {
       clone[key] = "[redacted]";
+    } else if (typeof nested === "string" && normalizedKey.endsWith("_json")) {
+      try {
+        clone[key] = maskAuditPayload(JSON.parse(nested));
+      } catch {
+        clone[key] = "[structured value omitted]";
+      }
     } else if (nested && typeof nested === "object") {
       clone[key] = maskAuditPayload(nested);
     } else {

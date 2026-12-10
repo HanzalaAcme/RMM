@@ -229,6 +229,9 @@ function ensureRuntimeMigrations(dbRef) {
       updated_at TEXT NOT NULL
     )`);
     dbRef.exec("CREATE INDEX IF NOT EXISTS idx_management_report_schedules_due ON management_report_schedules(tenant_id, status, next_run_at)");
+    if (!dbRef.prepare("SELECT to_regclass('rmm_audit_events') IS NOT NULL AS installed").get().installed) {
+      dbRef.rawExec(readFileSync(path.join(__dirname, "migrations", "postgres-employee-audit.sql"), "utf8"));
+    }
     return;
   }
   throw new Error(`Unsupported database dialect "${dbRef.dialect}". PostgreSQL is required.`);

@@ -4,6 +4,8 @@ import ModuleErrorBoundary from "./components/Common/ModuleErrorBoundary.jsx";
 import ModuleHeader from "./components/Common/ModuleHeader.jsx";
 import OperationalRecordPanel from "./components/Common/OperationalRecordPanel.jsx";
 import StatusPill from "./components/Common/StatusPill.jsx";
+import RequirementPacket from "./components/Common/RequirementPacket.jsx";
+import { isPortalPath, portalPaths } from "./modules/ClientPortal/routes.js";
 import {
   AlertTriangle,
   ArrowRight,
@@ -107,6 +109,7 @@ const PreboardingModule = lazy(() => import("./modules/Preboarding/index.jsx"));
 const RequisitionsModule = lazy(() => import("./modules/Requisitions/index.jsx"));
 const TalentPoolsModule = lazy(() => import("./modules/TalentPools/index.jsx"));
 const RecruitmentServicesModule = lazy(() => import("./modules/recruitment-services/index.jsx"));
+const ServiceAssignmentWorkspace = lazy(() => import("./modules/recruitment-services/ServiceAssignmentWorkspace.jsx"));
 
 const appMode = import.meta.env.VITE_APP_MODE || import.meta.env.MODE || "development";
 const recruitmentServicesRouteKeys = new Set([
@@ -931,8 +934,8 @@ function ApplicantPortal({ embedded = false, publicSite = false, onStaffAccess, 
   );
 }
 
-function Sidebar({ active, setActive, role, open = false, onClose = () => {} }) {
-  const items = visibleNavItems(role);
+function Sidebar({ active, setActive, role, canReadAudit, open = false, onClose = () => {} }) {
+  const items = visibleNavItems(role).filter((item) => item.key !== "audit" || canReadAudit);
   const itemByKey = Object.fromEntries(items.map((item) => [item.key, item]));
   const groupedItems = navSections
     .map((section) => ({ ...section, items: section.keys.map((key) => itemByKey[key]).filter(Boolean) }))
@@ -1127,7 +1130,7 @@ function CommandBar({ tenant, role, identityOptions = [], onIdentityChange, onRe
               if (event.key === "Escape") setSearchOpen(false);
             if (event.key === "Enter" && groupedResults[0]) openSearchResult(groupedResults[0]);
           }}
-            placeholder="Search every module, client, requisition, candidate, invoice..."
+            placeholder="Search workspace"
           />
           {searchBusy && <Loader2 className="spin" size={15} />}
         </label>
@@ -1144,36 +1147,36 @@ function CommandBar({ tenant, role, identityOptions = [], onIdentityChange, onRe
           </div>
         )}
       </div>
+      {auth?.impersonation?.active ? (
+        <div className="header-role-select command-account command-account-maintenance" title={`Maintenance access by ${auth.impersonation.admin?.full_name || "Super Admin"}`}>
+          <span>Maintenance view</span>
+          <strong>{auth?.actor?.full_name || auth?.actor?.email}</strong>
+          <button type="button" className="text-action" onClick={onReturnIdentity} disabled={identitySwitching}>
+            Return to Super Admin
+          </button>
+        </div>
+      ) : onIdentityChange ? (
+        <label className="header-role-select command-account command-account-maintenance" title="Super Admin maintenance access">
+          <span>Maintenance account</span>
+          <select
+            value={auth?.actor?.id || ""}
+            onChange={(event) => onIdentityChange(event.target.value)}
+            disabled={identitySwitching}
+          >
+            {identityOptions.filter((identity) => identity.status === "active" && identity.tenant_status === "active").map((identity) => (
+              <option value={identity.id} key={identity.id}>
+                {identity.full_name} - {identity.job_title || (identity.role === "Admin" ? "Super Admin" : identity.role)}
+              </option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <div className="header-role-select command-account" title={auth?.actor?.email || "Signed-in staff user"}>
+          <span>User</span>
+          <strong>{auth?.actor?.full_name || auth?.actor?.email || "Staff"}</strong>
+        </div>
+      )}
       <div className="command-actions">
-        {auth?.impersonation?.active ? (
-          <div className="header-role-select" title={`Maintenance access by ${auth.impersonation.admin?.full_name || "Super Admin"}`}>
-            <span>Maintenance view</span>
-            <strong>{auth?.actor?.full_name || auth?.actor?.email}</strong>
-            <button type="button" className="text-action" onClick={onReturnIdentity} disabled={identitySwitching}>
-              Return to Super Admin
-            </button>
-          </div>
-        ) : onIdentityChange ? (
-          <label className="header-role-select" title="Super Admin maintenance access">
-            <span>Maintenance account</span>
-            <select
-              value={auth?.actor?.id || ""}
-              onChange={(event) => onIdentityChange(event.target.value)}
-              disabled={identitySwitching}
-            >
-              {identityOptions.filter((identity) => identity.status === "active" && identity.tenant_status === "active").map((identity) => (
-                <option value={identity.id} key={identity.id}>
-                  {identity.full_name} - {identity.job_title || (identity.role === "Admin" ? "Super Admin" : identity.role)}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <div className="header-role-select" title={auth?.actor?.email || "Signed-in staff user"}>
-            <span>User</span>
-            <strong>{auth?.actor?.full_name || auth?.actor?.email || "Staff"}</strong>
-          </div>
-        )}
         <button
           className="icon-button"
           type="button"
@@ -1194,11 +1197,11 @@ function CommandBar({ tenant, role, identityOptions = [], onIdentityChange, onRe
         <button className="icon-button" type="button" title={`Signed in as ${auth?.actor?.full_name || auth?.actor?.email || "user"}`} onClick={() => { setUserMenuOpen((value) => !value); setNotificationOpen(false); setLocaleMenuOpen(false); }} aria-expanded={userMenuOpen}>
           <UserCheck size={18} />
         </button>
-        {canCreate && active === "command" && <button className="secondary-button quick-create-button" type="button" onClick={onCreate}>
-          <Plus size={17} />
-          Quick create
-        </button>}
       </div>
+      {canCreate && active === "command" && <button className="secondary-button quick-create-button" type="button" aria-label="Quick create" onClick={onCreate}>
+        <Plus size={17} />
+        <span>Quick create</span>
+      </button>}
       {localeMenuOpen && (
         <div className="header-drawer locale-menu">
           <div className="drawer-head">
@@ -1256,10 +1259,12 @@ function CommandBar({ tenant, role, identityOptions = [], onIdentityChange, onRe
             <UserCheck size={15} />
             Profile and access
           </button>
-          <button className="text-action drawer-wide-action" type="button" onClick={() => { setUserMenuOpen(false); onNavigateRoute?.("/app/audit"); }}>
-            <ShieldCheck size={15} />
-            Session audit
-          </button>
+          {["Admin", "Divisional Manager"].includes(auth?.role) && (
+            <button className="text-action drawer-wide-action" type="button" onClick={() => { setUserMenuOpen(false); onNavigateRoute?.("/app/audit"); }}>
+              <ShieldCheck size={15} />
+              Session audit
+            </button>
+          )}
           <button className="danger-action" type="button" onClick={onLogout}>Sign out</button>
         </div>
       )}
@@ -2046,6 +2051,7 @@ function buildDmApprovalModules(bootstrap = {}) {
     .filter((req) => (
       (String(req.req_code || "").startsWith("CLIENT-REQ") || String(req.jd_summary || "").toLowerCase().includes("client"))
       && (req.status === "Pending Approval" || Number(req.pending_approvals || 0) > 0)
+      && !req.is_client_origin
       && !pendingServiceRequirements.some((requirement) => requirement.requisition_code === req.req_code)
     ))
     .slice(0, 8)
@@ -2099,9 +2105,7 @@ function buildDmApprovalModules(bootstrap = {}) {
       status: Number(pendingServiceClients.length) ? "Pending" : "Waiting",
       copy: "New companies from the client portal wait here until DM approves portal access. They do not enter Client Accounts before approval.",
       target: "dm-approvals",
-      actions: [
-        { label: "Stay in Approvals", target: "dm-approvals" }
-      ],
+      actions: [],
       rows: clientRegistrationRows
     },
     {
@@ -2116,7 +2120,7 @@ function buildDmApprovalModules(bootstrap = {}) {
       actions: [
         { label: "Client Requirements", target: "client-requirements" }
       ],
-      rows: [...serviceRequirementRows, ...clientRequirementRows].slice(0, 10)
+      rows: [...serviceRequirementRows, ...clientRequirementRows]
     },
     {
       key: "sales",
@@ -2155,9 +2159,38 @@ function buildDmApprovalModules(bootstrap = {}) {
   ];
 }
 
-function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientRegistrationAction, onClientRequirementAction, onRequisitionApprovalAction, onRecruiterApprovalAction }) {
+function DmRequirementPacket({ id, children }) {
+  const [packet, setPacket] = useState(null);
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let current = true;
+    getRecordDetail("service_requirement", id).then(({ record }) => {
+      if (!record.client_requirement) throw new Error("Requirement details are unavailable for this account.");
+      if (current) setPacket(record.client_requirement);
+    }).catch((failure) => {
+      if (current) setError(failure.message);
+    });
+    return () => { current = false; };
+  }, [id, attempt]);
+
+  if (error) {
+    return (
+      <div className="requirement-packet">
+        <p role="alert">{error}</p>
+        <button className="small-action" type="button" onClick={() => { setError(""); setAttempt(attempt + 1); }}>Retry loading details</button>
+      </div>
+    );
+  }
+  if (!packet) return <p className="requirement-packet" role="status">Loading client requirement details…</p>;
+  return <RequirementPacket packet={packet}>{children}</RequirementPacket>;
+}
+
+function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh, onClientRegistrationAction, onClientRequirementAction, onRequisitionApprovalAction, onRecruiterApprovalAction }) {
   const DECISION_VISIBILITY_MS = 5 * 60 * 1000;
   const [decisionHistory, setDecisionHistory] = useState([]);
+  const [requirementDecisionError, setRequirementDecisionError] = useState("");
   const [approvalClock, setApprovalClock] = useState(() => Date.now());
   const locallyDecidedIds = useMemo(() => new Set(decisionHistory.map((item) => `${item.entityType}:${item.id}`)), [decisionHistory]);
   const allPipelineCards = useMemo(() => (pipelineData?.columns || []).flatMap((column) => (
@@ -2229,10 +2262,20 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
     };
   });
   const [selectedModuleKey, setSelectedModuleKey] = useState(modules[0]?.key || "client");
+  const [queueVisit, setQueueVisit] = useState(0);
+  const queueHeadingRef = useRef(null);
   const [busyRow, setBusyRow] = useState("");
   const [expandedQueueKey, setExpandedQueueKey] = useState("");
   const total = modules.reduce((sum, item) => sum + Number(item.count || 0), 0);
   const selectedModule = modules.find((module) => module.key === selectedModuleKey) || modules[0];
+  useEffect(() => {
+    if (!queueVisit) return;
+    const heading = queueHeadingRef.current;
+    if (!heading) return;
+    heading.focus({ preventScroll: true });
+    heading.scrollIntoView?.({ block: "start" });
+  }, [queueVisit]);
+
   const pipelineColumns = pipelineData?.columns || [];
   const pipelineCardsForRow = (row) => {
     if (row.queueType !== "pipeline_stage") return [];
@@ -2247,12 +2290,8 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
     }, 1000);
     return () => window.clearInterval(timer);
   }, [decisionHistory.length, recentServerDecisions.length]);
-  const openQueueRow = (row, rowKey, isClientRegistration) => {
-    if (isClientRegistration) {
-      setExpandedQueueKey((current) => current === rowKey ? "" : rowKey);
-      return;
-    }
-    if (row.queueType === "pipeline_stage") {
+  const openQueueRow = (row, rowKey, opensInline) => {
+    if (opensInline) {
       setExpandedQueueKey((current) => current === rowKey ? "" : rowKey);
       return;
     }
@@ -2306,6 +2345,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
     const actionHandler = row?.entityType === "requisition" ? onRequisitionApprovalAction : onClientRequirementAction;
     if (!row?.id || !actionHandler) return;
     const key = `${row.id}:requirement-${decision}`;
+    setRequirementDecisionError("");
     setBusyRow(key);
     try {
       if (decision === "undo" && !window.confirm(`Are you sure you want to undo ${row.decisionAction === "reject" ? "rejection" : "approval"}?`)) return;
@@ -2320,6 +2360,8 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
         ...current.filter((item) => !(item.entityType === row.entityType && item.id === row.id)),
         { entityType: row.entityType, id: row.id, decision, decidedAt, row }
       ]);
+    } catch (error) {
+      setRequirementDecisionError(error.message);
     } finally {
       setBusyRow("");
     }
@@ -2339,9 +2381,15 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
         {modules.map((module) => (
           <button
             aria-pressed={selectedModule?.key === module.key}
+            aria-controls="dm-approval-queue"
             className={cx("dm-approval-card", selectedModule?.key === module.key && "selected")}
+            data-approval-queue={module.key}
             key={module.key}
-            onClick={() => setSelectedModuleKey(module.key)}
+            onClick={() => {
+              if (selectedModuleKey !== module.key) setExpandedQueueKey("");
+              setSelectedModuleKey(module.key);
+              setQueueVisit((current) => current + 1);
+            }}
             type="button"
           >
             <div className="dm-approval-card-head">
@@ -2356,14 +2404,16 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
           </button>
         ))}
       </div>
+      {requirementDecisionError && <p className="form-error-summary" role="alert">{requirementDecisionError}</p>}
       {selectedModule && (
-        <div className="dm-approval-queue">
+        <div className="dm-approval-queue" id="dm-approval-queue" role="region" aria-labelledby="dm-approval-queue-title">
           <div className="dm-approval-queue-head">
             <div>
               <span>{selectedModule.source} queue</span>
-              <h3>{selectedModule.title}</h3>
+              <h3 id="dm-approval-queue-title" ref={queueHeadingRef} tabIndex={-1}>{selectedModule.title}</h3>
             </div>
             <div className="dm-approval-actions">
+              {selectedModule.key === "client" && <button className="small-action" type="button" onClick={onRefresh}>Refresh requests</button>}
               {selectedModule.actions.map((action) => (
                 <button className="small-action" type="button" key={action.label} onClick={() => onNavigate(action.target)}>
                   {action.label}
@@ -2376,21 +2426,21 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
               {selectedModule.rows.map((row) => {
                 const isClientRegistration = selectedModule.key === "client-registration" && row.entityType === "service_client";
                 const isClientRequirement = selectedModule.key === "client" && ["service_requirement", "requisition"].includes(row.entityType);
-                const rowKey = `${selectedModule.key}-${row.stage || row.title}`;
+                const isServiceRequirement = isClientRequirement && row.entityType === "service_requirement";
+                const opensInline = isClientRegistration || isServiceRequirement || row.queueType === "pipeline_stage";
+                const rowKey = `${selectedModule.key}-${row.entityType || "queue"}-${row.id || row.stage || row.title}`;
                 const isExpanded = expandedQueueKey === rowKey;
                 const rowCards = pipelineCardsForRow(row);
+                const openRow = () => openQueueRow(row, rowKey, opensInline);
+                const actionLabel = opensInline
+                  ? isExpanded ? "Hide details" : row.queueType === "pipeline_stage" ? "View records" : "Review details"
+                  : "Open details";
                 return (
                 <div className="dm-approval-queue-item" key={rowKey}>
                 <article
-                  className={cx("dm-approval-queue-row", isClientRegistration && "dm-approval-queue-row-static", isExpanded && "selected")}
-                  onClick={() => openQueueRow(row, rowKey, isClientRegistration)}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === " ") {
-                      event.preventDefault();
-                      openQueueRow(row, rowKey, isClientRegistration);
-                    }
+                  className={cx("dm-approval-queue-row", isExpanded && "selected")}
+                  onClick={(event) => {
+                    if (!event.target.closest("button, a")) openRow();
                   }}
                 >
                   <div>
@@ -2399,18 +2449,22 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
                   </div>
                   <div>
                     <StatusPill value={row.status} />
+                    <button className="small-action" data-action-tone="navigate" type="button" aria-expanded={opensInline ? isExpanded : undefined} onClick={openRow}>
+                      {actionLabel}
+                    </button>
                     {isClientRegistration ? (
                       <span className="dm-approval-inline-actions" onClick={(event) => event.stopPropagation()}>
                         <small>{row.decisionComplete ? "Decision recorded — clears automatically in five minutes" : "Registration approval"}</small>
                         <button
                           className={cx("small-action", row.status === "Approved" && "rs-approved-action undo-decision-action")}
+                          data-action-tone={row.status === "Approved" ? "return" : "approve"}
                           disabled={(row.decisionComplete && row.decisionAction !== "approve") || busyRow === `${row.id}:${row.decisionComplete ? "undo" : "approve"}`}
                           onClick={() => runClientAction(row, row.decisionComplete ? "undo" : "approve")}
                           type="button"
                         >
                           {row.status === "Approved" ? "Undo approval" : "Approve"}
                         </button>
-                        <button
+                        <button data-action-tone="return"
                           className="small-action"
                           disabled={row.decisionComplete || busyRow === `${row.id}:ask-clarification`}
                           onClick={() => runClientAction(row, "ask-clarification")}
@@ -2420,6 +2474,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
                         </button>
                         <button
                           className="small-action danger"
+                          data-action-tone={row.status === "Rejected" ? "return" : "reject"}
                           disabled={(row.decisionComplete && row.decisionAction !== "reject") || busyRow === `${row.id}:${row.decisionComplete ? "undo" : "reject"}`}
                           onClick={() => runClientAction(row, row.decisionComplete ? "undo" : "reject")}
                           type="button"
@@ -2427,7 +2482,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
                           {row.status === "Rejected" ? "Undo rejection" : "Reject"}
                         </button>
                       </span>
-                    ) : isClientRequirement ? (
+                    ) : isClientRequirement && !isServiceRequirement ? (
                       <span className="dm-approval-inline-actions" onClick={(event) => event.stopPropagation()}>
                         <small>{row.decisionComplete ? "Decision recorded — clears automatically in five minutes" : "DM requisition decision"}</small>
                         {row.decisionComplete ? (
@@ -2437,6 +2492,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
                               "small-action undo-decision-action",
                               row.decisionAction === "approve" ? "rs-approved-action" : "danger"
                             )}
+                            data-action-tone="return"
                             disabled={busyRow === `${row.id}:requirement-undo`}
                             onClick={() => runClientRequirementAction(row, "undo")}
                             type="button"
@@ -2445,7 +2501,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
                           </button>
                         ) : (
                           <>
-                            <button
+                            <button data-action-tone="approve"
                               className="small-action"
                               disabled={busyRow === `${row.id}:requirement-approve`}
                               onClick={() => runClientRequirementAction(row, "approve")}
@@ -2453,7 +2509,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
                             >
                               Approve
                             </button>
-                            <button
+                            <button data-action-tone="reject"
                               className="small-action danger"
                               disabled={busyRow === `${row.id}:requirement-reject`}
                               onClick={() => runClientRequirementAction(row, "reject")}
@@ -2463,13 +2519,25 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
                             </button>
                           </>
                         )}
-                        <button className="small-action" type="button" onClick={() => onNavigate(row.target)}>Details</button>
                       </span>
-                    ) : (
-                      <small>{row.queueType === "pipeline_stage" ? (isExpanded ? "Close queue" : "View records") : "Open"}</small>
-                    )}
+                    ) : null}
                   </div>
                 </article>
+                {isServiceRequirement && isExpanded && (
+                  <DmRequirementPacket id={row.id}>
+                    {row.decisionComplete ? (
+                      <button className="small-action" data-action-tone="return" type="button" disabled={Boolean(busyRow)} onClick={() => runClientRequirementAction(row, "undo")}>
+                        {row.decisionAction === "reject" ? "Undo rejection" : "Undo approval"}
+                      </button>
+                    ) : (
+                      <>
+                        <button data-action-tone="approve" className="small-action" type="button" disabled={Boolean(busyRow)} onClick={() => runClientRequirementAction(row, "approve")}>Approve</button>
+                        <button data-action-tone="reject" className="small-action danger" type="button" disabled={Boolean(busyRow)} onClick={() => runClientRequirementAction(row, "reject")}>Reject</button>
+                      </>
+                    )}
+                    <button className="small-action" data-action-tone="navigate" type="button" onClick={() => onNavigate(row.target)}>Open in Client Requirements</button>
+                  </DmRequirementPacket>
+                )}
                 {isClientRegistration && isExpanded && (
                   <div className="dm-registration-detail" onClick={(event) => event.stopPropagation()}>
                     <div>
@@ -2502,7 +2570,13 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
                     {rowCards.length ? (
                       <div className="dm-approval-stage-record-list">
                         {rowCards.map((card) => (
-                          <article className="dm-approval-stage-record" key={card.id}>
+                          <article
+                            className="dm-approval-stage-record"
+                            key={card.id}
+                            onClick={(event) => {
+                              if (!event.target.closest("button, a")) onNavigate(`/app/pipeline/applications/${card.id}`);
+                            }}
+                          >
                             <div>
                               <strong>{card.candidate?.full_name || "Candidate"}</strong>
                               <span>{card.requisition?.req_code || "REQ"} - {card.requisition?.title || "Requisition"}</span>
@@ -2511,6 +2585,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
                             <div className="dm-approval-inline-actions">
                               <button
                                 className={cx("small-action", card.status === "DM Approved" && "rs-approved-action undo-decision-action")}
+                                data-action-tone={card.status === "DM Approved" ? "return" : "approve"}
                                 disabled={card.status === "Rejected" || busyRow === `${card.id}:dm-${card.status === "DM Approved" ? "undo" : "approve"}`}
                                 type="button"
                                 onClick={() => runRecruiterApprovalAction(card, card.status === "DM Approved" ? "undo" : "approve")}
@@ -2519,13 +2594,14 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onClientR
                               </button>
                               <button
                                 className="small-action danger"
+                                data-action-tone={card.status === "Rejected" ? "return" : "reject"}
                                 disabled={card.status === "DM Approved" || busyRow === `${card.id}:dm-${card.status === "Rejected" ? "undo" : "reject"}`}
                                 type="button"
                                 onClick={() => runRecruiterApprovalAction(card, card.status === "Rejected" ? "undo" : "reject")}
                               >
                                 {card.status === "Rejected" ? "Undo rejection" : "Reject"}
                               </button>
-                              <button className="small-action" type="button" onClick={() => onNavigate(`/app/pipeline/applications/${card.id}`)}>
+                              <button className="small-action" data-action-tone="navigate" type="button" onClick={() => onNavigate(`/app/pipeline/applications/${card.id}`)}>
                                 Open application
                               </button>
                               <button className="small-action" type="button" onClick={() => onNavigate(`/app/candidates/${card.candidate?.id}`)}>
@@ -2621,7 +2697,7 @@ export default function App() {
   const [onboardingOpen, setOnboardingOpen] = useState(false);
   const publicPath = window.location.pathname.replace(/\/+$/, "") || "/";
   const isPublicRuntime = window.__RMM_RUNTIME_ROLE__ === "public";
-  const isPublicClientPortal = publicPath === "/client-register" || publicPath === "/client-portal" || publicPath.startsWith("/client-portal/");
+  const isPublicClientPortal = isPortalPath(publicPath);
   const isCandidateAiInterview = publicPath.startsWith("/candidate/ai-interview/");
   const isCandidateAiScreening = publicPath.startsWith("/candidate/ai-screening/");
   const preferenceScope = `${auth?.actor?.id || "anonymous"}:${role}`;
@@ -2869,7 +2945,8 @@ export default function App() {
         setRouteRecord(null);
         return;
       }
-      if (routeState.detailType === "requisition" || routeState.detailType === "interview" || routeState.detailType === "job_posting") return;
+      if (["requisition", "interview", "job_posting", "audit"].includes(routeState.detailType)
+        || routeState.detailType === "service_assignment") return;
       setRouteRecordLoading(true);
       try {
         setRouteRecord(await getRecordDetail(routeState.detailType, routeState.detailId));
@@ -2892,7 +2969,7 @@ export default function App() {
       setBootstrap(null);
       setDetail(null);
       setSelectedId(null);
-      window.location.replace("/client-register?view=employee-login");
+      window.location.replace(portalPaths["employee-login"]);
     }
   }
 
@@ -3307,7 +3384,11 @@ export default function App() {
     window.history.pushState({}, "", modulePath(nextModule));
   }
 
+  const assignmentDetailPage = active === "service-assignments" && routeState.detailType === "service_assignment";
   const focusedContent = useMemo(() => {
+    if (assignmentDetailPage) {
+      return <ServiceAssignmentWorkspace key={`${role}-${auth?.actor?.id}-${routeState.detailId}`} id={routeState.detailId} role={role} onNavigate={navigateForRole} />;
+    }
     if (recruitmentServicesRouteKeys.has(active)) {
       return <RecruitmentServicesModule section={active} role={role} onNavigate={navigateForRole} />;
     }
@@ -3511,6 +3592,7 @@ export default function App() {
             bootstrap={bootstrap}
             pipelineData={moduleData.pipeline}
             onNavigate={navigateForRole}
+            onRefresh={loadBootstrap}
             onClientRegistrationAction={runDmClientRegistrationAction}
             onClientRequirementAction={async (row, decision) => {
               await api(`/api/recruitment-services/requirements/${row.id}/review${decision === "undo" ? "/undo" : ""}`, {
@@ -3569,6 +3651,9 @@ export default function App() {
       );
     }
     if (active === "audit") {
+      if (!["Admin", "Divisional Manager"].includes(auth?.role)) {
+        return <EmptyModule icon={ShieldCheck} title="Audit access restricted" copy="This module is available to Super Admins and Divisional Managers." />;
+      }
       return (
         <>
           <ModuleHeader
@@ -3576,7 +3661,7 @@ export default function App() {
             title="Audit"
             description="Review immutable activity history, auth events, workflow actions, and actor attribution for enterprise governance."
           />
-          <AuditPanel audit={bootstrap.audit} onNavigate={navigateForRole} />
+          <AuditPanel detailId={routeState.detailType === "audit" ? routeState.detailId : null} onNavigate={navigateForRole} />
         </>
       );
     }
@@ -3607,7 +3692,7 @@ export default function App() {
         )}
       </>
     );
-  }, [active, auth?.actor?.id, bootstrap, dashboardPreferences, detail, detailLoading, filter, moduleData, moduleLoading, role, routeState.detailId, routeState.detailType, routeState.view, savedViews, search, selectedId]);
+  }, [active, auth?.actor?.id, auth?.role, bootstrap, dashboardPreferences, detail, detailLoading, filter, moduleData, moduleLoading, role, routeState.detailId, routeState.detailType, routeState.view, savedViews, search, selectedId]);
 
   if (isPublicClientPortal) {
     return (
@@ -3634,7 +3719,7 @@ export default function App() {
   }
 
   if (isPublicRuntime && !(publicPath === "/" && window.location.hash.startsWith("#careers"))) {
-    window.location.replace("/client-register");
+    window.location.replace(portalPaths.landing);
     return null;
   }
 
@@ -3695,14 +3780,15 @@ export default function App() {
     }} />;
   }
 
-  const routeOnlyDetail = Boolean(routeState.detailType && !["requisition", "interview", "job_posting"].includes(routeState.detailType));
+  const routeOnlyDetail = !assignmentDetailPage && Boolean(routeState.detailType && !["requisition", "interview", "job_posting", "audit"].includes(routeState.detailType));
   const shouldBlockForBootstrap = loading && !recruitmentServicesRouteKeys.has(active);
 
   return (
     <div className="app-shell" dir={locale === "ar" ? "rtl" : "ltr"}>
       <a className="skip-link" href="#main-content">Skip to content</a>
       {navOpen && <button className="mobile-nav-scrim" type="button" aria-label="Close navigation" onClick={closeNavigation} />}
-      <Sidebar active={active} setActive={navigateForRole} role={role} open={navOpen} onClose={closeNavigation} />
+      <Sidebar active={active} setActive={navigateForRole} role={role}
+        canReadAudit={["Admin", "Divisional Manager"].includes(auth?.role)} open={navOpen} onClose={closeNavigation} />
       <main
         ref={mainShellRef}
         className="main-shell"
@@ -3735,9 +3821,9 @@ export default function App() {
           {shouldBlockForBootstrap ? (
             <div className="page-loading"><Loader2 className="spin" /> Loading ACME Global Hub recruitment workspace</div>
           ) : (
-            <div className={cx("focused-layout", `module-${active}`)}>
+            <div className={cx("focused-layout", `module-${active}`, assignmentDetailPage && "assignment-detail-layout")}>
               <div className="focused-main">
-                <RouteRecordPanel
+                {!assignmentDetailPage && <RouteRecordPanel
                   data={routeRecord}
                   loading={routeRecordLoading}
                   fullPage={routeOnlyDetail}
@@ -3748,7 +3834,7 @@ export default function App() {
                   onEditRequisition={openEditRequisitionDialog}
                   onRepostRequisition={repostRequisition}
                   onClose={() => navigateForRole(active)}
-                />
+                />}
                 {!routeOnlyDetail && (
                   <ModuleErrorBoundary moduleKey={active}>
                     <Suspense fallback={<div className="page-loading"><Loader2 className="spin" /> Loading module</div>}>

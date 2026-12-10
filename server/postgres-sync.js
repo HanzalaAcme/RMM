@@ -1,4 +1,5 @@
 import { Worker } from "node:worker_threads";
+import { requestContext } from "./request-context.js";
 
 const defaultTimeoutMs = Number(process.env.RMM_POSTGRES_SYNC_TIMEOUT_MS || 30000);
 const slowQueryThresholdMs = Math.max(50, Number(process.env.RMM_SLOW_QUERY_MS || 750));
@@ -50,6 +51,7 @@ class PostgresSyncDatabase {
       mode,
       sql,
       params,
+      auditContext: requestContext.getStore()?.audit || null,
       signal: this.signalBuffer,
       response: this.responseBuffer,
     });

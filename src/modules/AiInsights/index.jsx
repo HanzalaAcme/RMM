@@ -734,7 +734,7 @@ export default function AiInsightsModule({ data, requisitions = [], onNavigate, 
               >
                 Confirm proceed
               </button>
-              <button
+              <button data-action-tone="return"
                 className="small-action inline-action"
                 type="button"
                 disabled={busyAction === "agent-decision-hold" || !canConfirmAiInterviewDecision}

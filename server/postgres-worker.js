@@ -136,8 +136,25 @@ async function pragmaTableInfo(sql) {
   return result.rows;
 }
 
-async function execute({ mode, sql, params }) {
+let activeAuditContext = null;
+
+async function applyAuditContext(sql, auditContext) {
+  if (/^\s*(BEGIN|START TRANSACTION|COMMIT|ROLLBACK|SAVEPOINT|RELEASE)\b/i.test(sql)) {
+    activeAuditContext = null;
+    return;
+  }
+  // The connection is shared by many requests. Clear the previous principal before another write.
+  if (!/^\s*(INSERT|UPDATE|DELETE|MERGE|WITH)\b/i.test(sql)) return;
+  const nextContext = auditContext ? JSON.stringify(auditContext) : "";
+  if (nextContext === activeAuditContext) return;
+  await client.query("SELECT set_config('rmm.employee_audit_context', $1, false)", [nextContext]);
+  activeAuditContext = nextContext;
+}
+
+async function execute({ mode, sql, params, auditContext }) {
   if (mode === "rawExec") {
+    await client.query("SELECT set_config('rmm.employee_audit_context', $1, false)", [auditContext ? JSON.stringify(auditContext) : ""]);
+    activeAuditContext = null;
     await client.query(sql);
     return { changes: 0, lastInsertRowid: undefined };
   }
@@ -153,6 +170,7 @@ async function execute({ mode, sql, params }) {
     const statements = splitSqlStatements(sql)
       .filter((statement) => !statement.trim().toUpperCase().startsWith("PRAGMA "));
     for (const statement of statements) {
+      await applyAuditContext(statement, auditContext);
       await client.query(translateSql(statement), []);
     }
     return { changes: 0, lastInsertRowid: undefined };
@@ -162,6 +180,7 @@ async function execute({ mode, sql, params }) {
   if (mode === "run") {
     translated = await maybeInsertReturning(translated);
   }
+  await applyAuditContext(translated, auditContext);
   const result = await client.query(translated, params.map((value) => value === undefined ? null : value));
   if (mode === "get") return result.rows[0];
   if (mode === "all") return result.rows;
@@ -196,6 +215,7 @@ parentPort.on("message", async (message) => {
     const result = await execute(message);
     payload = JSON.stringify({ ok: true, result });
   } catch (error) {
+    activeAuditContext = null;
     payload = JSON.stringify({ ok: false, error: error.message });
   } finally {
     let bytes = new TextEncoder().encode(payload);

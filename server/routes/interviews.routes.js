@@ -18,5 +18,15 @@ export function createInterviewsRouter({ requireStaff, interviewRows, roleFromRe
     });
   });
 
+  router.get("/interviews/:id", requireStaff, (req, res) => {
+    const interviewId = Number(req.params.id);
+    if (!Number.isSafeInteger(interviewId) || interviewId < 1) {
+      return res.status(404).json({ error: "Interview not found" });
+    }
+    const [interview] = interviewRows(roleFromReq(req), { interviewId, limit: 1 });
+    if (!interview) return res.status(404).json({ error: "Interview not found" });
+    res.json({ interview });
+  });
+
   return router;
 }

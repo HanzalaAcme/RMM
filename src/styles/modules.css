@@ -1302,10 +1302,6 @@ textarea {
   gap: 4px;
 }
 
-.dm-approval-queue-row-static {
-  cursor: pointer;
-}
-
 .dm-approval-inline-actions {
   display: flex !important;
   flex-wrap: wrap;
@@ -2273,7 +2269,9 @@ textarea {
 }
 
 .ai-readiness-list {
+  container: ai-readiness / inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   margin-top: 18px;
 }
@@ -2286,7 +2284,7 @@ textarea {
   box-shadow: 0 10px 22px rgba(15, 23, 42, 0.035);
   display: grid;
   gap: 14px;
-  grid-template-columns: 42px minmax(150px, 0.9fr) minmax(190px, 1fr);
+  grid-template-columns: 42px minmax(0, 0.9fr) minmax(0, 1fr);
   min-height: 68px;
   padding: 12px 14px;
 }
@@ -2348,7 +2346,7 @@ textarea {
   --ai-row-soft: #f1f5f9;
 }
 
-@media (max-width: 760px) {
+@container ai-readiness (width < 26rem) {
   .ai-readiness-list > div {
     grid-template-columns: 42px minmax(0, 1fr);
   }

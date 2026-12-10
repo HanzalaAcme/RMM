@@ -15,6 +15,8 @@ export function createWorkspaceRouter({
   requisitionRows,
   requisitionDto,
   requisitionDetail,
+  readClientRequirementPacket,
+  auditRecord,
   pipelineRows,
   interviewRows,
   offerRows,
@@ -609,27 +611,23 @@ export function createWorkspaceRouter({
       subtitle: compact(row.category, row.status, row.adapter_contract),
       route: `/app/integrations/${row.id}`
     })));
-    const audit = safeRows(() => all(`
-      SELECT audit_logs.id, audit_logs.entity, audit_logs.entity_id, audit_logs.action, audit_logs.created_at, users.full_name AS actor_name
-      FROM audit_logs
-      LEFT JOIN users ON users.id = audit_logs.actor_user_id
-      WHERE audit_logs.tenant_id = ?
-        AND (
-          LOWER(audit_logs.entity) LIKE ?
-          OR LOWER(audit_logs.action) LIKE ?
-          OR LOWER(COALESCE(users.full_name, '')) LIKE ?
-          OR LOWER(COALESCE(audit_logs.after_json, '')) LIKE ?
-          OR LOWER(COALESCE(audit_logs.before_json, '')) LIKE ?
-        )
-      ORDER BY audit_logs.created_at DESC
+    const audit = ["Admin", "Divisional Manager"].includes(role) ? safeRows(() => all(`
+      SELECT al.id, al.entity, al.entity_id, al.action, al.created_at,
+        COALESCE(al.actor_name_snapshot, users.full_name) AS actor_name
+      FROM rmm_audit_events al
+      LEFT JOIN users ON users.id = al.actor_user_id AND users.tenant_id = al.tenant_id
+      WHERE al.tenant_id = ?
+        AND (LOWER(al.entity) LIKE ? OR LOWER(al.action) LIKE ?
+          OR LOWER(COALESCE(al.actor_name_snapshot, users.full_name, '')) LIKE ?)
+      ORDER BY al.created_at DESC
       LIMIT 8
-    `, tenant, term, term, term, term, term).map((row) => ({
+    `, tenant, term, term, term).map((row) => ({
       type: "audit",
       id: row.id,
       label: `${row.entity} #${row.entity_id} - ${row.action}`,
       subtitle: compact(row.actor_name || "System", row.created_at),
       route: `/app/audit/${row.id}`
-    })));
+    }))) : [];
     const service_clients = safeRows(() => all(`
       SELECT id, client_code, name, industry, region, primary_contact_name, primary_contact_email, status
       FROM service_clients
@@ -697,7 +695,7 @@ export function createWorkspaceRouter({
       id: row.id,
       label: `${row.requirement_code} assignment`,
       subtitle: compact(row.client_name, row.recruiter_name, row.status),
-      route: `/app/service-assignments?assignmentId=${row.id}`
+      route: `/app/service-assignments/${row.id}`
     })));
     const service_submissions = safeRows(() => all(`
       SELECT scs.id, scs.submission_code, scs.title, scs.status, sc.name AS client_name, sr.requirement_code, sr.title AS requirement_title
@@ -827,7 +825,7 @@ export function createWorkspaceRouter({
     if (auditTypes.has(type) && !["Admin", "Divisional Manager"].includes(role)) {
       return res.status(403).json({ error: "Audit record access requires an authorized leadership role" });
     }
-    if (serviceTypes.has(type) && !["Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager", "Finance"].includes(role) && !(role === "Recruiter" && type === "service_requirement")) {
+    if (serviceTypes.has(type) && !["Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager", "Finance"].includes(role) && !(role === "Recruiter" && ["service_requirement", "service_assignment"].includes(type))) {
       return res.status(403).json({ error: "Service record access is not permitted for this role" });
     }
     if (financeTypes.has(type) && !["Admin", "Divisional Manager", "Finance"].includes(role)) {
@@ -889,7 +887,7 @@ export function createWorkspaceRouter({
       return res.json({ type, record });
     }
     if (type === "audit") {
-      const record = all("SELECT * FROM audit_logs WHERE tenant_id = ? AND id = ?", tenantId(), id)[0];
+      const record = auditRecord(req, id);
       if (!record) return res.status(404).json({ error: "Record not found" });
       return res.json({ type, record });
     }
@@ -964,10 +962,15 @@ export function createWorkspaceRouter({
         WHERE sr.tenant_id = ? AND sr.id = ? ${recruiterScope}
       `, tenantId(), id, ...(role === "Recruiter" ? [actorId(req), actorId(req), actorId(req)] : []));
       if (!record) return res.status(404).json({ error: "Record not found" });
+      const packet = readClientRequirementPacket(id, role, actorId(req));
+      if (role === "Sales - Business Development Manager" && !packet) {
+        return res.status(404).json({ error: "Record not found" });
+      }
       return res.json({
         type,
         record: {
           ...record,
+          client_requirement: packet,
           assignments: all("SELECT * FROM service_recruiter_assignments WHERE tenant_id = ? AND service_requirement_id = ? ORDER BY updated_at DESC, id DESC", tenantId(), id),
           events: all("SELECT * FROM service_requirement_events WHERE tenant_id = ? AND service_requirement_id = ? ORDER BY created_at DESC, id DESC", tenantId(), id),
           submissions: all("SELECT * FROM service_client_submissions WHERE tenant_id = ? AND service_requirement_id = ? ORDER BY updated_at DESC, id DESC", tenantId(), id),
@@ -977,15 +980,35 @@ export function createWorkspaceRouter({
       });
     }
     if (type === "service_assignment") {
+      const recruiter = role === "Recruiter" ? actorId(req) : null;
       const record = one(`
-        SELECT sra.*, sr.requirement_code, sr.title AS requirement_title, sc.name AS service_client_name
+        SELECT sra.*, sr.requirement_code, sr.title AS requirement_title, sr.location, sr.department,
+          sc.name AS service_client_name, owner.full_name AS primary_recruiter_name,
+          linked.id AS linked_requisition_id, linked.req_code AS requisition_code
         FROM service_recruiter_assignments sra
-        JOIN service_requirements sr ON sr.id = sra.service_requirement_id
-        JOIN service_clients sc ON sc.id = sr.service_client_id
+        JOIN service_requirements sr ON sr.id = sra.service_requirement_id AND sr.tenant_id = sra.tenant_id
+        JOIN service_clients sc ON sc.id = sr.service_client_id AND sc.tenant_id = sr.tenant_id
+        LEFT JOIN users owner ON owner.id = sra.primary_recruiter_id
+        LEFT JOIN requisitions linked ON linked.id = COALESCE(sr.requisition_id, sra.requisition_id) AND linked.tenant_id = sra.tenant_id
         WHERE sra.tenant_id = ? AND sra.id = ?
-      `, tenantId(), id);
+          ${role === "Recruiter" ? "AND (? IN (sra.primary_recruiter_id, sra.sourcer_id, sra.secondary_recruiter_id))" : ""}
+      `, tenantId(), id, ...(role === "Recruiter" ? [recruiter] : []));
       if (!record) return res.status(404).json({ error: "Record not found" });
-      return res.json({ type, record });
+      const clientRequirement = readClientRequirementPacket(record.service_requirement_id, role, actorId(req));
+      const isSales = role === "Sales - Business Development Manager";
+      const salesIsAssigned = isSales && actorId(req) && Number(record.primary_recruiter_id) === Number(actorId(req));
+      if (isSales && !salesIsAssigned && !clientRequirement) {
+        return res.status(404).json({ error: "Record not found" });
+      }
+
+      return res.json({
+        type,
+        record: {
+          ...record,
+          client_requirement: clientRequirement,
+          can_work: role === "Admin" || role === "Recruiter" || Boolean(salesIsAssigned)
+        }
+      });
     }
     if (type === "service_submission") {
       const record = one(`

@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { AsyncLocalStorage } from "node:async_hooks";
+import { requestContext } from "./request-context.js";
 import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,7 +98,6 @@ const documentMagicBytes = {
     Buffer.from([0x50, 0x4b, 0x07, 0x08])
   ]
 };
-const requestContext = new AsyncLocalStorage();
 const staffRoleHierarchy = [
   "Admin",
   "Divisional Manager",
@@ -397,7 +396,7 @@ function createClientIntakeRequisition({ tenantIdValue, body, client, requiremen
     location_id: locationId,
     title: body.title,
     grade: body.grade || "G7",
-    band: body.grade || "Client demand",
+    band: body.band || body.grade || "Client demand",
     reports_to_user_id: hiringManagerId,
     budget_min: budgetMin,
     budget_max: budgetMax,
@@ -542,12 +541,19 @@ function candidateDto(row, role) {
 }
 
 function audit(req, entity, entityId, action, beforeValue, afterValue) {
+  const principal = requestContext.getStore()?.audit;
   insert(db, "audit_logs", {
     tenant_id: tenantId(req),
     entity,
     entity_id: entityId,
     action,
-    actor_user_id: actorId(req),
+    actor_user_id: principal?.actor_user_id || actorId(req),
+    actor_name_snapshot: principal?.actor_name || null,
+    actor_role: principal?.actor_role || null,
+    correlation_id: req.correlationId || null,
+    details_json: principal?.acting_as_user_id ? json({
+      acting_as_user_id: principal.acting_as_user_id, acting_as_name: principal.acting_as_name
+    }) : null,
     before_json: beforeValue ? json(maskAuditValue(beforeValue)) : null,
     after_json: afterValue ? json(maskAuditValue(afterValue)) : null,
     ip_address: req.ip,
@@ -685,10 +691,15 @@ function clearAuthCookies(res) {
 
 function authEvent(req, { tenant_id, actor_type, user_id = null, candidate_id = null, session_id = null, event_type, auth_result, provider, details = {} }) {
   const { ipHash, deviceHash } = hashRequestIdentity(req);
+  const employee = actor_type === "staff" && user_id
+    ? one("SELECT full_name FROM users WHERE id = ? AND tenant_id = ?", user_id, tenant_id)
+    : null;
   insert(db, "auth_events", {
     tenant_id,
     actor_type,
     user_id,
+    actor_name_snapshot: employee?.full_name || null,
+    actor_role: details.role || (req.auth?.user_id === user_id ? req.auth.role : null),
     candidate_id,
     session_id,
     event_type,
@@ -1115,7 +1126,25 @@ function requireTenantContext(req, res, next) {
   if (!req.tenantId) {
     return res.status(403).json(apiError(req, "TENANT_CONTEXT_REQUIRED", "Valid tenant context is required"));
   }
-  requestContext.run({ tenantId: req.tenantId, actorId: actorId(req), role: roleFromReq(req) }, next);
+  const staff = req.auth?.actor_type === "staff";
+  const staffActor = staff ? req.auth.actor : null;
+  const savedAdmin = staffActor && !["GET", "HEAD", "OPTIONS"].includes(req.method) ? savedAdminSession(req) : null;
+  const maintenance = savedAdmin?.session.tenant_id === req.tenantId && savedAdmin.session.id !== req.auth.session_id
+    ? savedAdmin.actor : null;
+  const responsible = maintenance || staffActor;
+  requestContext.run({
+    tenantId: req.tenantId, actorId: actorId(req), role: roleFromReq(req),
+    audit: responsible ? {
+      tenant_id: req.tenantId,
+      actor_user_id: responsible.id || actorId(req),
+      actor_name: responsible.full_name,
+      actor_role: maintenance ? "Admin" : roleFromReq(req),
+      acting_as_user_id: maintenance ? staffActor.id : undefined,
+      acting_as_name: maintenance ? staffActor.full_name : undefined,
+      correlation_id: req.correlationId,
+      method: req.method
+    } : null
+  }, next);
 }
 
 function requireStaff(req, res, next) {
@@ -1931,15 +1960,25 @@ function requisitionDetail(id, role) {
   `, id, tenantId());
   if (!row) return null;
   const applications = all(`
-    SELECT a.id AS application_id, a.*, c.*
+    SELECT a.id AS application_id, a.*, c.*, (
+      SELECT doc.id FROM candidate_documents doc
+      WHERE doc.candidate_id = c.id AND lower(doc.category) IN ('cv', 'resume')
+      ORDER BY doc.created_at DESC, doc.id DESC LIMIT 1
+    ) AS resume_document_id
     FROM applications a
-    JOIN candidates c ON c.id = a.candidate_id
+    JOIN candidates c ON c.id = a.candidate_id AND c.tenant_id = a.tenant_id
     WHERE a.requisition_id = ? AND a.tenant_id = ? AND a.status != 'Removed'
     ORDER BY a.score DESC
-  `, row.id, tenantId()).map((appRow) => applicationDto(appRow, role));
+  `, row.id, tenantId()).map((appRow) => ({
+    ...applicationDto(appRow, role),
+    resume_document_id: appRow.resume_document_id
+  }));
 
   return {
     ...requisitionDto(row),
+    client_requirement: row.service_requirement_id
+      ? readClientRequirementPacket(row.service_requirement_id, role, requestActorId())
+      : null,
     approvals: all(`
       SELECT ra.*, u.full_name AS approver_name, u.avatar_initials
       FROM requisition_approvals ra
@@ -2129,7 +2168,7 @@ function candidateRows(role, { limit = 100, offset = 0 } = {}) {
   });
 }
 
-function interviewRows(role = "Recruiter", { limit = 100, offset = 0 } = {}) {
+function interviewRows(role = "Recruiter", { limit = 100, offset = 0, interviewId = null } = {}) {
   const scope = interviewWorkflowScopeClause("r", role, "a");
   return all(`
     SELECT i.*, c.full_name AS candidate_name, c.email_normalized AS candidate_email,
@@ -2158,9 +2197,10 @@ function interviewRows(role = "Recruiter", { limit = 100, offset = 0 } = {}) {
     LEFT JOIN users recruiter ON recruiter.id = r.recruiter_id
     WHERE r.tenant_id = ?
       ${scope.sql}
+      ${interviewId === null ? "" : "AND i.id = ?"}
     ORDER BY i.scheduled_start
     LIMIT ? OFFSET ?
-  `, tenantId(), ...scope.params, Math.min(Math.max(Number(limit) || 100, 1), 200), Math.max(Number(offset) || 0, 0)).map((interview) => ({
+  `, tenantId(), ...scope.params, ...(interviewId === null ? [] : [interviewId]), Math.min(Math.max(Number(limit) || 100, 1), 200), Math.max(Number(offset) || 0, 0)).map((interview) => ({
     ...interview,
     candidate_email: canSeeCandidatePii(role) ? interview.candidate_email : maskEmail(interview.candidate_email)
   }));
@@ -4819,77 +4859,110 @@ function metrics() {
 }
 
 function auditRowDto(row) {
+  const { before_json, after_json, details_json, ...event } = row;
   return {
-    ...row,
-    before: parseJson(row.before_json, null),
-    after: parseJson(row.after_json, null),
-    details: parseJson(row.details_json, null),
-    actor: row.actor_name ? {
-      id: row.actor_user_id,
-      full_name: row.actor_name,
-      email: row.actor_email
-    } : null
+    ...event,
+    before: maskAuditValue(parseJson(before_json, null)),
+    after: maskAuditValue(parseJson(after_json, null)),
+    details: maskAuditValue(parseJson(details_json, null)),
+    actor: row.actor_name ? { id: row.actor_user_id, full_name: row.actor_name, email: row.actor_email } : null
   };
 }
 
-function auditRows(req, { limit = 100, offset = 0, entity, action, search, from, to } = {}) {
+const auditSelect = `
+  SELECT al.*, COALESCE(al.actor_name_snapshot, u.full_name) AS actor_name, u.email AS actor_email
+  FROM rmm_audit_events al
+  LEFT JOIN users u ON u.id = al.actor_user_id AND u.tenant_id = al.tenant_id
+`;
+
+const auditReadRoles = new Set(["Admin", "Divisional Manager"]);
+function requireAuditAccess(req, res, next) {
+  if (!auditReadRoles.has(roleFromReq(req))) {
+    return res.status(403).json(apiError(req, "AUDIT_ACCESS_REQUIRED", "Audit access requires a Super Admin or Divisional Manager role."));
+  }
+  next();
+}
+
+const auditQuerySchema = z.object({
+  actor: z.string().trim().max(180).optional(),
+  actor_id: z.coerce.number().int().positive().optional(),
+  entity: z.string().trim().max(100).optional(),
+  action: z.string().trim().max(100).optional(),
+  search: z.string().trim().max(180).optional(),
+  source: z.enum(["authentication", "record_change", "workflow"]).optional(),
+  from: z.union([z.iso.date(), z.iso.datetime({ offset: true })]).optional(),
+  to: z.union([z.iso.date(), z.iso.datetime({ offset: true })]).optional(),
+  limit: z.coerce.number().int().min(1).max(500).optional().default(50),
+  offset: z.coerce.number().int().min(0).optional().default(0)
+});
+
+function auditQuery(req, { actor, actor_id, entity, action, search, source, from, to }) {
   const clauses = ["al.tenant_id = ?"];
   const params = [tenantId(req)];
-  if (entity) {
-    clauses.push("al.entity = ?");
-    params.push(entity);
+  const textFilters = [
+    [actor, ["COALESCE(al.actor_name_snapshot, u.full_name, 'System')", "COALESCE(u.email, '')"]],
+    [entity, ["al.entity"]],
+    [action, ["al.action"]],
+    [search, ["al.entity", "al.action", "COALESCE(al.actor_name_snapshot, u.full_name, 'System')", "CAST(al.entity_id AS TEXT)", "COALESCE(al.correlation_id, '')"]]
+  ];
+  for (const [value, columns] of textFilters) {
+    if (!value) continue;
+    clauses.push(`(${columns.map((column) => `strpos(lower(${column}), lower(?)) > 0`).join(" OR ")})`);
+    params.push(...columns.map(() => value));
   }
-  if (action) {
-    clauses.push("al.action = ?");
-    params.push(action);
+  if (actor_id) {
+    clauses.push("al.actor_user_id = ?");
+    params.push(actor_id);
+  }
+  if (source) {
+    clauses.push("al.source = ?");
+    params.push(source);
   }
   if (from) {
-    clauses.push("datetime(al.created_at) >= datetime(?)");
-    params.push(from);
+    clauses.push("al.created_at >= ?");
+    params.push(new Date(from).toISOString());
   }
   if (to) {
-    clauses.push("datetime(al.created_at) <= datetime(?)");
-    params.push(to);
+    clauses.push("al.created_at <= ?");
+    params.push(to.length === 10 ? `${to}T23:59:59.999Z` : new Date(to).toISOString());
   }
-  if (search) {
-    clauses.push("(al.entity LIKE ? OR al.action LIKE ? OR al.after_json LIKE ? OR al.before_json LIKE ?)");
-    params.push(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`);
-  }
-  const cappedLimit = Math.min(Math.max(Number(limit) || 100, 1), 500);
-  const safeOffset = Math.max(Number(offset) || 0, 0);
-  return all(`
-    SELECT al.*, u.full_name AS actor_name, u.email AS actor_email
-    FROM audit_logs al
-    LEFT JOIN users u ON u.id = al.actor_user_id
-    WHERE ${clauses.join(" AND ")}
-    ORDER BY datetime(al.created_at) DESC, al.id DESC
-    LIMIT ? OFFSET ?
-  `, ...params, cappedLimit, safeOffset).map(auditRowDto);
+  return { where: `WHERE ${clauses.join(" AND ")}`, params };
+}
+
+function auditRows(req, filters) {
+  const { where, params } = auditQuery(req, filters);
+  return {
+    rows: all(`${auditSelect} ${where} ORDER BY al.created_at DESC, al.id DESC LIMIT ? OFFSET ?`, ...params, filters.limit, filters.offset).map(auditRowDto),
+    total: one(`SELECT COUNT(*) AS count FROM rmm_audit_events al LEFT JOIN users u ON u.id = al.actor_user_id AND u.tenant_id = al.tenant_id ${where}`, ...params).count
+  };
+}
+
+function auditRecord(req, id) {
+  const event = one(`${auditSelect} WHERE al.tenant_id = ? AND al.id = ?`, tenantId(req), id);
+  return event ? auditRowDto(event) : null;
 }
 
 function auditSummary(req) {
   const rows = all(`
     SELECT entity, action, COUNT(*) AS count, MAX(created_at) AS last_event_at
-    FROM audit_logs
+    FROM rmm_audit_events
     WHERE tenant_id = ?
     GROUP BY entity, action
     ORDER BY count DESC, MAX(created_at) DESC
   `, tenantId(req));
   const totals = all(`
     SELECT entity, COUNT(*) AS count
-    FROM audit_logs
+    FROM rmm_audit_events
     WHERE tenant_id = ?
-    GROUP BY entity
-    ORDER BY count DESC
+    GROUP BY entity ORDER BY count DESC
   `, tenantId(req));
-  const today = all(`
-    SELECT COUNT(*) AS count
-    FROM audit_logs
-    WHERE tenant_id = ? AND date(created_at) = date('now')
-  `, tenantId(req))[0]?.count || 0;
+  const eventsToday = one(`
+    SELECT COUNT(*) AS count FROM rmm_audit_events
+    WHERE tenant_id = ? AND created_at >= ?
+  `, tenantId(req), `${nowIso().slice(0, 10)}T00:00:00.000Z`).count;
   return {
     total_events: totals.reduce((sum, row) => sum + Number(row.count || 0), 0),
-    events_today: today,
+    events_today: eventsToday,
     by_entity: totals,
     by_action: rows
   };
@@ -7300,6 +7373,7 @@ app.post("/api/auth/staff/password-login", (req, res) => {
     authEvent(req, {
       tenant_id: user.tenant_id || installedTenant?.id || 1,
       actor_type: "staff",
+      user_id: user.id,
       event_type: "login.failure",
       auth_result: "inactive_credentials",
       provider: "employee-password",
@@ -7328,6 +7402,7 @@ app.post("/api/auth/staff/password-login", (req, res) => {
     authEvent(req, {
       tenant_id: user.tenant_id || installedTenant?.id || 1,
       actor_type: "staff",
+      user_id: user.id,
       event_type: "login.failure",
       auth_result: "invalid_password",
       provider: "employee-password",
@@ -7559,7 +7634,8 @@ app.post("/api/auth/logout", (req, res) => {
       session_id: session.session_id,
       event_type: "logout",
       auth_result: "success",
-      provider: "session"
+      provider: "session",
+      details: { role: session.role }
     });
   }
   if (preservedAdmin && preservedAdmin.session.id !== session?.session_id) {
@@ -8049,9 +8125,15 @@ function clientRegionFromCountry(country, fallback = "") {
     || String(country || "").trim();
 }
 
+const clientRequirementAttachmentLimit = {
+  count: 5,
+  file_bytes: 10 * 1024 * 1024,
+  total_bytes: (isVercelRuntime ? 3 : 20) * 1024 * 1024
+};
+
 const clientPortalRequirementSchema = z.object({
   submission_mode: z.enum(["submit", "draft"]).optional().default("submit"),
-  attachments: z.array(z.object({ name: z.string().trim().min(1).max(180), type: z.string().trim().max(120).optional().default("application/octet-stream"), data_base64: z.string().min(1).max(15_000_000) })).max(5).optional().default([]),
+  attachments: z.array(z.object({ name: z.string().trim().min(1).max(180), type: z.string().trim().max(120).optional().default("application/octet-stream"), data_base64: z.string().min(1).max(15_000_000) })).max(clientRequirementAttachmentLimit.count).optional().default([]),
   service_client_id: z.coerce.number().int().positive().nullable().optional().default(null),
   client: z.object({
     name: z.string().trim().min(2).max(255).optional().default(""),
@@ -8068,6 +8150,7 @@ const clientPortalRequirementSchema = z.object({
   headcount: z.coerce.number().int().min(1).max(500).default(1),
   priority: z.enum(["Low", "Medium", "High", "Critical"]).default("Medium"),
   grade: z.string().trim().max(64).optional().default("G7"),
+  band: z.string().trim().max(64).optional().default(""),
   employment_type: z.string().trim().max(64).optional().default("Permanent"),
   work_mode: z.enum(["Onsite", "Hybrid", "Remote"]).default("Hybrid"),
   sla_days: z.coerce.number().int().min(1).max(365).optional().default(35),
@@ -8080,6 +8163,11 @@ const clientPortalRequirementSchema = z.object({
   jd_summary: z.string().trim().max(5000).optional().default(""),
   notes: z.string().trim().max(3000).optional().default("")
 }).superRefine((value, context) => {
+  const attachmentSizes = value.attachments.map((file) => Buffer.byteLength(file.data_base64, "base64"));
+  if (attachmentSizes.some((size) => size > clientRequirementAttachmentLimit.file_bytes)
+    || attachmentSizes.reduce((total, size) => total + size, 0) > clientRequirementAttachmentLimit.total_bytes) {
+    context.addIssue({ code: "custom", path: ["attachments"], message: "Supporting documents exceed the upload limit." });
+  }
   if (value.submission_mode === "submit") {
     [["title", value.title], ["department", value.department], ["location", value.location]].forEach(([field, fieldValue]) => {
       if (String(fieldValue || "").trim().length < 2) context.addIssue({ code: "custom", path: [field], message: `${field.replaceAll("_", " ")} is required.` });
@@ -8124,6 +8212,7 @@ const clientPortalAccountSchema = z.object({
 app.get("/api/client-portal/intake/options", (req, res) => {
   res.json(apiSuccess(req, {
     clients: [],
+    attachment_limits: clientRequirementAttachmentLimit,
     departments: ["People Operations", "Enterprise Sales", "Technology", "Finance Transformation", "Operations", "HR", "Customer Success"],
     locations: ["Dubai, UAE", "Abu Dhabi, UAE", "Doha, Qatar", "Riyadh, Saudi Arabia", "Jeddah, Saudi Arabia", "Remote - GCC/MEA"],
     priorities: ["Low", "Medium", "High", "Critical"],
@@ -8538,7 +8627,7 @@ app.post("/api/client-portal/users/invite", async (req, res) => {
   const invited = one("SELECT * FROM client_portal_users WHERE id = ?", userId);
   const client = one("SELECT * FROM service_clients WHERE id = ? AND tenant_id = ?", identity.service_client_id, identity.tenant_id);
   const inviteToken = createClientPortalToken(identity.tenant_id, identity.service_client_id, "client_user_invite", 24 * 60, userId);
-  const delivery = await sendClientPortalUpdateEmail(req, { client: { ...client, primary_contact_email: body.email, primary_contact_name: body.full_name }, subject: `Join ${client.name} on ACME Global Hub`, lines: [`${identity.full_name} invited you to the ${client.name} client workspace as ${body.role}.`, `Set your password within 24 hours: ${allowedOrigins[0] || "http://127.0.0.1:5173"}/client-register?view=reset-password&token=${inviteToken}`], operation: "client.portal.user_invited" });
+  const delivery = await sendClientPortalUpdateEmail(req, { client: { ...client, primary_contact_email: body.email, primary_contact_name: body.full_name }, subject: `Join ${client.name} on ACME Global Hub`, lines: [`${identity.full_name} invited you to the ${client.name} client workspace as ${body.role}.`, `Set your password within 24 hours: ${allowedOrigins[0] || "http://127.0.0.1:5173"}/client-portal/reset-password?token=${inviteToken}`], operation: "client.portal.user_invited" });
   audit(req, "service_client", client.id, "client.portal_user_invited", null, { invited_user_id: userId, email: body.email, role: body.role });
   res.status(201).json(apiSuccess(req, { user: publicClientPortalUser(invited), email_delivery: delivery }));
 });
@@ -8556,7 +8645,7 @@ app.post("/api/client-portal/forgot-password", async (req, res) => {
     await sendClientPortalUpdateEmail(req, {
       client: { ...client, primary_contact_email: portalUser.email, primary_contact_name: portalUser.full_name },
       subject: "Reset your ACME Global Hub client password",
-      lines: [`Open this link within 30 minutes: ${allowedOrigins[0] || "http://127.0.0.1:5173"}/client-register?view=reset-password&token=${token}`],
+      lines: [`Open this link within 30 minutes: ${allowedOrigins[0] || "http://127.0.0.1:5173"}/client-portal/reset-password?token=${token}`],
       operation: "client.portal.password_reset_requested"
     });
     audit(req, "service_client", client.id, "client.password_reset_requested", null, { email: body.email });
@@ -8978,9 +9067,9 @@ app.post(["/api/client-portal/requirements", "/api/client-portal/register"], asy
   const isRegistration = req.path.endsWith("/register");
   const body = clientPortalRequirementSchema.parse(req.body || {});
   const isDraft = !isRegistration && body.submission_mode === "draft";
-  const tenant = firstInstalledTenant();
   const portalIdentity = isRegistration ? null : clientPortalIdentity(req);
   if (!isRegistration && !portalIdentity) return res.status(401).json(apiError(req, "CLIENT_PORTAL_SESSION_REQUIRED", "Sign in again before creating a requirement."));
+  const tenant = isRegistration ? firstInstalledTenant() : { id: portalIdentity.tenant_id };
   const timestamp = nowIso();
   const targetStart = body.target_start_date || new Date(Date.now() + body.sla_days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
@@ -9074,6 +9163,11 @@ app.post(["/api/client-portal/requirements", "/api/client-portal/register"], asy
       return res.status(404).json(apiError(req, "CLIENT_PORTAL_CLIENT_NOT_FOUND", "Selected client account was not found."));
     }
 
+    if (!isRegistration && client.status !== "Active") {
+      db.exec("ROLLBACK");
+      return res.status(403).json(apiError(req, "CLIENT_PORTAL_ACCOUNT_INACTIVE", "An active client account is required to create a requirement."));
+    }
+
     if (!client) {
       const clientId = insert(db, "service_clients", {
         tenant_id: tenant.id,
@@ -9155,11 +9249,12 @@ app.post(["/api/client-portal/requirements", "/api/client-portal/register"], asy
         internal_requisition_id: null,
         internal_requisition_code: null,
         pending_internal_requisition: true,
-        internal_requisition_gate: "Create only after DM and Sales approval",
+        internal_requisition_gate: "Create after DM approval and route to Sales",
+        band: body.band,
         employment_type: body.employment_type,
         sla_days: body.sla_days,
         nice_to_have: body.nice_to_have,
-        next_rmm_stage: isRegistration ? "Client Registration Approval" : "Sales Review"
+        next_rmm_stage: isRegistration ? "Client Registration Approval" : "Divisional Manager Review"
       }),
       risk_summary_json: json({
         client_submitted_at: timestamp,
@@ -9256,7 +9351,7 @@ app.post(["/api/client-portal/requirements", "/api/client-portal/register"], asy
       severity: isRegistration ? "Info" : "High",
       entity_type: isRegistration ? "service_client" : "service_requirement",
       entity_id: isRegistration ? client.id : requirementId,
-      route: isRegistration ? "/app/dm-approvals" : `/app/client-requirements/${requirementId}`,
+      route: "/app/dm-approvals",
       created_at: timestamp
     });
 
@@ -9269,7 +9364,7 @@ app.post(["/api/client-portal/requirements", "/api/client-portal/register"], asy
       client_id: client.id,
       client_name: client.name,
       title: body.title,
-      next_step: isRegistration ? "Approve the client registration, validate commercial setup, then activate portal access." : "RMM sales review and recruiter assignment preparation",
+      next_step: isRegistration ? "Approve the client registration, validate commercial setup, then activate portal access." : "Divisional Manager review before Sales and recruiter assignment",
       contact_email: client.primary_contact_email
     });
 
@@ -9830,6 +9925,8 @@ app.use("/api", createWorkspaceRouter({
   requisitionRows,
   requisitionDto,
   requisitionDetail,
+  readClientRequirementPacket,
+  auditRecord,
   pipelineRows,
   interviewRows,
   offerRows,
@@ -9942,7 +10039,18 @@ app.use("/api/recruitment-services", createRecruitmentServicesRouter({
   enqueue,
   sendEmail,
   providerCallLog,
-  createClientIntakeRequisition
+  createClientIntakeRequisition,
+  transaction: (work) => {
+    db.exec("BEGIN");
+    try {
+      const result = work();
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  }
 }));
 app.use("/api", createCandidatesRouter({
   all,
@@ -10063,7 +10171,10 @@ function fastBootstrapRequisitions(req) {
            sra_origin.target_closure_date AS service_assignment_due_date,
            sra_primary.full_name AS service_assignment_recruiter,
            COALESCE(apps.submitted_candidates, 0) AS submitted_candidates,
-           COALESCE(pending.pending_approvals, 0) AS pending_approvals
+           COALESCE(pending.pending_approvals, 0) AS pending_approvals,
+           pending.step_order AS pending_approval_step,
+           pending.approver_role AS pending_approval_role,
+           pending_user.full_name AS pending_approval_owner
     FROM requisitions r
     JOIN positions p ON p.id = r.position_id
     JOIN departments d ON d.id = p.department_id
@@ -10078,12 +10189,14 @@ function fastBootstrapRequisitions(req) {
       WHERE tenant_id = ?
       GROUP BY requisition_id
     ) apps ON apps.requisition_id = r.id
-    LEFT JOIN (
-      SELECT requisition_id, COUNT(*) AS pending_approvals
+    LEFT JOIN LATERAL (
+      SELECT step_order, approver_role, approver_user_id, COUNT(*) OVER () AS pending_approvals
       FROM requisition_approvals
-      WHERE status = 'Pending'
-      GROUP BY requisition_id
-    ) pending ON pending.requisition_id = r.id
+      WHERE requisition_id = r.id AND status = 'Pending'
+      ORDER BY step_order, id
+      LIMIT 1
+    ) pending ON TRUE
+    LEFT JOIN users pending_user ON pending_user.id = pending.approver_user_id AND pending_user.tenant_id = r.tenant_id
     WHERE r.tenant_id = ?
       ${scope.sql}
     ORDER BY CASE r.status WHEN 'Open' THEN 1 WHEN 'Pending Approval' THEN 2 ELSE 3 END, r.target_start_date
@@ -10322,7 +10435,7 @@ app.get("/api/bootstrap", requireStaff, (req, res) => {
     || roleAllows(role, "Hiring Manager")
     || roleAllows(role, "Recruiter")
     || roleAllows(role, "TA Lead");
-  const canReadAudit = isAdmin || roleAllows(role, "Divisional Manager");
+  const canReadAudit = auditReadRoles.has(role);
   const tenant = one("SELECT * FROM tenants WHERE id = ?", tenantId(req));
   const requisitions = fastBootstrapRequisitions(req);
   const lightweightAiInsights = {
@@ -10393,20 +10506,14 @@ app.get("/api/bootstrap", requireStaff, (req, res) => {
       LEFT JOIN requisitions r ON r.id = sr.requisition_id
       WHERE sr.tenant_id = ?
         AND sr.status IN ('Submitted', 'Sales Review', 'Clarification Required', 'Clarification Response', 'Client Rejection Response', 'On Hold', 'Intake', 'Qualified')
+        AND (sr.status <> 'On Hold' OR COALESCE((sr.risk_summary_json::jsonb #>> '{dm_review,decision}'), '') <> 'Reject')
       ORDER BY sr.created_at DESC, sr.id DESC
-      LIMIT 30
+      ${["Admin", "Divisional Manager"].includes(role) ? "" : "LIMIT 30"}
     `, tenant.id),
     plannerSummary: fastPlannerSummary(req),
     reports: managementReportPayload(tenantId(req)),
     aiInsights: lightweightAiInsights,
-    audit: canReadAudit ? all(`
-      SELECT al.*, u.full_name AS actor_name
-      FROM audit_logs al
-      LEFT JOIN users u ON u.id = al.actor_user_id
-      WHERE al.tenant_id = ?
-      ORDER BY al.created_at DESC
-      LIMIT 20
-    `, tenantId(req)) : [],
+    audit: canReadAudit ? all(`${auditSelect} WHERE al.tenant_id = ? ORDER BY al.created_at DESC, al.id DESC LIMIT 20`, tenantId(req)).map(auditRowDto) : [],
     masterData: canUseRequisitionMasterData
       ? {
           ...masterData(),
@@ -10465,53 +10572,36 @@ app.get("/api/dashboard/recent-requisitions", requireStaff, (req, res) => {
   });
 });
 
-app.get("/api/audit", requireStaff, (req, res) => {
-  const { entity, action, search, from, to } = req.query;
+app.get("/api/audit", requireStaff, requireAuditAccess, (req, res) => {
+  const filters = auditQuerySchema.parse(req.query);
+  const { rows, total } = auditRows(req, filters);
   res.json(apiSuccess(req, {
-    audit: auditRows(req, {
-      limit: req.query.limit,
-      offset: req.query.offset,
-      entity: entity || undefined,
-      action: action || undefined,
-      search: search || undefined,
-      from: from || undefined,
-      to: to || undefined
-    }),
-    summary: auditSummary(req),
-    pagination: { limit: Math.min(Math.max(Number(req.query.limit) || 100, 1), 500), offset: Math.max(Number(req.query.offset) || 0, 0) }
+    audit: rows,
+    pagination: { limit: filters.limit, offset: filters.offset, total }
   }));
 });
 
-app.get("/api/audit/summary", requireStaff, (req, res) => {
+app.get("/api/audit/summary", requireStaff, requireAuditAccess, (req, res) => {
   res.json(apiSuccess(req, auditSummary(req)));
 });
 
-app.get("/api/audit/export", requireStaff, (req, res) => {
-  const exportRows = auditRows(req, {
-    limit: req.query.limit || 500,
-    entity: req.query.entity || undefined,
-    action: req.query.action || undefined,
-    search: req.query.search || undefined,
-    from: req.query.from || undefined,
-    to: req.query.to || undefined
-  });
-  res.setHeader("Content-Disposition", `attachment; filename="rmm-audit-export-${new Date().toISOString().slice(0, 10)}.json"`);
+app.get("/api/audit/export", requireStaff, requireAuditAccess, (req, res) => {
+  const filters = auditQuerySchema.parse({ limit: 500, ...req.query });
+  const { rows, total } = auditRows(req, filters);
+  res.setHeader("Content-Disposition", `attachment; filename="rmm-audit-export-${nowIso().slice(0, 10)}.json"`);
   res.json(apiSuccess(req, {
     exported_at: nowIso(),
-    row_count: exportRows.length,
-    audit: exportRows
+    row_count: rows.length,
+    audit: rows,
+    pagination: { limit: filters.limit, offset: filters.offset, total }
   }));
 });
 
-app.get("/api/audit/:id", requireStaff, (req, res) => {
-  const row = all(`
-    SELECT al.*, u.full_name AS actor_name, u.email AS actor_email
-    FROM audit_logs al
-    LEFT JOIN users u ON u.id = al.actor_user_id
-    WHERE al.tenant_id = ? AND al.id = ?
-  `, tenantId(req), req.params.id)[0];
+app.get("/api/audit/:id", requireStaff, requireAuditAccess, (req, res) => {
+  const id = z.coerce.number().int().parse(req.params.id);
+  const row = auditRecord(req, id);
   if (!row) return res.status(404).json(apiError(req, "AUDIT_RECORD_NOT_FOUND", "Audit record not found"));
-  res.json(apiSuccess(req, auditRowDto(row)));
+  res.json(apiSuccess(req, row));
 });
 
 function staffCanAccessCandidateDocument(req, candidateId, submissionId = null) {
@@ -10532,11 +10622,20 @@ function staffCanAccessCandidateDocument(req, candidateId, submissionId = null) 
             FROM applications a
             JOIN requisitions r ON r.id = a.requisition_id AND r.tenant_id = a.tenant_id
             WHERE a.tenant_id = c.tenant_id AND a.candidate_id = c.id
-              AND (r.recruiter_id = ? OR a.referred_by_user_id = ?)
+              AND (
+                r.recruiter_id = ? OR a.referred_by_user_id = ?
+                OR EXISTS (
+                  SELECT 1 FROM service_recruiter_assignments sra
+                  JOIN service_requirements sr ON sr.id = sra.service_requirement_id AND sr.tenant_id = sra.tenant_id
+                  WHERE sra.tenant_id = a.tenant_id AND COALESCE(sr.requisition_id, sra.requisition_id) = r.id
+                    AND sra.status <> 'Returned to Queue'
+                    AND ? IN (sra.primary_recruiter_id, sra.sourcer_id, sra.secondary_recruiter_id)
+                )
+              )
           )
         )
       LIMIT 1
-    `, tenantId(req), candidateId, userId, userId));
+    `, tenantId(req), candidateId, userId, userId, userId));
   }
 
   if (["Interviewer", "Hiring Manager", "TA Lead"].includes(role)) {
@@ -10576,6 +10675,78 @@ function staffCanAccessCandidateDocument(req, candidateId, submissionId = null) 
   return false;
 }
 
+function canReadClientRequirementPacket(requirement, role, userId) {
+  if (["Admin", "Divisional Manager", "TA Lead"].includes(role)) return true;
+  if (!userId) return false;
+  if (role === "Recruiter") {
+    return Boolean(one(`
+      SELECT id FROM service_recruiter_assignments
+      WHERE tenant_id = ? AND service_requirement_id = ?
+        AND (primary_recruiter_id = ? OR sourcer_id = ? OR secondary_recruiter_id = ?)
+      LIMIT 1
+    `, requirement.tenant_id, requirement.id, userId, userId, userId));
+  }
+  if (role !== "Sales - Business Development Manager") return false;
+
+  const ownerIds = [requirement.account_owner_user_id, requirement.sales_owner_user_id].filter(Boolean);
+  const ownerEmails = [requirement.account_owner_email, requirement.sales_owner_email].filter(Boolean);
+  if (ownerIds.some((id) => String(id) === String(userId))) return true;
+  if (ownerEmails.length) {
+    const owner = one("SELECT email FROM users WHERE id = ? AND tenant_id = ?", userId, requirement.tenant_id);
+    return Boolean(owner?.email && ownerEmails.some((email) => email.toLowerCase() === owner.email.toLowerCase()));
+  }
+  return !ownerIds.length && Number(requirement.client_created_by) === Number(userId);
+}
+
+function clientRequirementPacketRow(id, tenant) {
+  return one(`
+    SELECT sr.*, sc.name AS service_client_name, sc.created_by AS client_created_by,
+      json_extract(sc.metadata_json, '$.account_owner_user_id') AS account_owner_user_id,
+      json_extract(sc.metadata_json, '$.sales_owner_user_id') AS sales_owner_user_id,
+      json_extract(sc.metadata_json, '$.account_owner_email') AS account_owner_email,
+      json_extract(sc.metadata_json, '$.sales_owner_email') AS sales_owner_email
+    FROM service_requirements sr
+    JOIN service_clients sc ON sc.id = sr.service_client_id AND sc.tenant_id = sr.tenant_id
+    WHERE sr.tenant_id = ? AND sr.id = ?
+  `, tenant, id);
+}
+
+function readClientRequirementPacket(id, role, userId) {
+  const requirement = clientRequirementPacketRow(id, tenantId());
+  if (!requirement || !canReadClientRequirementPacket(requirement, role, userId)) return null;
+  const strategy = parseJson(requirement.fulfillment_strategy_json, {});
+  const risk = parseJson(requirement.risk_summary_json, {});
+  return {
+    code: requirement.requirement_code,
+    title: requirement.title,
+    client: requirement.service_client_name,
+    department: requirement.department,
+    location: requirement.location,
+    headcount: requirement.headcount,
+    priority: requirement.priority,
+    grade: requirement.experience_level,
+    band: strategy.band,
+    employment_type: strategy.employment_type,
+    work_mode: requirement.work_mode,
+    sla_days: strategy.sla_days,
+    target_start_date: requirement.target_start_date,
+    budget_min: requirement.budget_min,
+    budget_max: requirement.budget_max,
+    currency: requirement.currency,
+    submitted_at: risk.client_submitted_at || requirement.created_at,
+    required_skills: parseJson(requirement.required_skills_json, []),
+    nice_to_have: strategy.nice_to_have,
+    jd_summary: risk.jd_summary,
+    notes: risk.notes,
+    attachments: all(`
+      SELECT id, file_name
+      FROM document_metadata
+      WHERE tenant_id = ? AND entity_type = 'ServiceRequirement' AND entity_id = ?
+      ORDER BY id
+    `, requirement.tenant_id, requirement.id)
+  };
+}
+
 function staffCanAccessDocument(req, document) {
   const role = roleFromReq(req);
   if (["Admin", "Divisional Manager"].includes(role)) return true;
@@ -10584,28 +10755,8 @@ function staffCanAccessDocument(req, document) {
     return staffCanAccessCandidateDocument(req, Number(document.candidate_id || document.entity_id), req.query.submission_id);
   }
   if (String(document.entity_type || "").toLowerCase() === "servicerequirement") {
-    const requirementId = Number(document.entity_id);
-    if (role === "Recruiter") {
-      return Boolean(one(`
-        SELECT id FROM service_recruiter_assignments
-        WHERE tenant_id = ? AND service_requirement_id = ?
-          AND (primary_recruiter_id = ? OR secondary_recruiter_id = ?)
-        LIMIT 1
-      `, tenantId(req), requirementId, actorId(req), actorId(req)));
-    }
-    if (role === "Sales - Business Development Manager") {
-      return Boolean(one(`
-        SELECT sr.id
-        FROM service_requirements sr
-        JOIN service_clients sc ON sc.id = sr.service_client_id AND sc.tenant_id = sr.tenant_id
-        WHERE sr.id = ? AND sr.tenant_id = ?
-          AND (
-            CAST(json_extract(sc.metadata_json, '$.account_owner_user_id') AS TEXT) = CAST(? AS TEXT)
-            OR CAST(json_extract(sc.metadata_json, '$.sales_owner_user_id') AS TEXT) = CAST(? AS TEXT)
-          )
-        LIMIT 1
-      `, requirementId, tenantId(req), actorId(req), actorId(req)));
-    }
+    const requirement = clientRequirementPacketRow(document.entity_id, tenantId(req));
+    return Boolean(requirement && canReadClientRequirementPacket(requirement, role, actorId(req)));
   }
   return false;
 }

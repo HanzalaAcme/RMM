@@ -3,29 +3,29 @@ import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Bell, BriefcaseBusiness, Building2, CalendarDays, CheckCircle2, Clock, Eye, EyeOff, FileText, Linkedin, Loader2, LogIn, Mail, MapPin, Menu, MessageSquareMore, Phone, Send, ShieldCheck, UserCheck, Users, X } from "lucide-react";
 import { API_BASE, api } from "../../services/api.js";
 import StatusPill from "../../components/Common/StatusPill.jsx";
+import { canonicalPortalUrl, portalPaths, portalViewFromLocation } from "./routes.js";
+import PortalLanding from "./PortalLanding.jsx";
 import "./client-portal.css";
 
 const rememberedStaffKey = "rmm_remembered_staff";
 const staffHandoffKey = "rmm_staff_handoff";
 
 const decisions = [
-  { label: "Shortlist", icon: CheckCircle2 },
-  { label: "Request Interview", icon: UserCheck },
-  { label: "Hold", icon: Clock },
-  { label: "Request More Profiles", icon: MessageSquareMore },
-  { label: "Request Clarification", icon: MessageSquareMore },
-  { label: "Reject", icon: X, danger: true }
+  { label: "Shortlist", icon: CheckCircle2, tone: "approve" },
+  { label: "Request Interview", icon: UserCheck, tone: "navigate" },
+  { label: "Hold", icon: Clock, tone: "return" },
+  { label: "Request More Profiles", icon: MessageSquareMore, tone: "return" },
+  { label: "Request Clarification", icon: MessageSquareMore, tone: "return" },
+  { label: "Reject", icon: X, danger: true, tone: "reject" }
 ];
 
 function portalParams() {
   const parts = window.location.pathname.split("/").filter(Boolean);
-  const mode = parts[0] === "client-register" || (parts[0] === "client-portal" && !parts[1])
-    ? "register"
-    : parts[1] === "request" || parts[1] === "onboarding"
-      ? "request"
-      : parts[1] === "submissions" && parts[2]
-        ? "submission"
-        : "register";
+  const mode = parts[0] === "client-portal" && ["request", "onboarding"].includes(parts[1])
+    ? "request"
+    : parts[0] === "client-portal" && parts[1] === "submissions" && parts[2]
+      ? "submission"
+      : "register";
   const query = new URLSearchParams(window.location.search);
   const fragment = new URLSearchParams(window.location.hash.replace(/^#/, ""));
   const capability = fragment.get("token") || query.get("token") || "";
@@ -230,7 +230,7 @@ function ClientPendingApprovalGate({ result, onBack, onLogin }) {
 
 function ClientRequirementRequest({ registrationMode = false, embedded = false, initialClient = null, showCompanyProfile = true, onRegistered = null, onRequestCreated = null } = {}) {
   const [options, setOptions] = useState({ clients: [], departments: [], locations: [], priorities: [], work_modes: [], employment_types: [] });
-  const [form, setForm] = useState(() => initialClient ? {
+  const initialForm = initialClient ? {
     ...emptyRequestForm,
     service_client_id: initialClient.id || "",
     client_name: initialClient.name || "",
@@ -240,7 +240,13 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
     primary_contact_name: initialClient.primary_contact_name || "",
     primary_contact_email: initialClient.primary_contact_email || "",
     primary_contact_phone: initialClient.primary_contact_phone || ""
-  } : emptyRequestForm);
+  } : emptyRequestForm;
+  const [form, setForm] = useState(initialForm);
+  const attachmentInput = useRef(null);
+  const attachmentSelection = useRef(0);
+  const attachmentLimits = options.attachment_limits || { count: 5, file_bytes: 10 * 1024 * 1024, total_bytes: 3 * 1024 * 1024 };
+  const [attachmentError, setAttachmentError] = useState("");
+  const [readingAttachments, setReadingAttachments] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -314,20 +320,50 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
     return errors;
   }
 
+  function clearAttachments() {
+    attachmentSelection.current += 1;
+    setAttachments([]);
+    setReadingAttachments(false);
+    setAttachmentError("");
+    if (attachmentInput.current) attachmentInput.current.value = "";
+  }
+
+  function resetRequest() {
+    setForm(initialForm);
+    clearAttachments();
+    setFieldErrors({});
+    setError("");
+  }
+
   async function selectAttachments(event) {
-    const files = [...(event.target.files || [])].slice(0, 5);
-    const encoded = await Promise.all(files.map((file) => new Promise((resolve, reject) => {
-      if (file.size > 10 * 1024 * 1024) return reject(new Error(`${file.name} exceeds 10 MB.`));
-      const reader = new FileReader();
-      reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", data_base64: String(reader.result).split(",")[1] });
-      reader.onerror = () => reject(new Error(`${file.name} could not be read.`));
-      reader.readAsDataURL(file);
-    })));
-    setAttachments(encoded);
+    const selection = ++attachmentSelection.current;
+    const files = Array.from(event.target.files || []);
+    setAttachments([]);
+    setAttachmentError("");
+    setReadingAttachments(true);
+    try {
+      if (files.length > attachmentLimits.count) throw new Error(`Select up to ${attachmentLimits.count} supporting documents.`);
+      if (files.some((file) => file.size > attachmentLimits.file_bytes)) throw new Error("Each document must be 10 MB or smaller.");
+      if (files.reduce((total, file) => total + file.size, 0) > attachmentLimits.total_bytes) {
+        throw new Error(`Choose documents totaling ${attachmentLimits.total_bytes / (1024 * 1024)} MB or less.`);
+      }
+      const encoded = await Promise.all(files.map((file) => new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", data_base64: String(reader.result).split(",")[1] });
+        reader.onerror = () => reject(new Error(`${file.name} could not be read.`));
+        reader.readAsDataURL(file);
+      })));
+      if (selection === attachmentSelection.current) setAttachments(encoded);
+    } catch (error) {
+      if (selection === attachmentSelection.current) setAttachmentError(error.message);
+    } finally {
+      if (selection === attachmentSelection.current) setReadingAttachments(false);
+    }
   }
 
   async function submitRequest(event, mode = "submit") {
     event.preventDefault();
+    if (busy || readingAttachments || attachmentError) return;
     setMessage("");
     setError("");
     setCreated(null);
@@ -364,6 +400,7 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
         headcount: Number(form.headcount || 1),
         priority: form.priority || "Medium",
         grade: form.grade,
+        band: form.band,
         employment_type: form.employment_type,
         work_mode: form.work_mode,
         sla_days: Number(form.sla_days || 35),
@@ -393,6 +430,7 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
         // localStorage may be unavailable in private contexts; same-tab events still refresh the RMM view.
       }
       setCreated(result);
+      if (!registrationMode && mode === "submit") resetRequest();
       setMessage(mode === "draft"
         ? `${result.requirement.requirement_code} saved as a draft.`
         : registrationMode
@@ -412,8 +450,8 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
       <div className={embedded ? "client-request-embedded" : "client-portal-shell client-portal-intake-shell"}>
         <ClientPendingApprovalGate
           result={created}
-          onBack={() => { window.location.href = "/client-register"; }}
-          onLogin={() => { window.location.href = "/client-register?view=login"; }}
+          onBack={() => { window.location.href = portalPaths.landing; }}
+          onLogin={() => { window.location.href = portalPaths.login; }}
         />
       </div>
     );
@@ -430,7 +468,7 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
               ? "Complete the client registration and first demand request. ACME Global Hub reviews the company record, commercial setup, and requirement before activating client portal access."
               : "Submit a new demand to ACME Global Hub RMM. The request lands in Client Requirements for review, approval, assignment, sourcing, and client submission workflow."}</p>
           </div>
-          <a className="client-portal-link-button" href="/client-register?view=login">Back to sign in</a>
+          <a className="client-portal-link-button" href={portalPaths.login}>Back to sign in</a>
         </section>
       )}
 
@@ -616,32 +654,32 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
           <span>Notes for ACME Global Hub</span>
           <textarea value={form.notes} onChange={(event) => updateField("notes", event.target.value)} placeholder="Approval context, attachments to follow, interview panel notes, or commercial constraints." />
         </label>
-        <label className="client-request-wide">
-          <span>Job description and supporting documents</span>
-          <input type="file" multiple accept=".pdf,.doc,.docx,.txt" onChange={(event) => selectAttachments(event).catch((attachmentError) => setError(attachmentError.message))} />
-          <small>{attachments.length ? `${attachments.length} file(s) ready to upload` : "PDF, Word or text files; maximum 5 files and 10 MB each."}</small>
-        </label>
+        <div className="client-request-wide client-request-attachments">
+          <label>
+            <span>Job description and supporting documents</span>
+            <input ref={attachmentInput} type="file" multiple accept=".pdf,.doc,.docx,.txt" onChange={selectAttachments} disabled={busy} aria-invalid={Boolean(attachmentError)} aria-describedby="client-requirement-attachment-help" />
+          </label>
+          <small id="client-requirement-attachment-help">
+            PDF, Word or text. Up to {attachmentLimits.count} files, {attachmentLimits.total_bytes / (1024 * 1024)} MB total
+            {attachmentLimits.file_bytes < attachmentLimits.total_bytes && ` and ${attachmentLimits.file_bytes / (1024 * 1024)} MB per file`}.
+          </small>
+          {attachmentError && <small role="alert" className="field-error">{attachmentError} Choose a different set of files or clear the selection.</small>}
+          {attachments.length > 0 && <small>{attachments.length} {attachments.length === 1 ? "file" : "files"} ready to upload</small>}
+          {(attachmentError || attachments.length > 0) && (
+            <button className="rs-action-button" type="button" disabled={busy} onClick={clearAttachments}>Clear attachments</button>
+          )}
+        </div>
 
         <div className="client-request-actions">
-          <button className="rs-action-button rs-primary-action" type="submit" disabled={busy}>
+          <button className="rs-action-button rs-primary-action" type="submit" disabled={busy || readingAttachments || Boolean(attachmentError)}>
             {busy ? <Loader2 className="spin" size={18} /> : <Send size={18} />}
             {registrationMode ? "Submit registration" : "Submit to ACME Global Hub"}
           </button>
-          {!registrationMode && <button className="rs-action-button" type="button" disabled={busy} onClick={(event) => submitRequest(event, "draft")}>Save draft</button>}
-          <button type="button" className="rs-action-button" onClick={() => setForm(initialClient ? {
-            ...emptyRequestForm,
-            service_client_id: initialClient.id || "",
-            client_name: initialClient.name || "",
-            client_type: initialClient.client_type || "Corporate Client",
-            industry: initialClient.industry || emptyRequestForm.industry,
-            region: initialClient.region || emptyRequestForm.region,
-            primary_contact_name: initialClient.primary_contact_name || "",
-            primary_contact_email: initialClient.primary_contact_email || "",
-            primary_contact_phone: initialClient.primary_contact_phone || ""
-          } : emptyRequestForm)} disabled={busy}>Reset</button>
+          {!registrationMode && <button className="rs-action-button" type="button" disabled={busy || readingAttachments || Boolean(attachmentError)} onClick={(event) => submitRequest(event, "draft")}>Save draft</button>}
+          <button type="button" className="rs-action-button" onClick={resetRequest} disabled={busy}>Reset</button>
           {created?.requirement && (
             <span className="client-portal-route-note">
-              Sent to ACME Global Hub review queue
+              {created.requirement.status === "Draft" ? "Draft saved" : "Sent for Divisional Manager review"}
             </span>
           )}
         </div>
@@ -897,18 +935,6 @@ function readClientSession() {
 
 function writeClientSession(session) {
   window.localStorage.setItem(clientSessionKey, JSON.stringify(session));
-}
-
-function clientRegisterViewFromUrl() {
-  const params = new URLSearchParams(window.location.search);
-  const view = params.get("view");
-  return ["landing", "about", "raas", "signup", "login", "forgot-password", "reset-password", "verify-email", "workspace", "pending", "employee-login"].includes(view) ? view : "landing";
-}
-
-function clientRegisterUrlForView(view) {
-  if (view === "landing") return "/client-register";
-  const token = new URLSearchParams(window.location.search).get("token");
-  return `/client-register?view=${encodeURIComponent(view)}${token && ["reset-password", "verify-email"].includes(view) ? `&token=${encodeURIComponent(token)}` : ""}`;
 }
 
 function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
@@ -1357,9 +1383,12 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
             </div>
           </div>
           <div className="client-dashboard-panel">
-            <div className="client-portal-section-head"><div><span>Make requisition</span><h2>Create real requirement</h2></div></div>
+            <div className="client-portal-section-head"><h2>New hiring requirement</h2></div>
             <ClientRequirementRequest embedded initialClient={client} showCompanyProfile={false} onRequestCreated={async (result) => {
-              onNotice?.(`${result.requirement.requirement_code} was sent to RMM Client Requirements. Email confirmation was ${result.email_delivery?.sent ? "sent" : "queued/skipped by provider"}.`);
+              const { requirement } = result;
+              onNotice?.(requirement.status === "Draft"
+                ? `${requirement.requirement_code} was saved as a draft.`
+                : `${requirement.requirement_code} was submitted for Divisional Manager review.`);
               await loadDashboard();
             }} />
           </div>
@@ -1411,7 +1440,7 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
                     />
                   </label>
                   <div className="client-portal-actions">
-                    <button
+                    <button data-action-tone="approve"
                       className="rs-action-button rs-primary-action"
                       type="button"
                       disabled={Boolean(busy) || !isAwaitingClient}
@@ -1420,7 +1449,7 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
                       {busy === `contract:${contract.id}:Accept` ? <Loader2 className="spin" size={16} /> : <CheckCircle2 size={16} />}
                       Accept contract
                     </button>
-                    <button
+                    <button data-action-tone="return"
                       className="rs-action-button"
                       type="button"
                       disabled={Boolean(busy) || !isAwaitingClient}
@@ -1674,7 +1703,7 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
                               const Icon = decision.icon;
                               const key = `${candidate.application_id}:${decision.label}`;
                               return (
-                                <button className={decision.danger ? "danger-action" : "rs-action-button"} disabled={Boolean(busy)} key={decision.label} onClick={() => decide(candidateWithSubmission, decision.label)} type="button">
+                                <button className={decision.danger ? "danger-action" : "rs-action-button"} data-action-tone={decision.tone} disabled={Boolean(busy)} key={decision.label} onClick={() => decide(candidateWithSubmission, decision.label)} type="button">
                                   {busy === key ? <Loader2 className="spin" size={16} /> : <Icon size={16} />}
                                   {clientDecisionButtonLabel(decision.label)}
                                 </button>
@@ -1900,7 +1929,7 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
 
 function ClientRegistrationWebsite() {
   const staffWorkspaceUrl = String(import.meta.env.VITE_STAFF_WORKSPACE_URL || "").trim();
-  const [view, setView] = useState(clientRegisterViewFromUrl);
+  const [requestedView, setView] = useState(() => portalViewFromLocation(window.location));
   const [session, setSession] = useState(readClientSession);
   const [notice, setNotice] = useState("");
   const [loginEmail, setLoginEmail] = useState(session?.client?.primary_contact_email || "");
@@ -1920,18 +1949,26 @@ function ClientRegistrationWebsite() {
     return existing?.client && existing.client.status !== "Active" ? existing : null;
   });
 
+  let view = requestedView;
+  if (view === "workspace" && !session?.client) view = "login";
+  if (view === "workspace" && session.client.status !== "Active") view = "pending";
 
   useEffect(() => {
-    const initialView = clientRegisterViewFromUrl();
-    window.history.replaceState({ clientRegisterView: initialView }, "", clientRegisterUrlForView(initialView));
-
     function handlePopState() {
-      setView(clientRegisterViewFromUrl());
+      setView(portalViewFromLocation(window.location));
     }
 
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
+
+  useEffect(() => {
+    const { pathname, search, hash } = window.location;
+    const url = canonicalPortalUrl(view, window.location);
+    if (`${pathname}${search}${hash}` !== url) {
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, [requestedView, view]);
 
   useEffect(() => {
     if (view !== "verify-email") return;
@@ -1946,7 +1983,7 @@ function ClientRegistrationWebsite() {
   }, [view]);
 
   function navigateClientView(nextView, options = {}) {
-    const url = clientRegisterUrlForView(nextView);
+    const url = portalPaths[nextView];
     const state = { clientRegisterView: nextView };
     if (options.replace) {
       window.history.replaceState(state, "", url);
@@ -2116,7 +2153,7 @@ function ClientRegistrationWebsite() {
     );
   }
 
-  if (view === "pending" || (view === "workspace" && session?.client && session.client.status !== "Active")) {
+  if (view === "pending") {
     return (
       <div className="client-site-shell">
         <ClientSiteHeader {...headerProps} />
@@ -2287,12 +2324,14 @@ function ClientRegistrationWebsite() {
     return (
       <div className="client-site-shell client-site-workspace">
         <ClientSiteHeader {...headerProps} dashboard dashboardClient={session.client} onSignOut={resetSession} />
-        {notice && <div className="client-site-notice-wrap"><div className="success-banner">{notice}</div></div>}
-        <ClientWorkspaceDashboard
-          session={session}
-          onSignOut={resetSession}
-          onNotice={setNotice}
-        />
+        <div className="client-workspace-scroll" role="region" aria-label="Client dashboard content" tabIndex={0}>
+          {notice && <div className="client-site-notice-wrap"><div className="success-banner">{notice}</div></div>}
+          <ClientWorkspaceDashboard
+            session={session}
+            onSignOut={resetSession}
+            onNotice={setNotice}
+          />
+        </div>
       </div>
     );
   }
@@ -2300,32 +2339,8 @@ function ClientRegistrationWebsite() {
   return (
     <div className="client-site-shell">
       <ClientSiteHeader {...headerProps} />
-      <main className="client-landing" id="client-main">
-        <section className="client-landing-hero" aria-labelledby="client-landing-title">
-          <div className="client-landing-copy">
-            <p className="client-portal-label">ACME Global Hub</p>
-            <h1 id="client-landing-title">Client recruitment portal</h1>
-            <p>Submit hiring requirements, review shortlisted candidates, and track progress from one workspace.</p>
-            <div className="client-landing-actions">
-              <button className="client-portal-cta" type="button" onClick={() => navigateClientView("signup")}>Register your company <ArrowRight size={18} /></button>
-              <button className="client-portal-secondary" type="button" onClick={() => navigateClientView("login")}>Client sign in</button>
-            </div>
-          </div>
-          <figure className="client-landing-preview">
-            <img src="/rmm-client-overview-dashboard.png" width={1440} height={950} alt="Example RMM service overview showing hiring requirements and candidate activity" />
-          </figure>
-        </section>
-
-        <section className="client-landing-process" aria-labelledby="client-process-title">
-          <h2 id="client-process-title">How it works</h2>
-          <ol>
-            <li><Building2 size={22} aria-hidden="true" /><div><h3>Register your company</h3><p>Enter your contact and company details. ACME reviews your account before you can submit requests.</p></div></li>
-            <li><BriefcaseBusiness size={22} aria-hidden="true" /><div><h3>Submit a hiring request</h3><p>Tell us the role, skills, location, budget, and target start date.</p></div></li>
-            <li><UserCheck size={22} aria-hidden="true" /><div><h3>Review candidates</h3><p>Share feedback, request interviews, and follow each requirement through to placement.</p></div></li>
-          </ol>
-        </section>
-      </main>
-      <ClientSiteFooter />
+      <PortalLanding />
+      <ClientSiteFooter landing />
     </div>
   );
 }
@@ -2627,14 +2642,22 @@ function ClientRaasPage({ onSignup, onLogin }) {
   );
 }
 
-function ClientSiteFooter() {
+function ClientSiteFooter({ landing = false }) {
   const year = new Date().getFullYear();
-  const quickLinks = [
+  const quickLinks = landing ? [
+    ["How RMM works", "#workflow"],
+    ["Registration checklist", "#getting-started"],
+    ["Client FAQs", "#faq"],
+    ["Register company", portalPaths.signup],
+    ["Client sign in", portalPaths.login],
+    ["Staff sign in", portalPaths["employee-login"]],
+    ["Privacy policy", "https://www.acmeglobal.tech/privacy-policy"]
+  ] : [
     ["About Us", "https://www.acmeglobal.tech/about"],
     ["Services", "https://www.acmeglobal.tech/services"],
     ["Blogs", "https://www.acmeglobal.tech/blogs"],
     ["Contact Us", "https://www.acmeglobal.tech/contact"],
-    ["Careers", "#"],
+    ["Careers", "/#careers"],
     ["Partners", "https://www.acmeglobal.tech/partners"],
     ["FAQ's", "https://www.acmeglobal.tech/faqs"],
     ["Privacy Policy", "https://www.acmeglobal.tech/privacy-policy"]
@@ -2646,11 +2669,11 @@ function ClientSiteFooter() {
   ];
 
   return (
-    <footer className="client-site-footer">
+    <footer className={landing ? "client-site-footer rmm-landing-footer" : "client-site-footer"}>
       <div className="client-site-footer-inner">
         <div className="client-site-footer-brand">
             <img src="/acme-global-logo-reversed.png" alt="ACME Global Hub" />
-            <p>Enabling enterprises to access critical digital capabilities as scalable, subscription-based services across cloud, security, and IT operations.</p>
+            <p>{landing ? "ACME Global Hub’s Recruitment Management Module for client hiring requests, candidate reviews and delivery updates." : "Enabling enterprises to access critical digital capabilities as scalable, subscription-based services across cloud, security, and IT operations."}</p>
             <div className="client-site-footer-contact">
               <span><MapPin size={22} /> 504 &amp; 506, 4th Floor, KTC Illumination, HITEC City, Madhapur, Hyderabad, Telangana 500081, India</span>
               <span><Mail size={22} /> <a href="mailto:sales@acmeglobal.tech">sales@acmeglobal.tech</a></span>
@@ -2659,9 +2682,9 @@ function ClientSiteFooter() {
           </div>
 
         <div className="client-site-footer-links">
-          <h3>Quick Links</h3>
+          <h3>{landing ? "Recruitment portal" : "Quick Links"}</h3>
           {quickLinks.map(([item, href]) => (
-            <a key={item} href={href} target={href === "#" ? undefined : "_blank"} rel={href === "#" ? undefined : "noreferrer"}>{item}</a>
+            <a key={item} href={href} target={href.startsWith("https://") ? "_blank" : undefined} rel={href.startsWith("https://") ? "noreferrer" : undefined}>{item}</a>
           ))}
         </div>
 
@@ -2727,7 +2750,7 @@ function ClientSiteHeader({ onAbout, onRaas, onLogin, onSignup, onEmployeeLogin,
         }
       }}
     >
-      <a className="client-site-logo" href="/client-register" aria-label="ACME Global Hub client registration">
+      <a className="client-site-logo" href={portalPaths.landing} aria-label="ACME Global Hub client portal">
         <img src="/acme-global-logo.png" alt="ACME Global Hub" />
       </a>
       {dashboard ? (
@@ -3069,7 +3092,7 @@ export default function ClientPortal() {
                   const key = `${candidate.application_id}:${decision.label}`;
                   return (
                     <button
-                      className={decision.danger ? "danger-action" : "rs-action-button"}
+                      className={decision.danger ? "danger-action" : "rs-action-button"} data-action-tone={decision.tone}
                       disabled={Boolean(busy)}
                       key={decision.label}
                       onClick={() => decide(candidate, decision.label)}

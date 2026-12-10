@@ -35,6 +35,14 @@ html.public-client-page body.public-client-page :is(
   touch-action: pan-y !important;
 }
 
+html.public-client-page body.public-client-page .client-site-workspace {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100dvh !important;
+  padding-inline: 0 !important;
+  overflow: hidden !important;
+}
+
 .app-shell {
   height: 100dvh !important;
   min-height: 100dvh !important;

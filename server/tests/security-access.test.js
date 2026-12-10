@@ -537,15 +537,22 @@ try {
   assert.ok(signatureBody.signature, "signature workflow should return signature result metadata");
   assert.equal(signatureBody.signature.signer_email, offerForSignature.candidate_email);
 
-  const auditList = await fetch(`http://127.0.0.1:${port}/api/audit?limit=20`, { headers: { cookie: recruiterCookie } });
-  assert.equal(auditList.status, 200, "audit list endpoint should be available to staff roles with audit navigation");
+  for (const token of [recruiterToken, salesToken, candidateToken]) {
+    for (const route of ["/audit", "/audit/summary", "/audit/export", "/audit/1", "/records/audit/1"]) {
+      const response = await fetch(`http://127.0.0.1:${port}/api${route}`, { headers: { cookie: `rmm_session=${token}` } });
+      assert.equal(response.status, 403, `${route} must be restricted to Audit roles`);
+    }
+  }
+  const auditHeaders = { cookie: `rmm_session=${adminToken}` };
+  const auditList = await fetch(`http://127.0.0.1:${port}/api/audit?limit=20`, { headers: auditHeaders });
+  assert.equal(auditList.status, 200);
   const auditListBody = await auditList.json();
-  assert.ok(auditListBody.success, "audit list should use structured API response");
-  assert.ok(Array.isArray(auditListBody.data.audit), "audit list should return rows");
-  const auditSummary = await fetch(`http://127.0.0.1:${port}/api/audit/summary`, { headers: { cookie: recruiterCookie } });
-  assert.equal(auditSummary.status, 200, "audit summary endpoint should be available");
-  const auditExport = await fetch(`http://127.0.0.1:${port}/api/audit/export?limit=10`, { headers: { cookie: recruiterCookie } });
-  assert.equal(auditExport.status, 200, "audit export endpoint should return JSON export");
+  assert.ok(auditListBody.success);
+  assert.ok(Array.isArray(auditListBody.data.audit));
+  const auditSummary = await fetch(`http://127.0.0.1:${port}/api/audit/summary`, { headers: auditHeaders });
+  assert.equal(auditSummary.status, 200);
+  const auditExport = await fetch(`http://127.0.0.1:${port}/api/audit/export?limit=10`, { headers: auditHeaders });
+  assert.equal(auditExport.status, 200);
 
   const priorityRun = await fetch(`http://127.0.0.1:${port}/api/ai/interviews/prioritize`, {
     method: "POST",

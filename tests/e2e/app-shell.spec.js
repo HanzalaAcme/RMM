@@ -119,6 +119,31 @@ test("staff opening a new tab keeps the shared session until explicit sign-out",
   await expect(page.locator(".login-panel")).toBeVisible({ timeout: 25000 });
 });
 
+test("staff header fits a narrow phone without crowding the workspace", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  expect(await authenticateStaff(page)).toBeTruthy();
+  await page.goto("/app/command");
+  await dismissOnboardingIfPresent(page);
+
+  const header = page.locator(".command-bar");
+  const search = header.getByRole("textbox", { name: "Search workspace" });
+  const navigation = header.getByRole("button", { name: "Open navigation" });
+  const notifications = header.getByRole("button", { name: "Notifications" });
+  await expect(search).toBeVisible();
+  await expect(header.getByRole("button", { name: "Quick create" })).toBeVisible();
+  await expect(notifications).toBeVisible();
+
+  const box = await header.boundingBox();
+  const bell = await notifications.boundingBox();
+  expect(box.height).toBeLessThan(170);
+  expect(bell.x + bell.width).toBeLessThanOrEqual(320);
+
+  await navigation.click();
+  await expect(page.locator("#rmm-sidebar")).toBeVisible();
+  await page.locator("#rmm-sidebar").getByRole("button", { name: "Planning Module" }).click();
+  await expect(page.getByRole("heading", { name: "Planning Module", exact: true })).toBeVisible();
+});
+
 test("right-side workspace scrolls without clipping", async ({ page, viewport }) => {
   test.skip((viewport?.width || 0) < 700, "desktop/tablet shell scroll checks are covered above phone width");
   test.skip(!(await authenticateStaff(page)), "no local tenant available for authenticated shell test");
@@ -201,9 +226,10 @@ test("pipeline filters persist in URL query parameters", async ({ page, viewport
   test.skip((viewport?.width || 0) < 700, "pipeline filter persistence is validated above phone width");
   test.skip(!(await authenticateStaff(page)), "no local tenant available for pipeline filter test");
   await page.goto("/app/pipeline");
-  await page.locator(".pipeline-filterbar select").nth(0).selectOption("Interview");
+  const filters = page.getByRole("group", { name: "Pipeline filters" });
+  await filters.getByRole("combobox", { name: /^Stage\b/ }).selectOption("Interview");
   await expect(page).toHaveURL(/stage=Interview/);
-  await page.locator(".pipeline-filterbar select").nth(2).selectOption("75");
+  await filters.getByRole("combobox", { name: /^Minimum AI match\b/ }).selectOption("75");
   await expect(page).toHaveURL(/minScore=75/);
 });
 
@@ -223,6 +249,44 @@ test("new requisition opens the real scrollable form", async ({ page, viewport }
   await expect(footer).toBeVisible();
   const bodyOverflow = await body.evaluate((node) => getComputedStyle(node).overflowY);
   expect(bodyOverflow).toBe("auto");
+});
+
+test("a fully approved requisition stays visible in the open queue", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await authenticateStaff(page)).toBeTruthy();
+  const db = getDb();
+  const template = db.prepare("SELECT * FROM requisitions ORDER BY id LIMIT 1").get();
+  delete template.id;
+  const code = `REQ-OPEN-${crypto.randomUUID().slice(0, 8)}`;
+  const requisitionId = insert(db, "requisitions", {
+    ...template,
+    req_code: code,
+    filled_openings: 0,
+    approval_route: JSON.stringify(["Divisional Manager", "Sales - Business Development Manager"]),
+    status: "Pending Approval",
+    created_at: nowIso(),
+    updated_at: nowIso()
+  });
+  insert(db, "requisition_approvals", { requisition_id: requisitionId, step_order: 1, approver_role: "Divisional Manager", status: "Pending" });
+  insert(db, "requisition_approvals", { requisition_id: requisitionId, step_order: 2, approver_role: "Sales - Business Development Manager", status: "Waiting" });
+
+  await page.goto("/app/requisitions");
+  const queue = page.getByRole("region", { name: "Requisitions queue" });
+  const card = queue.getByRole("listitem").filter({ hasText: code });
+  const approve = card.getByRole("button", { name: "Approve step" });
+  await approve.click();
+  await expect(card).toContainText("Step 2 of 2");
+  await expect(queue.getByRole("button", { name: /Awaiting approval/ })).toHaveAttribute("aria-pressed", "true");
+  await approve.click();
+  await expect(queue.getByRole("button", { name: /Open requisitions/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(queue.getByRole("list", { name: "Open requisitions" }).getByRole("listitem").first()).toContainText(code);
+  await expect(card).toContainText("Just approved");
+  await card.getByRole("link", { name: /View requisition/ }).click();
+  await expect(page).toHaveURL(new RegExp(`/app/requisitions/${requisitionId}$`));
+  await page.getByRole("button", { name: "View candidates" }).click();
+  await expect(page.locator("#requisition-candidates")).toBeFocused();
+  await page.getByRole("button", { name: "Back to open requisitions" }).click();
+  await expect(queue.getByRole("list", { name: "Open requisitions" }).getByRole("listitem").filter({ hasText: code })).toBeVisible();
 });
 
 test("interviews page exposes the AI priority queue", async ({ page }) => {
@@ -337,15 +401,73 @@ test("manager and sales modules fit the available viewport", async ({ page }) =>
   await expectWorkspaceFits(page, ["sales-command"]);
 });
 
+test("portal bookmarks and navigation resolve to the URL for the current page", async ({ page }) => {
+  await page.goto("/client-register");
+  await expect(page).toHaveURL(/\/client-portal$/);
+  await expect(page.getByRole("heading", { name: "Manage hiring from request to placement" })).toBeVisible();
+  await page.getByRole("button", { name: "Client sign in", exact: true }).last().click();
+  await expect(page).toHaveURL(/\/client-portal\/sign-in$/);
+  await expect(page.getByRole("heading", { name: "Open your client workspace" })).toBeVisible();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/client-portal$/);
+  await expect(page.getByRole("heading", { name: "Manage hiring from request to placement" })).toBeVisible();
+
+  await page.goto("/client-register?view=reset-password&token=old-link-test");
+  await expect(page).toHaveURL(/\/client-portal\/reset-password\?token=old-link-test$/);
+  await page.goto("/client-register?view=employee-login");
+  await expect(page).toHaveURL(/\/staff\/sign-in$/);
+  await expect(page.getByRole("heading", { name: /Sign in to Recruitment Management|Employee workspace/ })).toBeVisible();
+  await page.goto("/client-portal/dashboard");
+  await expect(page).toHaveURL(/\/client-portal\/sign-in$/);
+});
+
+test("client portal explains the hiring workflow and previews the workspace on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 720 });
+  await page.goto("/client-portal");
+  const preview = page.getByRole("group", { name: "Explore the sample workspace" });
+  await preview.getByRole("button", { name: "Shortlists" }).click();
+  await expect(preview.getByRole("button", { name: "Shortlists" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Ready for review", { exact: true })).toBeVisible();
+  await preview.getByRole("button", { name: "Interviews" }).click();
+  await expect(page.getByText("Scheduled", { exact: true })).toBeVisible();
+  const stages = page.getByRole("list", { name: "Hiring stages" });
+  await stages.getByRole("button", { name: "Shortlists", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Review candidates", exact: true })).toBeVisible();
+  await expect(page.getByText(/The delivery team follows up on your shortlist decisions/)).toBeVisible();
+  for (const [label, title] of [
+    ["Interviews", "Coordinate interviews"],
+    ["Offers", "From selection to placement"],
+    ["Register", "Register your company"],
+    ["Requisitions", "Submit a hiring request"]
+  ]) {
+    await stages.getByRole("button", { name: label, exact: true }).click();
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  }
+  await page.getByRole("link", { name: "Getting started", exact: true }).click();
+  await expect(page).toHaveURL(/#getting-started$/);
+  await expect(page.getByRole("heading", { name: "Registration and first request checklist" })).toBeVisible();
+  const businessEmail = page.getByRole("checkbox", { name: "Business email and primary contact" });
+  await businessEmail.check();
+  await expect(page.getByRole("progressbar", { name: "Checklist progress" })).toHaveAttribute("value", "1");
+  await businessEmail.uncheck();
+  await expect(page.getByRole("progressbar", { name: "Checklist progress" })).toHaveAttribute("value", "0");
+  await page.getByText("What is RMM?", { exact: true }).click();
+  await expect(page.getByText(/the Recruitment Management Module is ACME/i)).toBeVisible();
+  const width = await page.locator(".rmm-landing").evaluate((node) => node.scrollWidth - node.clientWidth);
+  expect(width).toBeLessThanOrEqual(2);
+  await page.getByRole("link", { name: "Register your company", exact: true }).last().click();
+  await expect(page).toHaveURL(/\/client-portal\/register$/);
+});
+
 test("client registration stays usable while resizing and submits for approval", async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 640 });
   await page.goto("/client-register");
-  await expect(page.getByRole("heading", { name: "Client recruitment portal" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Manage hiring from request to placement" })).toBeVisible();
   const menu = page.getByRole("button", { name: "Menu", exact: true });
   await menu.click();
   await expect(menu).toHaveAttribute("aria-expanded", "true");
   await page.getByRole("navigation", { name: "Access your account" }).getByRole("button", { name: "Register company" }).click();
-  await expect(page).toHaveURL(/view=signup/);
+  await expect(page).toHaveURL(/\/client-portal\/register$/);
   await expect(page.getByRole("heading", { name: "Contact details" })).toBeVisible();
 
   const email = `responsive-${crypto.randomUUID()}@example.com`;
@@ -371,6 +493,6 @@ test("client registration stays usable while resizing and submits for approval",
   await page.getByLabel("City").fill("Dubai");
   await page.getByLabel("Country").fill("UAE");
   await page.getByRole("button", { name: "Create Account" }).click();
-  await expect(page).toHaveURL(/view=pending/);
+  await expect(page).toHaveURL(/\/client-portal\/approval-status$/);
   await expect(page.getByRole("heading", { name: "Your registration is waiting for approval" })).toBeVisible();
 });

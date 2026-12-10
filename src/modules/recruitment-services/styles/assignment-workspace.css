@@ -1,0 +1,99 @@
+body .app-shell .focused-layout.assignment-detail-layout {
+  display: block !important;
+  max-width: none !important;
+  width: 100%;
+}
+
+body .app-shell .assignment-detail-layout > .focused-main {
+  max-width: none !important;
+  width: 100%;
+}
+
+body .app-shell .assignment-detail-layout .service-assignment-page {
+  width: 100%;
+  align-self: stretch !important;
+}
+
+.service-assignment-page {
+  display: grid;
+  gap: 1rem;
+  min-width: 0;
+  padding-bottom: 1rem;
+  overflow-wrap: anywhere;
+}
+
+.service-assignment-header,
+.service-assignment-panel,
+.service-assignment-page > .requirement-packet {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.55rem);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface, white);
+}
+
+.service-assignment-header,
+.service-assignment-panel {
+  display: grid;
+  gap: 0.8rem;
+  justify-items: start;
+}
+
+.service-assignment-title,
+.service-assignment-section-heading,
+.service-assignment-interviews li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.65rem 1rem;
+  width: 100%;
+}
+
+.service-assignment-page :is(h1, h2, p, dl, dd, ul) { margin: 0; }
+.service-assignment-page h1 { font-size: clamp(1.5rem, 3vw, 2.15rem); scroll-margin-top: 100px; }
+.service-assignment-page h1:focus { outline: none; }
+.service-assignment-page h2 { font-size: 1.15rem; }
+.service-assignment-page p { line-height: 1.55; }
+.service-assignment-header p,
+.service-assignment-section-heading p { color: var(--muted); }
+
+.service-assignment-facts,
+.service-assignment-candidates,
+.service-assignment-schedule fieldset {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  width: 100%;
+  min-width: 0;
+}
+
+.service-assignment-facts > div,
+.service-assignment-candidate,
+.service-assignment-interviews li {
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  padding: 0.85rem;
+}
+
+.service-assignment-facts dt { font-size: 0.85rem; color: var(--muted); }
+.service-assignment-facts dd { font-weight: 650; }
+.service-assignment-jd { white-space: pre-wrap; }
+.service-assignment-candidates { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+.service-assignment-candidate { display: grid; align-content: start; gap: 0.5rem; }
+.service-assignment-candidate-select,
+.service-assignment-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.service-assignment-candidate-select input { flex: none; }
+.service-assignment-buttons > :is(button, a) { min-height: 40px; max-width: 100%; white-space: normal; text-align: start; }
+.service-assignment-schedule { width: 100%; display: grid; gap: 1rem; }
+.service-assignment-schedule fieldset { border: 0; padding: 0; margin: 0; }
+.service-assignment-schedule label { display: grid; align-content: start; gap: 0.35rem; font-weight: 650; min-width: 0; }
+.service-assignment-schedule :is(input, select) { width: 100%; min-width: 0; min-height: 42px; }
+.service-assignment-schedule small { color: var(--muted); font-weight: 400; }
+.service-assignment-interviews { display: grid; gap: 0.65rem; width: 100%; padding: 0; list-style: none; }

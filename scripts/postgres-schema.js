@@ -144,8 +144,9 @@ async function main() {
     return;
   }
 
+  const employeeAuditMigration = readFileSync(path.join(rootDir, "server", "migrations", "postgres-employee-audit.sql"), "utf8");
   if (dryRun) {
-    console.log(ddl);
+    console.log(ddl + "\n" + employeeAuditMigration);
     return;
   }
 
@@ -164,6 +165,7 @@ async function main() {
     for (const statement of statements) {
       await client.query(statement);
     }
+    await client.query(employeeAuditMigration);
     await client.query("COMMIT");
     console.log(`Postgres baseline migration applied (${statements.length} statements)`);
   } catch (error) {

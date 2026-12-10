@@ -195,7 +195,7 @@ export default function AddProfilesModule({ data, loading, onCreated }) {
               {selectedExternal.fit && <div className="external-review-section"><span>Requisition comparison</span><p>Match score: <strong>{selectedExternal.fit.score ?? 0}</strong>. Matched skills: {selectedExternal.fit.matched_skills?.join(", ") || "None"}. Missing skills: {selectedExternal.fit.missing_skills?.join(", ") || "None"}.</p></div>}
             </div>
             <footer>
-              <button className="secondary-button external-reject" type="button" onClick={() => decideExternalProfile("reject")} disabled={reviewBusy || !selectedExternal.can_review}><XCircle size={17} />Reject profile</button>
+              <button data-action-tone="reject" className="secondary-button external-reject" type="button" onClick={() => decideExternalProfile("reject")} disabled={reviewBusy || !selectedExternal.can_review}><XCircle size={17} />Reject profile</button>
               <button className="primary-button" type="button" onClick={() => decideExternalProfile("accept")} disabled={reviewBusy || !selectedExternal.can_review}>{reviewBusy ? <Loader2 className="spin" size={17} /> : <CheckCircle2 size={17} />}Accept into Candidates</button>
               {!selectedExternal.can_review && <small>Recruiter access is required to make this decision.</small>}
             </footer>
