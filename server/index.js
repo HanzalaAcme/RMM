@@ -10180,7 +10180,10 @@ function fastBootstrapRequisitions(req) {
            sra_origin.target_closure_date AS service_assignment_due_date,
            sra_primary.full_name AS service_assignment_recruiter,
            COALESCE(apps.submitted_candidates, 0) AS submitted_candidates,
-           COALESCE(pending.pending_approvals, 0) AS pending_approvals
+           COALESCE(pending.pending_approvals, 0) AS pending_approvals,
+           pending.step_order AS pending_approval_step,
+           pending.approver_role AS pending_approval_role,
+           pending_user.full_name AS pending_approval_owner
     FROM requisitions r
     JOIN positions p ON p.id = r.position_id
     JOIN departments d ON d.id = p.department_id
@@ -10195,12 +10198,14 @@ function fastBootstrapRequisitions(req) {
       WHERE tenant_id = ?
       GROUP BY requisition_id
     ) apps ON apps.requisition_id = r.id
-    LEFT JOIN (
-      SELECT requisition_id, COUNT(*) AS pending_approvals
+    LEFT JOIN LATERAL (
+      SELECT step_order, approver_role, approver_user_id, COUNT(*) OVER () AS pending_approvals
       FROM requisition_approvals
-      WHERE status = 'Pending'
-      GROUP BY requisition_id
-    ) pending ON pending.requisition_id = r.id
+      WHERE requisition_id = r.id AND status = 'Pending'
+      ORDER BY step_order, id
+      LIMIT 1
+    ) pending ON TRUE
+    LEFT JOIN users pending_user ON pending_user.id = pending.approver_user_id AND pending_user.tenant_id = r.tenant_id
     WHERE r.tenant_id = ?
       ${scope.sql}
     ORDER BY CASE r.status WHEN 'Open' THEN 1 WHEN 'Pending Approval' THEN 2 ELSE 3 END, r.target_start_date

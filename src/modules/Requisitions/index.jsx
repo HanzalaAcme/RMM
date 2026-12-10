@@ -7,6 +7,7 @@ import RequirementPacket from "../../components/Common/RequirementPacket.jsx";
 import { api, apiForm } from "../../services/api.js";
 import { runRecruitmentServicesAssignmentAction } from "../recruitment-services/api/index.js";
 import { displayRoleLabel } from "../../utils/roleLabels.js";
+import "./approval-queue.css";
 
 const stageOrder = ["Applied", "Screening", "HM Review", "Interview", "Offer", "Pre-boarding", "Hired"];
 
@@ -73,11 +74,18 @@ function RequisitionOriginBadge({ req }) {
   );
 }
 
-function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, setFilter, onNavigate, onApprovalDecision, busyApprovalId }) {
+
+function approvalOwner(req) {
+  if (req?.pending_approval_owner) return req.pending_approval_owner;
+  return req?.pending_approval_role ? displayRoleLabel(req.pending_approval_role) : "Unassigned";
+}
+
+function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, setFilter, onNavigate, onApprovalDecision, busyApproval, feedback }) {
   const queued = requisitions
     .filter((req) => req.status === "Pending Approval" || Number(req.pending_approvals || 0) > 0)
-    .sort((a, b) => new Date(b.updated_at || b.created_at || 0).getTime() - new Date(a.updated_at || a.created_at || 0).getTime() || Number(b.id || 0) - Number(a.id || 0));
-  const oldest = queued.slice().sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime())[0];
+    .sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime() || Number(a.id || 0) - Number(b.id || 0));
+  const oldest = queued[0];
+
   function showPendingOnly() {
     setFilter("Pending Approval");
     if (oldest?.id) setSelectedId(oldest.id);
@@ -86,78 +94,75 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, set
       document.getElementById("requisition-workbench")?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
   }
+
   return (
-    <section className="panel requisition-queue-panel" id="requisition-approval-queue" data-action-target="requisition-approval-queue" tabIndex={-1}>
-      <div className="panel-heading">
+    <section className="panel requisition-queue-panel" id="requisition-approval-queue" data-action-target="requisition-approval-queue" tabIndex={-1} aria-labelledby="approval-queue-title">
+      <div className="rq-queue-heading">
         <div>
-          <span>Approval-routed demand</span>
-          <h2>Requisitions queue</h2>
+          <h2 id="approval-queue-title">Requisitions queue</h2>
+          <p>Open a requisition to review its details, then approve the current step or send it back for changes.</p>
         </div>
-        <button className="small-action" type="button" onClick={showPendingOnly} aria-label={`Show ${queued.length} pending approval requisitions`}>
-          <Filter size={14} />
-          Pending only
-        </button>
+        {oldest && <button className="small-action" type="button" onClick={showPendingOnly}>
+          <Filter size={15} aria-hidden="true" /> Show pending in workbench
+        </button>}
       </div>
-      <div className="requisition-queue-summary">
-        <div>
-          <span>Waiting</span>
-          <strong>{queued.length}</strong>
-        </div>
-        <div>
-          <span>Oldest routed</span>
-          <strong>{oldest ? formatDate(oldest.created_at) : "None"}</strong>
-        </div>
-        <div>
-          <span>Next owner</span>
-          <strong>{oldest?.hiring_manager || "No approval hold"}</strong>
-        </div>
-      </div>
-      {queued.length ? (
-        <div className="requisition-queue-list" role="list" aria-label="Requisitions waiting for approval">
-          {queued.map((req) => (
-            <article
-              className={cx("requisition-queue-row", selectedId === req.id && "selected")}
-              key={req.id}
-              role="listitem"
-            >
-              <button
-                className="queue-row-open"
-                type="button"
-                onClick={() => {
-                  setSelectedId(req.id);
-                  onNavigate?.(`/app/requisitions/${req.id}`);
-                }}
-              >
-                <span className="queue-icon"><ClipboardList size={17} /></span>
-                <span className="queue-main">
-                  <strong>{req.req_code} - {req.title}</strong>
-                  <RequisitionOriginBadge req={req} />
-                  <small>{req.department} - {req.city}, {req.country}</small>
-                </span>
-                <span className="queue-owner">
-                  <small>Approval owner</small>
-                  <strong>{req.hiring_manager}</strong>
-                </span>
-              </button>
-              <div className="queue-meta">
-                <StatusPill value={req.sla_health || "Approval Hold"} />
-                <small>{req.pending_approvals || 0}/{(req.approval_route || []).length || 3} pending steps</small>
-              </div>
-              <div className="queue-actions" aria-label={`Approval actions for ${req.req_code}`}>
-                <button data-action-tone="approve" className="small-action approve-action" type="button" onClick={() => onApprovalDecision(req.id, "Approved")} disabled={busyApprovalId === req.id}>
-                  {busyApprovalId === req.id ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
-                  Approve
-                </button>
-                <button data-action-tone="return" className="small-action ghost-action" type="button" onClick={() => onApprovalDecision(req.id, "Rejected")} disabled={busyApprovalId === req.id}>
-                  <XCircle size={14} />
-                  Send back
-                </button>
-              </div>
-            </article>
-          ))}
-        </div>
+      {feedback && <p className={feedback.error ? "error-banner" : "success-banner"} role={feedback.error ? "alert" : "status"}>{feedback.message}</p>}
+      {oldest ? (
+        <>
+          <dl className="rq-queue-summary">
+            <div><dt>In queue</dt><dd>{queued.length}</dd></div>
+            <div><dt>Oldest request</dt><dd>{formatDate(oldest.created_at)}</dd></div>
+          </dl>
+          <div className="rq-queue-list" role="list" aria-label="Requisitions waiting for approval">
+            {queued.map((req) => {
+              const activeStep = Number(req.pending_approval_step || 0);
+              const hasDecision = Number(req.pending_approvals || 0) > 0;
+              const stepCount = req.approval_route?.length || 0;
+              const titleId = `rq-queue-title-${req.id}`;
+              const href = `/app/requisitions/${req.id}`;
+              return (
+                <article className="rq-queue-card" key={req.id} role="listitem" aria-labelledby={titleId} data-selected={selectedId === req.id}>
+                  <a href={href} className="rq-queue-review" onClick={(event) => {
+                    if (!onNavigate || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    setSelectedId(req.id);
+                    onNavigate(href);
+                  }}>
+                    <span className="rq-queue-icon"><ClipboardList size={19} aria-hidden="true" /></span>
+                    <span className="rq-queue-role">
+                      <small>{req.req_code} · {req.is_client_origin ? "Client requisition" : "Internal requisition"}</small>
+                      <strong id={titleId}>{req.title}</strong>
+                      <small>{[req.department, [req.city, req.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</small>
+                    </span>
+                    <span className="rq-queue-review-label">Review requisition <ArrowRight size={16} aria-hidden="true" /></span>
+                  </a>
+                  <div className="rq-queue-next">
+                    <div className="rq-queue-state">
+                      <span className="rq-queue-status">{hasDecision ? "Awaiting approval" : "Awaiting routing"}</span>
+                      {activeStep > 0 && <span>{stepCount ? `Step ${activeStep} of ${stepCount}` : `Step ${activeStep}`}</span>}
+                    </div>
+                    <div className="rq-queue-owner">
+                      <span>Current approver</span>
+                      <strong>{approvalOwner(req)}</strong>
+                    </div>
+                    {hasDecision && <div className="rq-queue-decisions" aria-label={`Approval actions for ${req.req_code}`}>
+                      <button data-action-tone="approve" className="small-action" type="button" onClick={() => onApprovalDecision(req.id, "Approved")} disabled={Boolean(busyApproval)}>
+                        {busyApproval?.id === req.id && busyApproval.decision === "Approved" ? <Loader2 className="spin" size={15} /> : <Check size={15} />}
+                        Approve step
+                      </button>
+                      <button data-action-tone="return" className="small-action" type="button" onClick={() => onApprovalDecision(req.id, "Rejected")} disabled={Boolean(busyApproval)}>
+                        {busyApproval?.id === req.id && busyApproval.decision === "Rejected" ? <Loader2 className="spin" size={15} /> : <XCircle size={15} />}
+                        Send back
+                      </button>
+                    </div>}
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        </>
       ) : (
-        <p className="muted-copy queue-empty">No requisitions are waiting for approval. New routed requisitions will appear here immediately.</p>
+        <p className="muted-copy">No requisitions are waiting for approval.</p>
       )}
     </section>
   );
@@ -1482,6 +1487,27 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
 
       {detail.client_requirement && <RequirementPacket packet={detail.client_requirement} />}
 
+      {!isRecruiter && <section className="mini-section rq-detail-approval">
+        <div className="mini-heading">
+          <h3>Approval route</h3>
+          <StatusPill value={detail.sla_health} />
+        </div>
+        <ApprovalRoute approvals={detail.approvals} />
+        {detail.approvals?.some((approval) => approval.status === "Pending") && (
+          <div className="approval-action-bar">
+            <button data-action-tone="approve" className="small-action approve-action" type="button" onClick={() => decideRequisitionApproval("Approved")} disabled={Boolean(approvalBusy)}>
+              {approvalBusy === "Approved" ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
+              Approve current step
+            </button>
+            <button data-action-tone="return" className="small-action ghost-action" type="button" onClick={() => decideRequisitionApproval("Rejected")} disabled={Boolean(approvalBusy)}>
+              {approvalBusy === "Rejected" ? <Loader2 className="spin" size={14} /> : <XCircle size={14} />}
+              Send back
+            </button>
+          </div>
+        )}
+      </section>}
+
+
       {isRecruiter && (
         <section className="mini-section recruiter-requisition-workflow">
           <div className="mini-heading">
@@ -1672,26 +1698,6 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
               : "Send to client services"}
         </button>
       </div>
-
-      {!isRecruiter && <section className="mini-section">
-        <div className="mini-heading">
-          <h3>Approval route</h3>
-          <StatusPill value={detail.sla_health} />
-        </div>
-        <ApprovalRoute approvals={detail.approvals} />
-        {detail.approvals?.some((approval) => approval.status === "Pending") && (
-          <div className="approval-action-bar">
-            <button data-action-tone="approve" className="small-action approve-action" type="button" onClick={() => decideRequisitionApproval("Approved")} disabled={Boolean(approvalBusy)}>
-              {approvalBusy === "Approved" ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
-              Approve current step
-            </button>
-            <button data-action-tone="return" className="small-action ghost-action" type="button" onClick={() => decideRequisitionApproval("Rejected")} disabled={Boolean(approvalBusy)}>
-              {approvalBusy === "Rejected" ? <Loader2 className="spin" size={14} /> : <XCircle size={14} />}
-              Send back
-            </button>
-          </div>
-        )}
-      </section>}
 
       <section className="mini-section cv-collector-agent">
         <div className="mini-heading">
@@ -1915,7 +1921,8 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
 
 
 export default function RequisitionsModule({ bootstrap, detail, detailLoading, selectedId, setSelectedId, search, filter, setFilter, role, onCreate, onEdit, onRepost, refreshDetail, onNavigate, isDetailRoute = false }) {
-  const [busyApprovalId, setBusyApprovalId] = useState(null);
+  const [busyApproval, setBusyApproval] = useState(null);
+  const [approvalFeedback, setApprovalFeedback] = useState(null);
   const normalizedRole = displayRoleLabel(role);
   const isRecruiter = normalizedRole === "Recruiter";
   const canCreateRequisition = normalizedRole === "Recruiter" || ["Admin", "Divisional Manager", "Sales - Business Development Manager"].includes(normalizedRole);
@@ -1943,7 +1950,9 @@ export default function RequisitionsModule({ bootstrap, detail, detailLoading, s
           : "Open the oldest assigned requisition, accept ownership, and start recruitment from the detail panel.";
 
   async function decideQueueApproval(reqId, decision) {
-    setBusyApprovalId(reqId);
+    if (busyApproval) return;
+    setApprovalFeedback(null);
+    setBusyApproval({ id: reqId, decision });
     try {
       const updated = await api(`/api/requisitions/${reqId}/approve`, {
         method: "POST",
@@ -1955,9 +1964,14 @@ export default function RequisitionsModule({ bootstrap, detail, detailLoading, s
         })
       });
       setSelectedId(updated.id);
-      refreshDetail(updated);
+      const message = decision === "Rejected" ? "Sent back for changes."
+        : updated.status === "Open" ? "All approval steps are complete." : "Step approved. The requisition moved to the next approval step.";
+      setApprovalFeedback({ message: `${updated.req_code} · ${message}` });
+      await refreshDetail(updated);
+    } catch (error) {
+      setApprovalFeedback({ error: true, message: error.message || "The approval decision could not be saved." });
     } finally {
-      setBusyApprovalId(null);
+      setBusyApproval(null);
     }
   }
 
@@ -2004,7 +2018,8 @@ export default function RequisitionsModule({ bootstrap, detail, detailLoading, s
                 setFilter={setFilter}
                 onNavigate={onNavigate}
                 onApprovalDecision={decideQueueApproval}
-                busyApprovalId={busyApprovalId}
+                busyApproval={busyApproval}
+                feedback={approvalFeedback}
               />
             )}
             {isRecruiter && (
