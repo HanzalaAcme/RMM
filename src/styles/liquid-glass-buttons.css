@@ -1057,7 +1057,15 @@ button.rs-workstream-card.is-selected::before {
 }
 
 #candidate-directory .candidate-card-actions {
-  grid-template-columns: repeat(auto-fit, minmax(min(148px, 100%), 1fr));
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+#candidate-directory .candidate-card-actions > .small-action {
+  width: auto;
+  margin-inline-start: auto;
 }
 
 @media (max-width: 560px) {

@@ -1617,7 +1617,6 @@ textarea {
   border: 0;
   background: transparent;
   color: var(--ink);
-  cursor: pointer;
   padding: 0;
   text-align: left;
 }
@@ -8311,6 +8310,40 @@ tbody tr.selected {
 
 .requisition-dialog__hint strong {
   color: #1d4ed8;
+}
+
+.candidate-route-profile .candidate-attach-menu {
+  position: static;
+  margin-top: 8px;
+  width: min(430px, 100%);
+  box-shadow: none;
+}
+
+.candidate-application-actions,
+.candidate-application-controls {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.candidate-application-controls {
+  width: min(100%, 520px);
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+}
+
+.candidate-application-controls .candidate-move-actions {
+  width: 100%;
+}
+
+.candidate-application-controls .candidate-move-actions select {
+  width: 100%;
+}
+
+.candidate-route-profile .candidate-detach-action {
+  color: #9f221a;
 }
 
 .candidate-route-hero {

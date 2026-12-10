@@ -1,8 +1,8 @@
 import { useEffect, useId, useMemo, useState } from "react";
-import { ArrowRightLeft, BriefcaseBusiness, ClipboardList, Database, FileUp, Link2, Loader2, Pencil, PhoneCall, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, Unlink, UserRound, Users, X } from "lucide-react";
+import { BriefcaseBusiness, Database, FileUp, Link2, Loader2, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, Users, X } from "lucide-react";
 import { z } from "zod";
 import EmptyModule from "../../components/Common/EmptyModule.jsx";
-import CandidateMaintenanceDialog from "./CandidateMaintenanceDialog.jsx";
+import { liveCandidateApplications } from "./candidateApplications.js";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
 import { api, apiForm } from "../../services/api.js";
@@ -18,18 +18,6 @@ function formatMoney(value, currency = "AED") {
 function formatDate(value) {
   if (!value) return "Not set";
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
-}
-
-const closedApplicationStatuses = new Set(["Rejected", "Closed", "Withdrawn", "Client Rejected", "Removed"]);
-
-function liveCandidateApplications(candidate) {
-  return (candidate?.applications || []).filter((application) => !closedApplicationStatuses.has(application.status));
-}
-
-function removableCandidateApplications(candidate) {
-  return liveCandidateApplications(candidate).filter((app) =>
-    app.can_act !== false && app.stage !== "Hired" && !["Hired", "Joined", "Client Submitted", "Submitted to Client", "Client Review"].includes(app.status)
-  );
 }
 
 const defaultCandidateFilters = {
@@ -450,275 +438,17 @@ export function CandidateIntakeForm({ onClose, onCreated, profileMode = false })
   );
 }
 
-function CandidateMoveMenu({ candidate, onApplicationTransition, onAiQueued, actionLocked = false, lockReason = "" }) {
-  const liveApplications = liveCandidateApplications(candidate);
-  const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [details, setDetails] = useState([]);
-  const [selectedTargets, setSelectedTargets] = useState({});
-
-  useEffect(() => {
-    setOpen(false);
-    setBusy(false);
-    setError("");
-    setDetails([]);
-    setSelectedTargets({});
-  }, [candidate.id, (candidate.applications || []).map((app) => `${app.id}:${app.stage}:${app.status}`).join("|")]);
-
-  async function toggleOpen() {
-    if (open) {
-      setOpen(false);
-      return;
-    }
-    setOpen(true);
-    setError("");
-    if (details.length || !liveApplications.length) return;
-    setBusy(true);
-    try {
-      const rows = await Promise.all(
-        liveApplications.map((app) => api(`/api/applications/${app.id}`))
-      );
-      setDetails(rows);
-      setSelectedTargets(Object.fromEntries(rows.map((row) => [row.id, ""])));
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function requestMove(applicationId) {
-    const detail = details.find((item) => Number(item.id) === Number(applicationId));
-    const selectedTarget = selectedTargets[applicationId];
-    if (!detail || !selectedTarget) return;
-    setBusy(true);
-    setError("");
-    try {
-      if (selectedTarget === "ai_screening") {
-        await api("/api/ai-insights/screening-tests/assign", { method: "POST", body: JSON.stringify({ application_id: Number(detail.id), test_type: "technical", duration_minutes: 45 }) });
-        onAiQueued?.({ type: "success", target: "/app/ai-screening-tests", destination: "AI Screening Tests", message: `${candidate.full_name} was sent to AI Screening Tests.` });
-      } else if (selectedTarget === "needs_scheduling") {
-        const transition = (detail.allowed_transitions || []).find((item) => item.target_stage === "Interview");
-        onApplicationTransition?.(detail, "Interview", transition ? "workflow" : "manual");
-        onAiQueued?.({ type: "success", destination: "Needs Scheduling", message: `${candidate.full_name} is being moved to the Needs Scheduling workflow. Confirm the pipeline movement to complete it.` });
-      } else if (selectedTarget === "ai_interview") {
-        await api("/api/ai-insights/agents/interview/start", { method: "POST", body: JSON.stringify({ application_id: Number(detail.id), delivery_mode: "web_link", duration_minutes: 30 }) });
-        onAiQueued?.({ type: "success", target: "/app/interviews", destination: "AI Interview Queue", message: `${candidate.full_name} was sent directly to AI Interview Queue.` });
-      } else if (selectedTarget.startsWith("stage:")) {
-        const targetStage = selectedTarget.slice(6);
-        onApplicationTransition?.(detail, targetStage, "workflow");
-      }
-      setOpen(false);
-    } catch (moveError) {
-      setError(moveError.message || "The candidate could not be moved to that destination.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!liveApplications.length) {
-    return null;
-  }
-
-  return (
-    <div className="candidate-move-control">
-      <button className="small-action candidate-stage-active" type="button" onClick={toggleOpen} disabled={actionLocked} title={actionLocked ? lockReason : "Candidate is attached to an active application"}>
-        {busy ? <Loader2 className="spin" size={14} /> : <ArrowRightLeft size={14} />}
-        Move stage
-      </button>
-      {open && (
-        <div className="candidate-move-menu">
-          <div className="candidate-move-menu-head">
-            <strong>Push candidate into pipeline</strong>
-            <small>Select the destination for each live application.</small>
-          </div>
-          {error && <div className="candidate-move-error">{error}</div>}
-          {busy && !details.length ? (
-            <div className="candidate-move-loading">
-              <Loader2 className="spin" size={14} />
-              <span>Loading available moves...</span>
-            </div>
-          ) : (
-            <div className="candidate-move-list">
-              {details.map((app) => (
-                (() => {
-                  const workflowTransitions = (app.allowed_transitions || []).filter((transition) => !(transition.target_stage === "Screening" && transition.status === "On Hold"));
-                  return (
-                    <div className="candidate-move-row" key={app.id}>
-                      <div className="candidate-move-copy">
-                        <strong>{app.requisition.req_code} - {app.requisition.title}</strong>
-                        <small>Current stage: {app.stage}. Choose an operational module destination.</small>
-                      </div>
-                      <div className="candidate-move-actions">
-                        <select
-                          value={selectedTargets[app.id] || ""}
-                          onChange={(event) => setSelectedTargets((current) => ({ ...current, [app.id]: event.target.value }))}
-                        >
-                          <option value="">Choose destination</option>
-                          <optgroup label="Assessment destinations">
-                            <option value="ai_screening">AI Screening Tests — assign structured test</option>
-                          </optgroup>
-                          <optgroup label="Interview destinations">
-                            <option value="needs_scheduling">Needs Scheduling — arrange L1 interview</option>
-                            <option value="ai_interview">AI Interview Queue — send AI interview directly</option>
-                          </optgroup>
-                          {workflowTransitions.some((transition) => transition.target_stage === "Offer") && <optgroup label="Decision destination"><option value="stage:Offer">Offers — prepare offer</option></optgroup>}
-                          {workflowTransitions.some((transition) => transition.target_stage === "Pre-boarding") && <optgroup label="Joining destination"><option value="stage:Pre-boarding">Pre-boarding — start joining workflow</option></optgroup>}
-                          {workflowTransitions.some((transition) => transition.target_stage === "Hired") && <optgroup label="Completion destination"><option value="stage:Hired">Hired — complete recruitment</option></optgroup>}
-                        </select>
-                        <button
-                          className="small-action"
-                          type="button"
-                          disabled={!selectedTargets[app.id]}
-                          onClick={() => requestMove(app.id)}
-                        >
-                          Move
-                        </button>
-                      </div>
-                      <small className="candidate-move-empty">Choose AI Screening for a structured test, Needs Scheduling for a recruiter-led L1 interview, or AI Interview Queue for a direct AI interview.</small>
-                    </div>
-                  );
-                })()
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function CandidateRequisitionAttach({ candidate, requisitions, onAttach, actionLocked = false, lockReason = "" }) {
-  const [open, setOpen] = useState(false);
-  const [requisitionId, setRequisitionId] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const liveApplications = liveCandidateApplications(candidate);
-  const attachedIds = new Set(liveApplications.map((application) => Number(application.requisition_id)));
-  const available = (requisitions || []).filter((requisition) =>
-    ["Open", "Approved", "Approved for Recruitment"].includes(requisition.status) && !attachedIds.has(Number(requisition.id))
-  );
-
-  async function attach() {
-    if (!requisitionId) return;
-    setBusy(true);
-    setError("");
-    try {
-      await onAttach?.(candidate, Number(requisitionId));
-      setOpen(false);
-      setRequisitionId("");
-    } catch (attachError) {
-      setError(attachError.message || "Candidate could not be attached to this requisition.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return <div className="candidate-requisition-attach">
-    <button className="small-action ghost-action" type="button" disabled={actionLocked || Boolean(liveApplications.length)} title={actionLocked || liveApplications.length ? lockReason || "Remove the current active requisition assignment before attaching another requisition." : "Attach candidate to a requisition"} onClick={() => setOpen((current) => !current)}>
-      <BriefcaseBusiness size={14} /> {candidate.applications?.length ? "Attach requisition" : "Select requisition"}
-    </button>
-    {open && <div className="candidate-attach-menu">
-      <strong>Attach candidate to requisition</strong>
-      <small>Choose any approved requisition available in your workspace.</small>
-      <select value={requisitionId} onChange={(event) => setRequisitionId(event.target.value)} disabled={busy || !available.length}>
-        <option value="">{available.length ? "Search or select a requisition" : "No additional approved requisitions"}</option>
-        {available.map((requisition) => <option key={requisition.id} value={requisition.id}>{requisition.req_code} — {requisition.title} — {requisition.department || requisition.country || "Open"}</option>)}
-      </select>
-      {error && <small className="candidate-move-error">{error}</small>}
-      <div className="candidate-attach-actions"><button className="small-action" type="button" onClick={attach} disabled={!requisitionId || busy}>{busy ? <><Loader2 className="spin" size={14} /> Attaching…</> : "Attach candidate"}</button><button className="small-action ghost-action" type="button" onClick={() => setOpen(false)} disabled={busy}>Cancel</button></div>
-    </div>}
-  </div>;
-}
-
-function CandidateAiQueueActions({ candidate, onQueued, actionLocked = false, lockReason = "" }) {
-  const primaryApp = liveCandidateApplications(candidate)[0];
-  const [busy, setBusy] = useState("");
-
-  async function queueAi(kind) {
-    if (!primaryApp?.id) {
-      onQueued?.({
-        type: "error",
-        message: `${candidate.full_name} is not attached to a requisition yet. Add the candidate to a requisition first, then queue AI screening or calling.`
-      });
-      return;
-    }
-    setBusy(kind);
-    try {
-      const payload = kind === "screening"
-        ? await api("/api/ai-insights/screening-tests/assign", {
-          method: "POST",
-          body: JSON.stringify({
-            application_id: Number(primaryApp.id),
-            test_type: "technical",
-            duration_minutes: 45
-          })
-        })
-        : await api("/api/ai-insights/interview-calls/queue", {
-          method: "POST",
-          body: JSON.stringify({
-            application_id: Number(primaryApp.id),
-            call_type: "phone_screen",
-            minutes_from_now: 30
-          })
-        });
-      const target = kind === "screening" ? "/app/ai-screening-tests" : "/app/ai-interview-calls";
-      const destination = kind === "screening" ? "AI Screening Tests" : "AI Interview Calls";
-      onQueued?.({
-        type: "success",
-        target,
-        destination,
-        message: kind === "screening"
-          ? `${candidate.full_name} queued for AI screening. Opening ${destination}.`
-          : `${candidate.full_name} queued for an AI interview call. Opening ${destination}.`,
-        detail: kind === "screening"
-          ? `Candidate link: ${payload.assessment?.candidate_link || "created"}`
-          : `Candidate link: ${payload.call?.candidate_link || "created"}`
-      });
-    } catch (err) {
-      onQueued?.({ type: "error", message: err.message || "Unable to queue AI action for this candidate." });
-    } finally {
-      setBusy("");
-    }
-  }
-
-  return (
-    <>
-      <button
-        className="small-action inline-action"
-        type="button"
-        disabled={Boolean(busy) || actionLocked}
-        onClick={() => queueAi("screening")}
-        title={actionLocked ? lockReason : primaryApp?.id ? "Queue this candidate application for AI screening" : "Attach this candidate to a requisition first"}
-      >
-      {busy === "screening" ? <Loader2 className="spin" size={14} /> : <ClipboardList size={14} />}
-        {busy === "screening" ? "Queuing..." : "Queue screening"}
-      </button>
-      <button
-        className="small-action inline-action"
-        type="button"
-        disabled={Boolean(busy) || actionLocked}
-        onClick={() => queueAi("call")}
-        title={actionLocked ? lockReason : primaryApp?.id ? "Queue this candidate application for an AI voice call" : "Attach this candidate to a requisition first"}
-      >
-      {busy === "call" ? <Loader2 className="spin" size={14} /> : <PhoneCall size={14} />}
-        {busy === "call" ? "Queuing..." : "Queue AI call"}
-      </button>
-    </>
-  );
-}
-
-function CandidateDirectoryCard({ candidate, selected, onSelect, onNavigate, onApplicationTransition, onAiQueued, requisitions, onAttach, onEdit, onDetach, bulkSelected, onBulkSelect }) {
+function CandidateDirectoryCard({ candidate, onSelect, bulkSelected, onBulkSelect }) {
   const liveApplications = liveCandidateApplications(candidate);
   const primaryApp = liveApplications[0];
   const workflowControl = candidate.workflow_control || {};
-  const actionLocked = workflowControl.can_act === false;
-  const lockReason = workflowControl.reason || "Candidate workflow actions are unavailable.";
+  const nextStep = workflowControl.can_act === false
+    ? workflowControl.reason
+    : primaryApp ? "Review the application and choose its next step." : "Review the profile and attach an approved requisition.";
   return (
-    <article className={`candidate-directory-card${selected ? " selected" : ""}`}>
+    <article className="candidate-directory-card">
       {onBulkSelect && <label className="candidate-bulk-check"><input type="checkbox" checked={bulkSelected} onChange={(event) => onBulkSelect(candidate.id, event.target.checked)} /> Select</label>}
-      <button className="candidate-directory-main" type="button" onClick={() => onSelect(candidate.id)}>
+      <div className="candidate-directory-main">
         <div className="candidate-card-head">
           <div className="candidate-directory-identity">
             <div className="candidate-directory-avatar" aria-hidden="true"><UserRound size={20} /></div>
@@ -743,23 +473,15 @@ function CandidateDirectoryCard({ candidate, selected, onSelect, onNavigate, onA
           <div>
             <span>Last activity</span>
             <strong>{formatDate(candidate.last_activity_at)}</strong>
-            <small>Open for context</small>
           </div>
         </div>
         <div className="tag-row candidate-card-tags">
           {(candidate.skills || []).map((skill) => <em key={skill}>{skill}</em>)}
         </div>
-      </button>
-      {actionLocked && <div className="candidate-workflow-lock" role="status"><strong>Actions locked</strong><span>{lockReason}</span></div>}
+      </div>
       <div className="candidate-card-actions">
-        <CandidateAiQueueActions candidate={candidate} onQueued={onAiQueued} actionLocked={actionLocked} lockReason={lockReason} />
-        <CandidateRequisitionAttach candidate={candidate} requisitions={requisitions} onAttach={onAttach} actionLocked={actionLocked} lockReason={lockReason} />
-        <CandidateMoveMenu candidate={candidate} onApplicationTransition={onApplicationTransition} onAiQueued={onAiQueued} actionLocked={actionLocked} lockReason={lockReason} />
-        {onEdit && <button className="small-action ghost-action" type="button" onClick={() => onEdit(candidate)}><Pencil size={14} /> Edit profile</button>}
-        {removableCandidateApplications(candidate).length > 0 && (
-          <button className="small-action ghost-action" type="button" onClick={() => onDetach(candidate)}><Unlink size={14} /> Remove from requisition</button>
-        )}
-        <button className="small-action ghost-action" type="button" onClick={() => onNavigate?.(`/app/candidates/${candidate.id}`)}>Details</button>
+        {nextStep && <span className="muted-copy">{nextStep}</span>}
+        <button className="small-action ghost-action" type="button" onClick={() => onSelect(candidate.id)}>View profile</button>
       </div>
     </article>
   );
@@ -1063,12 +785,8 @@ function CandidatesModule({ data, loading, role, search }) {
   );
 }
 
-export default function CandidatesModuleInteractive({ data, loading, role, search, onNavigate, onApplicationTransition, onCandidateCreated, requisitions = [], onAttachCandidate, intelligencePanel, addingCandidate, onCandidateChanged }) {
+export default function CandidatesModuleInteractive({ data, loading, role, search, onNavigate, onCandidateCreated, intelligencePanel, addingCandidate }) {
   const [filters, setFilters] = useState(defaultCandidateFilters);
-  const [maintenance, setMaintenance] = useState(null);
-  const [maintenanceNotice, setMaintenanceNotice] = useState("");
-  const canEdit = ["Admin", "TA Lead", "Recruiter"].includes(role);
-  const [aiQueueFeedback, setAiQueueFeedback] = useState(null);
   const [selectedCandidateIds, setSelectedCandidateIds] = useState(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
   const allCandidates = data?.candidates || [];
@@ -1113,29 +831,6 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
           </button>
         }
       />
-      {maintenance && <CandidateMaintenanceDialog
-        key={maintenance.candidate.id + "-" + maintenance.action}
-        {...maintenance}
-        applications={removableCandidateApplications(maintenance.candidate)}
-        onClose={() => setMaintenance(null)}
-        onSaved={async (message) => {
-          setMaintenance(null);
-          setMaintenanceNotice(message);
-          try {
-            await (onCandidateChanged || onCandidateCreated)?.();
-          } catch {
-            setMaintenanceNotice(message + " Refresh to see the updated list.");
-          }
-        }}
-      />}
-      {maintenanceNotice && <div className="success-banner" role="status">{maintenanceNotice}</div>}
-      {aiQueueFeedback && (
-        <div className={`candidate-handoff-toast ${aiQueueFeedback.type === "error" ? "error" : "success"}`} role="status" aria-live="polite">
-          <strong>{aiQueueFeedback.type === "error" ? "Action blocked" : "Workflow updated"}</strong>
-          <span>{aiQueueFeedback.message}</span>
-          {aiQueueFeedback.detail ? <small>{aiQueueFeedback.detail}</small> : null}
-        </div>
-      )}
       <div className="candidate-workspace candidate-directory-workspace">
         <section className="panel candidate-directory-panel candidate-directory-lock" id="candidate-directory" data-action-target="candidate-directory" tabIndex={-1}>
           <div className="panel-heading">
@@ -1177,28 +872,9 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
                 <CandidateDirectoryCard
                   key={candidate.id}
                   candidate={candidate}
-                  selected={false}
                   onSelect={(candidateId) => onNavigate?.(`/app/candidates/${candidateId}`)}
-                  onNavigate={onNavigate}
-                  onApplicationTransition={onApplicationTransition}
-                  requisitions={requisitions}
-                  onAttach={onAttachCandidate}
-                  onEdit={canEdit ? (candidate) => setMaintenance({ candidate, action: "edit" }) : undefined}
-                  onDetach={(candidate) => setMaintenance({ candidate, action: "detach" })}
                   bulkSelected={selectedCandidateIds.has(candidate.id)}
                   onBulkSelect={(candidateId, checked) => setSelectedCandidateIds((current) => { const next = new Set(current); if (checked) next.add(candidateId); else next.delete(candidateId); return next; })}
-                  onAiQueued={async (feedback) => {
-                    setAiQueueFeedback(feedback);
-                    if (feedback?.type === "success") {
-                      window.setTimeout(() => {
-                        if (feedback.target) onNavigate?.(feedback.target);
-                      }, 700);
-                      window.setTimeout(() => setAiQueueFeedback(null), 2600);
-                      window.setTimeout(() => onCandidateCreated?.(), 1200);
-                    } else {
-                      window.setTimeout(() => setAiQueueFeedback(null), 4200);
-                    }
-                  }}
                 />
               ))}
             </div>

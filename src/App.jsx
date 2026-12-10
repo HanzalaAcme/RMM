@@ -3091,6 +3091,23 @@ export default function App() {
     return updated;
   }
 
+  async function refreshCandidateRecord(candidateId) {
+    const record = await getRecordDetail("candidate", candidateId);
+    setRouteRecord((current) =>
+      current?.type === "candidate" && Number(current.record?.id) === Number(candidateId) ? record : current
+    );
+  }
+
+  async function refreshCandidateWorkspace(candidateId, queuePath) {
+    const moduleKeys = ["candidates", "pipeline", "requisitions"];
+    if (queuePath) moduleKeys.push(queuePath.slice("/app/".length));
+    await Promise.all([
+      refreshCandidateRecord(candidateId),
+      loadBootstrap(),
+      ...moduleKeys.map((moduleKey) => loadModuleData(moduleKey, { force: true }))
+    ]);
+  }
+
   async function advancePipelineApplication(card, stage, mode = "workflow") {
     setError("");
     const transition = (card.allowed_transitions || []).find((item) => item.target_stage === stage);
@@ -3151,6 +3168,7 @@ export default function App() {
     }
     if (transition.target_stage === "Offer") await loadModuleData("offers", { force: true });
     if (transition.target_stage === "Pre-boarding") await loadModuleData("preboarding", { force: true });
+    if (routeState.detailType === "candidate") await refreshCandidateRecord(routeState.detailId);
     if (routeState.detailType === "application" && Number(routeState.detailId) === Number(card.id)) {
       setRouteRecordLoading(true);
       try {
@@ -3462,27 +3480,6 @@ export default function App() {
           role={role}
           search={search}
           onNavigate={navigateForRole}
-          onApplicationTransition={advancePipelineApplication}
-          requisitions={bootstrap?.requisitions || []}
-          onAttachCandidate={async (candidate, requisitionId) => {
-            setError("");
-            await api(`/api/requisitions/${requisitionId}/applications`, {
-              method: "POST",
-              body: JSON.stringify({ candidate_id: candidate.id, stage: "Applied", source: candidate.source || "Talent Pool" })
-            });
-            setNotice(`${candidate.full_name} was attached to the selected requisition.`);
-            await loadBootstrap();
-            await loadModuleData("candidates", { force: true });
-            await loadModuleData("pipeline", { force: true });
-          }}
-          onCandidateChanged={async () => {
-            await loadBootstrap();
-            await Promise.all([
-              loadModuleData("candidates", { force: true }),
-              loadModuleData("pipeline", { force: true }),
-              loadModuleData("requisitions", { force: true })
-            ]);
-          }}
           onCandidateCreated={async () => {
             await loadBootstrap();
             await loadModuleData("candidates");
@@ -3839,6 +3836,12 @@ export default function App() {
                   onNavigate={navigateForRole}
                   onApplicationTransition={advancePipelineApplication}
                   onOfferSignature={sendOfferSignature}
+                  requisitions={bootstrap?.requisitions || []}
+                  onAttachCandidate={(candidate, requisitionId) => api(`/api/requisitions/${requisitionId}/applications`, {
+                    method: "POST",
+                    body: JSON.stringify({ candidate_id: candidate.id, stage: "Applied", source: candidate.source || "Talent Pool" })
+                  })}
+                  onCandidateChanged={refreshCandidateWorkspace}
                   onEditRequisition={openEditRequisitionDialog}
                   onRepostRequisition={repostRequisition}
                   onClose={() => navigateForRole(active)}

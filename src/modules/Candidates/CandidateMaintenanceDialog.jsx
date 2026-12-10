@@ -13,7 +13,7 @@ function profileField(profile, keys) {
   return keys.map((key) => profile[key]).find((value) => value != null && String(value).trim()) || "";
 }
 
-export default function CandidateMaintenanceDialog({ candidate, action, applications, onClose, onSaved }) {
+export default function CandidateMaintenanceDialog({ candidate, action, application, onClose, onSaved }) {
   const editing = action === "edit";
   const profile = candidate.profile || {};
   const [initial] = useState(() => ({
@@ -23,14 +23,12 @@ export default function CandidateMaintenanceDialog({ candidate, action, applicat
     current_designation: profileField(profile, ["current_designation", "currentDesignation", "designation", "job_title", "title"])
   }));
   const [draft, setDraft] = useState(initial);
-  const [applicationId, setApplicationId] = useState(String(applications[0]?.id ?? ""));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const selected = applications.find((application) => String(application.id) === applicationId);
   const patch = Object.fromEntries(fields
     .map(([key]) => [key, String(draft[key]).trim()])
     .filter(([key, value]) => value !== String(initial[key]).trim()));
-  const canSave = editing ? Object.keys(patch).length > 0 : Boolean(selected);
+  const canSave = editing ? Object.keys(patch).length > 0 : Boolean(application);
 
   async function submit(event) {
     event.preventDefault();
@@ -41,14 +39,14 @@ export default function CandidateMaintenanceDialog({ candidate, action, applicat
       if (editing) {
         await api("/api/candidates/" + candidate.id + "/profile", { method: "PATCH", body: JSON.stringify(patch) });
       } else {
-        await api("/api/requisitions/" + selected.requisition_id + "/applications/" + selected.id, { method: "DELETE" });
+        await api("/api/requisitions/" + application.requisition_id + "/applications/" + application.id, { method: "DELETE" });
       }
     } catch (error) {
       setError(error.message || "The change could not be saved.");
       setBusy(false);
       return;
     }
-    onSaved(editing ? "Candidate profile updated." : "Candidate removed from " + (selected.req_code || "the requisition") + ".");
+    onSaved(editing ? "Candidate profile updated." : "Candidate removed from " + (application.req_code || "the requisition") + ".");
   }
 
   return (
@@ -74,18 +72,16 @@ export default function CandidateMaintenanceDialog({ candidate, action, applicat
           </div>
         ) : (
           <div className="candidate-add-grid candidate-maintenance-fields">
-            <label className="candidate-add-wide"><span>Requisition</span>
-              <select autoFocus value={applicationId} disabled={busy} onChange={(event) => setApplicationId(event.target.value)}>
-                {applications.map((app) => <option key={app.id} value={app.id}>{app.req_code || "Requisition " + app.requisition_id}{app.requisition_title ? " — " + app.requisition_title : ""}</option>)}
-              </select>
-            </label>
+            <p className="candidate-add-wide"><strong>{application.req_code || "Requisition " + application.requisition_id}</strong>
+              {application.requisition_title && " — " + application.requisition_title}
+            </p>
             <p className="muted-copy candidate-add-wide">The candidate will stay in the talent pool with their application history.</p>
           </div>
         )}
         <div className="candidate-add-actions">
-          <button className="secondary-button" type="button" onClick={onClose} disabled={busy}>Cancel</button>
+          <button className="secondary-button" type="button" autoFocus={!editing} onClick={onClose} disabled={busy}>Cancel</button>
           <button className="primary-button" type="submit" disabled={busy || !canSave}>
-            {busy ? "Saving…" : editing ? "Save profile" : "Remove candidate"}
+            {busy ? "Saving…" : editing ? "Save profile" : "Confirm removal"}
           </button>
         </div>
       </form>
