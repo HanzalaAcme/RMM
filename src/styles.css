@@ -21,31 +21,6 @@
 @import "./styles/workspace-responsive.css";
 @import "./styles/workflow-actions.css";
 
-/*
- * Final notification-button authority.
- * Keep this after every import so generic liquid-glass, primary, active,
- * selected and portal button rules cannot turn either notification tile blue.
- */
-body button.icon-button.notification-button,
-body button.icon-button.notification-button:hover,
-body button.icon-button.notification-button:focus,
-body button.icon-button.notification-button:focus-visible,
-body button.icon-button.notification-button:active,
-body button.icon-button.notification-button[aria-expanded="true"],
-body .client-site-header nav button.client-site-notification-button,
-body .client-site-header nav button.client-site-notification-button:hover,
-body .client-site-header nav button.client-site-notification-button:focus,
-body .client-site-header nav button.client-site-notification-button:focus-visible,
-body .client-site-header nav button.client-site-notification-button:active,
-body .client-site-header nav button.client-site-notification-button[aria-expanded="true"] {
-  border-color: #d7e3f2 !important;
-  background: #ffffff !important;
-  background-color: #ffffff !important;
-  background-image: none !important;
-  color: #2563eb !important;
-  filter: none !important;
-}
-
 /* Password controls must remain inside their inputs after global glass-button styling. */
 body .password-input-shell {
   position: relative !important;
