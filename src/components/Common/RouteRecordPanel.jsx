@@ -49,9 +49,9 @@ function signatureRequestCount(offer) {
   return Number(offer?.signature_request_count || offer?.signature?.request_count || 0);
 }
 
-function FieldGrid({ items, candidateSummary = false }) {
+function FieldGrid({ items }) {
   return (
-    <div className={candidateSummary ? "detail-grid route-detail-grid candidate-profile-summary" : "detail-grid route-detail-grid"}>
+    <div className="detail-grid route-detail-grid">
       {items.map((item) => (
         <div key={item.label}>
           <span>{item.label}</span>
@@ -698,26 +698,30 @@ function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, 
         </div>
       )}
 
-      <section className="mini-section">
+      <section className="mini-section candidate-contact-panel">
         <div className="mini-heading">
           <h3>Contact and employment</h3>
           {canEdit && <button className="small-action ghost-action" type="button" onClick={() => setMaintenance({ action: "edit" })}><Pencil size={14} /> Edit profile</button>}
         </div>
-        <FieldGrid candidateSummary items={[
-          { label: "Email", value: candidate.email },
-          { label: "Phone", value: candidate.phone },
-          { label: "Current company", value: profile.current_company || null },
-          { label: "Current designation", value: profile.current_designation || null },
-          { label: "Total experience", value: totalExperience },
-          { label: "LinkedIn URL", value: linkedInUrl ? <a className="candidate-linkedin-url" href={linkedInUrl} target="_blank" rel="noopener noreferrer">{linkedInUrl}</a> : "Not specified" },
-          { label: "Notice period", value: `${candidate.notice_period_days ?? 0} days` },
-          { label: "Current CTC", value: formatMoney(candidate.current_ctc, candidate.currency) },
-          { label: "Expected CTC", value: formatMoney(candidate.expected_ctc, candidate.currency) },
-          { label: "Currency", value: candidate.currency },
-          { label: "Nationality", value: candidate.nationality },
-          { label: "Profile type", value: profile.profile_type || null },
-          { label: "Source reference", value: candidate.source_ref }
-        ]} />
+        <dl className="candidate-contact-details">
+          {[
+            { label: "Email", value: candidate.email },
+            { label: "Phone", value: candidate.phone },
+            { label: "Current company", value: profile.current_company || null },
+            { label: "Current designation", value: profile.current_designation || null },
+            { label: "Total experience", value: totalExperience },
+            { label: "LinkedIn URL", value: linkedInUrl ? <a className="candidate-linkedin-url" href={linkedInUrl} target="_blank" rel="noopener noreferrer">{linkedInUrl}</a> : "Not specified" },
+            { label: "Notice period", value: `${candidate.notice_period_days ?? 0} days` },
+            { label: "Current CTC", value: formatMoney(candidate.current_ctc, candidate.currency) },
+            { label: "Expected CTC", value: formatMoney(candidate.expected_ctc, candidate.currency) },
+            { label: "Nationality", value: candidate.nationality }
+          ].map(({ label, value }) => (
+            <div key={label}>
+              <dt>{label}</dt>
+              <dd>{value ?? "Not set"}</dd>
+            </div>
+          ))}
+        </dl>
         {profile.summary && <div className="candidate-route-summary">
           <h4>Profile summary</h4>
           <p>{profile.summary}</p>

@@ -41,6 +41,22 @@ describe("Candidate actions", () => {
     expect(navigate).toHaveBeenCalledWith("/app/candidates/11");
   });
 
+  it("presents contact details without the internal profile fields", () => {
+    renderProfile();
+    const details = within(screen.getByRole("heading", { name: "Contact and employment" }).closest("section"));
+    expect(details.getByText("Nationality")).toBeVisible();
+    expect(details.getByText("Expected CTC")).toBeVisible();
+    for (const label of ["Currency", "Profile type", "Source reference"]) {
+      expect(details.queryByText(label, { exact: true })).toBeNull();
+    }
+    fireEvent.click(details.getByRole("button", { name: "Edit profile" }));
+    const dialog = within(screen.getByRole("dialog", { name: "Edit candidate profile" }));
+    expect(dialog.getByLabelText("Nationality")).toBeVisible();
+    for (const label of ["Currency", "Profile type", "Source reference"]) {
+      expect(dialog.queryByLabelText(label)).toBeNull();
+    }
+  });
+
   it("prefills the current profile and saves only edited fields", async () => {
     vi.mocked(api).mockResolvedValue({});
     const refresh = vi.fn();
