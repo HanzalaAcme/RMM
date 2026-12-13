@@ -7,156 +7,84 @@
   --button-glass-glow: rgba(96, 165, 250, 0.18);
 }
 
-/* The Add candidate button defines the finish for action controls. The layer
-   gives that finish precedence over legacy module colors and shadows. */
-@layer rmm-button-skin {
-  :is(button, a, input[type="submit"], input[type="button"], [role="button"]):is(
-    .primary-button,
-    .secondary-button,
-    .small-action,
-    .ghost-action,
-    .icon-button,
-    .text-action,
-    .icon-mini,
-    .candidate-workflow-button,
-    .workflow-icon-action,
-    .danger-action,
-    .undo-decision-action,
-    .ghost-button,
-    .primary-action,
-    .operations-button,
-    .document-view-button,
-    .master-data-button,
-    .planner-calendar-arrow,
-    .planner-calendar-today,
-    .planner-calendar-add,
-    .status-filter-button,
-    .rs-action-button,
-    .rs-approved-action,
-    .rs-open-record-action,
-    .rs-commercially-ready-action,
-    .rs-workflow-dismiss,
-    .client-site-button,
-    .client-dashboard-action,
-    .client-site-primary,
-    .client-site-secondary,
-    .client-site-raas-dark-button,
-    .client-site-notification-button,
-    .client-portal-cta,
-    .client-site-employee-login,
-    .client-portal-modal-close,
-    .client-public-menu-toggle,
-    .site-link-button,
-    .login-staff-access,
-    .cv-collector-open,
-    .ux-modal-close,
-    [data-action-tone],
-    [type="submit"],
-    .row-actions > button,
-    .segment-actions > button,
-    .dialog-actions > button,
-    .modal-heading > button,
-    .candidate-drawer-head > button,
-    .candidate-drawer-actions > button,
-    .jd-result-actions > button,
-    .operations-table td > button,
-    .operations-command > button,
-    .modal-actions > button
-  ):not(:where(.sidebar *, .nav-item, .password-visibility-toggle)) {
-    --rmm-glass-button-surface:
-      radial-gradient(38% 24% at 18% 2%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.18) 54%, transparent 100%),
-      radial-gradient(48% 72% at 96% 100%, rgba(15, 52, 160, 0.72) 0%, transparent 72%),
-      linear-gradient(145deg, rgba(67, 137, 255, 0.76) 0%, rgba(31, 94, 232, 0.78) 48%, rgba(18, 62, 186, 0.86) 100%);
-    --rmm-glass-button-shadow:
-      inset 0 1.5px 2px rgba(255, 255, 255, 0.9),
-      inset 0 4px 8px rgba(255, 255, 255, 0.13),
-      inset 0 -4px 8px rgba(7, 35, 122, 0.34),
-      inset 3px 0 6px rgba(191, 219, 254, 0.2),
-      inset -3px 0 6px rgba(7, 35, 122, 0.18),
-      0 10px 22px rgba(30, 64, 175, 0.25),
-      0 2px 4px rgba(15, 23, 42, 0.14);
-    border: 0 solid rgba(219, 234, 254, 0.78) !important;
-    border-radius: 8px !important;
-    background: var(--rmm-glass-button-surface) !important;
-    box-shadow: var(--rmm-glass-button-shadow) !important;
-    color: #fff !important;
-    font-weight: 600 !important;
-    text-shadow: none !important;
-    filter: none !important;
-    -webkit-backdrop-filter: saturate(190%) contrast(112%) !important;
-    backdrop-filter: saturate(190%) contrast(112%) !important;
+/* Shared stationary liquid-glass body for white action controls. Semantic
+   coloured, destructive, selected, and sidebar controls retain their own
+   authoritative treatments. */
+body .app-shell :is(
+  .small-action,
+  .ghost-action,
+  .icon-button,
+  .text-action,
+  .secondary-button,
+  .module-tabs button,
+  .row-actions button,
+  .segment-actions button,
+  .posting-card-actions button,
+  .candidate-card-actions button,
+  .dialog-actions button,
+  .panel-heading button
+):not(.primary):not(.primary-button):not([data-action-tone]):not(.danger-action):not(.undo-decision-action):not(.candidate-stage-active):not(.active):not(.selected):not([aria-pressed="true"]):not(:disabled) {
+  border-color: rgba(203, 213, 225, 0.7) !important;
+  background:
+    radial-gradient(72% 48% at 18% -4%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.48) 46%, transparent 72%),
+    radial-gradient(52% 85% at 100% 115%, rgba(203, 213, 225, 0.11) 0%, transparent 70%),
+    linear-gradient(148deg, rgba(255, 255, 255, 0.9) 0%, rgba(250, 251, 253, 0.76) 52%, rgba(241, 245, 249, 0.68) 100%) !important;
+  color: #172033;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 1px 2px rgba(15, 23, 42, 0.08) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
+  backdrop-filter: blur(18px) saturate(165%);
+}
 
-    &:where(a, input) {
-      position: relative;
-      isolation: isolate;
-    }
+body .app-shell :is(
+  .small-action,
+  .ghost-action,
+  .icon-button,
+  .text-action,
+  .secondary-button,
+  .module-tabs button,
+  .row-actions button,
+  .segment-actions button,
+  .posting-card-actions button,
+  .candidate-card-actions button,
+  .dialog-actions button,
+  .panel-heading button
+):not(.primary):not(.primary-button):not([data-action-tone]):not(.danger-action):not(.undo-decision-action):not(.candidate-stage-active):not(.active):not(.selected):not([aria-pressed="true"]):not(:disabled)::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  inset: 2px 13% auto 7%;
+  width: auto;
+  height: 42%;
+  border-radius: 999px 999px 58% 46%;
+  background: linear-gradient(104deg, rgba(255,255,255,.82), rgba(255,255,255,.3) 54%, transparent 82%);
+  filter: blur(.55px);
+  opacity: .62;
+  transform: none;
+}
 
-    & > svg {
-      color: inherit !important;
-    }
-
-    &::before {
-      content: "" !important;
-      position: absolute !important;
-      z-index: 0 !important;
-      pointer-events: none;
-      inset: 2px !important;
-      width: auto !important;
-      height: auto !important;
-      border-radius: max(7px, 50%) !important;
-      background:
-        radial-gradient(28% 18% at 16% 3%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.2) 56%, transparent 100%),
-        radial-gradient(18% 30% at 82% 94%, rgba(147, 197, 253, 0.24), transparent 100%) !important;
-      filter: none !important;
-      opacity: 0.74 !important;
-      transform: none !important;
-      transition: opacity 180ms ease;
-    }
-
-    &::after {
-      content: none !important;
-    }
-
-    &:hover:not(:disabled, [aria-disabled="true"]),
-    &:focus-visible:not(:disabled, [aria-disabled="true"]) {
-      --rmm-glass-button-surface:
-        radial-gradient(42% 27% at 24% 1%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.2) 54%, transparent 100%),
-        radial-gradient(52% 76% at 94% 104%, rgba(15, 52, 160, 0.78) 0%, transparent 72%),
-        linear-gradient(145deg, rgba(80, 150, 255, 0.78) 0%, rgba(31, 94, 232, 0.8) 48%, rgba(18, 62, 186, 0.9) 100%);
-      --rmm-glass-button-shadow:
-        inset 0 2px 2px rgba(255, 255, 255, 0.94),
-        inset 0 -7px 12px rgba(15, 42, 115, 0.4),
-        inset 2px 0 4px rgba(219, 234, 254, 0.34),
-        0 12px 27px rgba(30, 64, 175, 0.34),
-        0 0 0 3px rgba(96, 165, 250, 0.2);
-      filter: brightness(1.025) saturate(1.05) !important;
-    }
-
-    &:hover:not(:disabled, [aria-disabled="true"])::before {
-      opacity: 0.86 !important;
-      transform: translate3d(2.5%, 1px, 0) scale(1.015) !important;
-    }
-
-    &:is([aria-pressed="true"], [aria-current]:not([aria-current="false"]), .active, .selected):not(:disabled) {
-      outline: 2px solid #94baff !important;
-      outline-offset: 2px !important;
-    }
-
-    &:focus-visible {
-      outline: 2px solid #1d4ed8 !important;
-      outline-offset: 3px !important;
-    }
-
-    &:active:not(:disabled, [aria-disabled="true"]) {
-      filter: brightness(0.94) !important;
-    }
-
-    &:is(:disabled, [aria-disabled="true"]) {
-      opacity: 0.55 !important;
-      cursor: not-allowed;
-      --rmm-glass-button-shadow: inset 0 1.5px 2px rgba(255, 255, 255, 0.8), 0 2px 5px rgba(30, 64, 175, 0.14);
-    }
-  }
+body .app-shell :is(
+  .small-action,
+  .ghost-action,
+  .icon-button,
+  .text-action,
+  .secondary-button,
+  .module-tabs button,
+  .row-actions button,
+  .segment-actions button,
+  .posting-card-actions button,
+  .candidate-card-actions button,
+  .dialog-actions button,
+  .panel-heading button
+):not(.primary):not(.primary-button):not([data-action-tone]):not(.danger-action):not(.undo-decision-action):not(.candidate-stage-active):not(.active):not(.selected):not([aria-pressed="true"]):hover:not(:disabled) {
+  border-color: rgba(148, 163, 184, 0.72) !important;
+  background:
+    radial-gradient(76% 52% at 22% -5%, rgba(255,255,255,1), rgba(255,255,255,.5) 45%, transparent 73%),
+    radial-gradient(54% 88% at 100% 115%, rgba(148,163,184,.13), transparent 70%),
+    linear-gradient(148deg, rgba(255,255,255,.96), rgba(248,250,252,.82) 52%, rgba(235,240,246,.74)) !important;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12) !important;
 }
 
 button:not(.nav-item):not(.sidebar button) {
@@ -228,11 +156,31 @@ button:not(.nav-item):not(.sidebar button)[aria-disabled="true"]::after {
   display: none;
 }
 
-/* The unread count stays visible at the edge of the glass tile. */
+/* Notification controls have one visual authority: the tile is always white.
+   This intentionally overrides generic primary, selected, active and glass
+   button states without changing the red unread badge. */
 body button.icon-button.notification-button,
-body .client-site-header nav button.client-site-notification-button {
+body button.icon-button.notification-button:hover,
+body button.icon-button.notification-button:focus,
+body button.icon-button.notification-button:focus-visible,
+body button.icon-button.notification-button:active,
+body button.icon-button.notification-button[aria-expanded="true"],
+body .client-site-header nav button.client-site-notification-button,
+body .client-site-header nav button.client-site-notification-button:hover,
+body .client-site-header nav button.client-site-notification-button:focus,
+body .client-site-header nav button.client-site-notification-button:focus-visible,
+body .client-site-header nav button.client-site-notification-button:active {
   overflow: visible !important;
   z-index: 4;
+  border: 1px solid #d7e3f2 !important;
+  background-color: #ffffff !important;
+  background-image: none !important;
+  color: #2563eb !important;
+  filter: none !important;
+  box-shadow:
+    inset 0 1px 0 #ffffff,
+    0 7px 16px rgba(15, 23, 42, 0.1),
+    0 2px 4px rgba(15, 23, 42, 0.06) !important;
 }
 
 button.icon-button.notification-button > span {
@@ -291,6 +239,119 @@ button.icon-button.notification-button > span {
 [dir="rtl"] .client-portal-modal > span:first-of-type {
   padding-right: 0;
   padding-left: 56px;
+}
+
+/* Coloured controls use a denser, refractive glass body. The layered radial
+   highlights keep the colour saturated while making the surface feel fluid. */
+:is(.primary-button, .small-action.primary):not(:disabled) {
+  border-color: rgba(219, 234, 254, 0.78);
+  background:
+    radial-gradient(38% 24% at 18% 2%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.18) 54%, transparent 100%),
+    radial-gradient(48% 72% at 96% 100%, rgba(15, 52, 160, 0.72) 0%, transparent 72%),
+    linear-gradient(145deg, rgba(67, 137, 255, 0.76) 0%, rgba(31, 94, 232, 0.78) 48%, rgba(18, 62, 186, 0.86) 100%);
+  box-shadow:
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.9),
+    inset 0 4px 8px rgba(255, 255, 255, 0.13),
+    inset 0 -4px 8px rgba(7, 35, 122, 0.34),
+    inset 3px 0 6px rgba(191, 219, 254, 0.2),
+    inset -3px 0 6px rgba(7, 35, 122, 0.18),
+    0 10px 22px rgba(30, 64, 175, 0.25),
+    0 2px 4px rgba(15, 23, 42, 0.14);
+  color: #fff;
+  -webkit-backdrop-filter: saturate(190%) contrast(112%);
+  backdrop-filter: saturate(190%) contrast(112%);
+}
+
+:is(.primary-button, .small-action.primary, button.active, button.selected, button[aria-pressed="true"], button[aria-current]):not(.nav-item):not(.sidebar button)::before {
+  content: "";
+  position: absolute;
+  z-index: 0;
+  pointer-events: none;
+  inset: 2px;
+  width: auto;
+  height: auto;
+  border-radius: max(7px, calc(100% / 2));
+  background:
+    radial-gradient(28% 18% at 16% 3%, rgba(255, 255, 255, 0.82) 0%, rgba(255, 255, 255, 0.2) 56%, transparent 100%),
+    radial-gradient(18% 30% at 82% 94%, rgba(147, 197, 253, 0.24), transparent 100%);
+  filter: none;
+  opacity: 0.74;
+  transform: translate3d(0, 0, 0);
+  transition: opacity 280ms ease, transform 520ms cubic-bezier(0.22, 1, 0.36, 1), filter 280ms ease;
+}
+
+:is(.primary-button, .small-action.primary):hover:not(:disabled),
+:is(.primary-button, .small-action.primary):focus-visible:not(:disabled) {
+  border-color: rgba(219, 234, 254, 0.9);
+  background:
+    radial-gradient(42% 27% at 24% 1%, rgba(255, 255, 255, 0.9) 0%, rgba(255, 255, 255, 0.2) 54%, transparent 100%),
+    radial-gradient(52% 76% at 94% 104%, rgba(15, 52, 160, 0.78) 0%, transparent 72%),
+    linear-gradient(145deg, rgba(80, 150, 255, 0.78) 0%, rgba(31, 94, 232, 0.8) 48%, rgba(18, 62, 186, 0.9) 100%);
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.94),
+    inset 0 -7px 12px rgba(15, 42, 115, 0.4),
+    inset 2px 0 4px rgba(219, 234, 254, 0.34),
+    0 12px 27px rgba(30, 64, 175, 0.34),
+    0 0 0 3px rgba(96, 165, 250, 0.2);
+}
+
+:is(.primary-button, .small-action.primary):not(:disabled)::after {
+  background: linear-gradient(
+    108deg,
+    transparent 12%,
+    rgba(255, 255, 255, 0.04) 29%,
+    rgba(255, 255, 255, 0.28) 43%,
+    rgba(255, 255, 255, 0.08) 58%,
+    transparent 78%
+  );
+  filter: blur(0.45px);
+  opacity: 0.38;
+}
+
+:is(.primary-button, .small-action.primary):hover:not(:disabled)::after,
+:is(.primary-button, .small-action.primary):focus-visible:not(:disabled)::after {
+  opacity: 0.58;
+}
+
+:is(.primary-button, .small-action.primary, button.active, button.selected, button[aria-pressed="true"], button[aria-current]):not(.nav-item):not(.sidebar button):hover::before {
+  width: auto;
+  opacity: 0.86;
+  filter: blur(0);
+  transform: translate3d(2.5%, 1px, 0) scale(1.015);
+}
+
+/* Approval undo controls are semantic state actions, not white secondary
+   buttons. This file loads after the module styles, so keep the final cascade
+   authoritative for normal, hover, focus and short busy/disabled states. */
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]),
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]):hover,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]):focus-visible,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]):disabled {
+  color: #fff !important;
+  background:
+    radial-gradient(72% 48% at 18% -5%, rgba(255,255,255,.62), rgba(255,255,255,.12) 48%, transparent 72%),
+    linear-gradient(145deg, #4ade80 0%, #16a368 52%, #087248 100%) !important;
+  border-color: rgba(52, 211, 153, .76) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255,255,255,.56),
+    inset 0 -5px 10px rgba(4,86,55,.2),
+    0 8px 18px rgba(5,150,105,.22) !important;
+  opacity: 1 !important;
+  text-shadow: 0 1px 1px rgba(4,78,50,.22) !important;
+}
+
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]).danger,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]).danger:hover,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]).danger:focus-visible,
+body .app-shell .dm-approval-inline-actions button.undo-decision-action:not([data-action-tone]).danger:disabled {
+  background:
+    radial-gradient(72% 48% at 18% -5%, rgba(255,255,255,.58), rgba(255,255,255,.1) 48%, transparent 72%),
+    linear-gradient(145deg, #fb7185 0%, #dc2626 54%, #991b1b 100%) !important;
+  border-color: rgba(248, 113, 113, .76) !important;
+  box-shadow:
+    inset 0 1.5px 1px rgba(255,255,255,.5),
+    inset 0 -5px 10px rgba(127,29,29,.2),
+    0 8px 18px rgba(220,38,38,.2) !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
