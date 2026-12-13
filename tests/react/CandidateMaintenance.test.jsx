@@ -29,15 +29,16 @@ function renderProfile(props = {}) {
 }
 
 describe("Candidate actions", () => {
-  it("shows a single action on the directory card", () => {
+  it("keeps application actions collapsed beside View profile", () => {
     const navigate = vi.fn();
     render(<Candidates data={{ candidates: [candidate] }} role="Recruiter" onNavigate={navigate} />);
     const card = screen.getByText("Sample Candidate").closest("article");
     const buttons = within(card).getAllByRole("button");
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0]).toHaveAccessibleName("View profile");
+    expect(buttons).toHaveLength(2);
+    expect(within(card).getByRole("button", { name: "Applications" })).toHaveAttribute("aria-expanded", "false");
+    expect(within(card).queryByRole("button", { name: "Manage application" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Archived candidates" })).toBeNull();
-    fireEvent.click(buttons[0]);
+    fireEvent.click(within(card).getByRole("button", { name: "View profile" }));
     expect(navigate).toHaveBeenCalledWith("/app/candidates/11");
   });
 
@@ -109,9 +110,10 @@ describe("Candidate actions", () => {
 
   it("removes only the selected accessible requisition link", async () => {
     vi.mocked(api).mockResolvedValue({});
-    renderProfile();
-    const application = screen.getByText("REQ-32 - Engineer").closest("article");
-    const restricted = screen.getByText("REQ-33 - Restricted role").closest("article");
+    render(<Candidates data={{ candidates: [candidate] }} role="Recruiter" onCandidateChanged={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Applications" }));
+    const application = screen.getByText("REQ-32 · Engineer").closest("li");
+    const restricted = screen.getByText("REQ-33 · Restricted role").closest("li");
     expect(within(restricted).queryByRole("button", { name: "Manage application" })).toBeNull();
     fireEvent.click(within(application).getByRole("button", { name: "Manage application" }));
     await within(application).findByLabelText("Next recruitment step");
@@ -128,8 +130,9 @@ describe("Candidate actions", () => {
 
   it("queues phone screening from the application the recruiter selected", async () => {
     vi.mocked(api).mockResolvedValue({});
-    renderProfile();
-    const application = screen.getByText("REQ-32 - Engineer").closest("article");
+    render(<Candidates data={{ candidates: [candidate] }} role="Recruiter" onCandidateChanged={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Applications" }));
+    const application = screen.getByText("REQ-32 · Engineer").closest("li");
     fireEvent.click(within(application).getByRole("button", { name: "Manage application" }));
     fireEvent.change(await within(application).findByLabelText("Next recruitment step"), { target: { value: "ai_call" } });
     fireEvent.click(within(application).getByRole("button", { name: "Continue" }));
@@ -139,18 +142,35 @@ describe("Candidate actions", () => {
     });
   });
 
-  it("offers attachment on an unassigned profile and shows approved requisitions", () => {
-    renderProfile({
-      data: { type: "candidate", record: { ...candidate, applications: [] } },
-      requisitions: [
+  it("attaches an approved requisition directly from the directory card", async () => {
+    const unassigned = { ...candidate, applications: [] };
+    const attach = vi.fn();
+    const refresh = vi.fn();
+    render(<Candidates data={{ candidates: [unassigned] }} role="Recruiter" onAttachCandidate={attach}
+      onCandidateChanged={refresh} requisitions={[
         { id: 31, status: "Open", req_code: "REQ-31", title: "Analyst" },
         { id: 32, status: "Draft", req_code: "REQ-32", title: "Engineer" }
-      ]
-    });
+      ]} />);
     fireEvent.click(screen.getByRole("button", { name: "Attach requisition" }));
-    const select = screen.getByLabelText("Requisition to attach");
+    const select = screen.getByLabelText("Requisition");
     expect(within(select).getByRole("option", { name: /REQ-31/ })).toBeVisible();
     expect(within(select).queryByRole("option", { name: /REQ-32/ })).toBeNull();
+    fireEvent.change(select, { target: { value: "31" } });
+    fireEvent.click(screen.getByRole("button", { name: "Attach candidate" }));
+    expect(await screen.findByText("Candidate attached to the requisition.")).toBeVisible();
+    expect(attach).toHaveBeenCalledWith(unassigned, 31);
+    expect(refresh).toHaveBeenCalledWith(candidate.id, undefined);
+  });
+
+  it("keeps operational application controls on the directory and history on archived profiles", () => {
+    const profile = renderProfile();
+    expect(screen.queryByRole("heading", { name: "Applications", exact: true })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Attach requisition" })).toBeNull();
+    profile.unmount();
+    renderProfile({ data: { type: "candidate", record: { ...candidate, directory_archived_at: "2026-12-10T10:20:00Z" } }, role: "Admin" });
+    expect(screen.getByRole("heading", { name: "Application history" })).toBeVisible();
+    expect(screen.getByText("REQ-31 - Analyst")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Manage application" })).toBeNull();
   });
 
   it("lets an administrator find and restore a candidate from the archive", async () => {
@@ -190,7 +210,6 @@ describe("Candidate actions", () => {
     expect(api).toHaveBeenCalledExactlyOnceWith("/api/candidates/11/directory-status", {
       method: "PATCH", body: JSON.stringify({ archived: true })
     });
-    expect(screen.getByText("REQ-31 - Analyst")).toBeVisible();
   });
 
   it("filters available profiles and adds the selected result directly", async () => {

@@ -3102,7 +3102,7 @@ export default function App() {
     const moduleKeys = ["candidates", "pipeline", "requisitions"];
     if (queuePath) moduleKeys.push(queuePath.slice("/app/".length));
     await Promise.all([
-      refreshCandidateRecord(candidateId),
+      ...(routeState.detailType === "candidate" ? [refreshCandidateRecord(candidateId)] : []),
       loadBootstrap(),
       ...moduleKeys.map((moduleKey) => loadModuleData(moduleKey, { force: true }))
     ]);
@@ -3480,6 +3480,13 @@ export default function App() {
           role={role}
           search={search}
           onNavigate={navigateForRole}
+          requisitions={bootstrap?.requisitions || []}
+          onAttachCandidate={(candidate, requisitionId) => api(`/api/requisitions/${requisitionId}/applications`, {
+            method: "POST",
+            body: JSON.stringify({ candidate_id: candidate.id, stage: "Applied", source: candidate.source || "Talent Pool" })
+          })}
+          onCandidateChanged={refreshCandidateWorkspace}
+          onApplicationTransition={advancePipelineApplication}
           onCandidateCreated={async () => {
             await loadBootstrap();
             await loadModuleData("candidates");
@@ -3836,11 +3843,6 @@ export default function App() {
                   onNavigate={navigateForRole}
                   onApplicationTransition={advancePipelineApplication}
                   onOfferSignature={sendOfferSignature}
-                  requisitions={bootstrap?.requisitions || []}
-                  onAttachCandidate={(candidate, requisitionId) => api(`/api/requisitions/${requisitionId}/applications`, {
-                    method: "POST",
-                    body: JSON.stringify({ candidate_id: candidate.id, stage: "Applied", source: candidate.source || "Talent Pool" })
-                  })}
                   onCandidateChanged={refreshCandidateWorkspace}
                   onEditRequisition={openEditRequisitionDialog}
                   onRepostRequisition={repostRequisition}

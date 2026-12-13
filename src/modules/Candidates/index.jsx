@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { Archive, BriefcaseBusiness, Database, FileUp, Link2, Loader2, Plus, Search, ShieldCheck, SlidersHorizontal, Sparkles, UserRound, Users, X } from "lucide-react";
 import { z } from "zod";
 import ArchivedCandidates from "./ArchivedCandidates.jsx";
+import CandidateDirectoryApplications from "./CandidateDirectoryApplications.jsx";
 import EmptyModule from "../../components/Common/EmptyModule.jsx";
 import { liveCandidateApplications } from "./candidateApplications.js";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
@@ -439,13 +440,14 @@ export function CandidateIntakeForm({ onClose, onCreated, profileMode = false })
   );
 }
 
-function CandidateDirectoryCard({ candidate, onSelect, bulkSelected, onBulkSelect }) {
+function CandidateDirectoryCard({ candidate, onSelect, bulkSelected, onBulkSelect, applicationActions }) {
+  const applicationsId = useId();
+  const [applicationsOpen, setApplicationsOpen] = useState(false);
   const liveApplications = liveCandidateApplications(candidate);
   const primaryApp = liveApplications[0];
   const workflowControl = candidate.workflow_control || {};
-  const nextStep = workflowControl.can_act === false
-    ? workflowControl.reason
-    : primaryApp ? "Review the application and choose its next step." : "Review the profile and attach an approved requisition.";
+  const canAttach = !primaryApp && workflowControl.can_act !== false && applicationActions.requisitions.length > 0;
+  const showApplications = canAttach || Boolean(candidate.applications?.length);
   return (
     <article className="candidate-directory-card">
       {onBulkSelect && <label className="candidate-bulk-check"><input type="checkbox" checked={bulkSelected} onChange={(event) => onBulkSelect(candidate.id, event.target.checked)} /> Select</label>}
@@ -481,9 +483,23 @@ function CandidateDirectoryCard({ candidate, onSelect, bulkSelected, onBulkSelec
         </div>
       </div>
       <div className="candidate-card-actions">
-        {nextStep && <span className="muted-copy">{nextStep}</span>}
-        <button className="small-action ghost-action" type="button" onClick={() => onSelect(candidate.id)}>View profile</button>
+        {workflowControl.can_act === false && workflowControl.reason && <span className="muted-copy">{workflowControl.reason}</span>}
+        <div className="candidate-card-action-buttons">
+          {showApplications && (
+            <button className="small-action ghost-action" type="button" aria-expanded={applicationsOpen}
+              aria-controls={applicationsOpen ? applicationsId : undefined}
+              onClick={() => setApplicationsOpen((open) => !open)}>
+              <BriefcaseBusiness size={14} aria-hidden="true" />
+              {applicationsOpen ? "Hide applications" : canAttach ? "Attach requisition" : "Applications"}
+            </button>
+          )}
+          <button className="small-action ghost-action" type="button" onClick={() => onSelect(candidate.id)}>View profile</button>
+        </div>
       </div>
+      {applicationsOpen && (
+        <CandidateDirectoryApplications id={applicationsId} candidate={candidate}
+          {...applicationActions} onClose={() => setApplicationsOpen(false)} />
+      )}
     </article>
   );
 }
@@ -786,7 +802,7 @@ function CandidatesModule({ data, loading, role, search }) {
   );
 }
 
-export default function CandidatesModuleInteractive({ data, loading, role, search, onNavigate, onCandidateCreated, intelligencePanel, addingCandidate }) {
+export default function CandidatesModuleInteractive({ data, loading, role, search, onNavigate, onCandidateCreated, intelligencePanel, addingCandidate, requisitions = [], onAttachCandidate, onCandidateChanged, onApplicationTransition }) {
   const [filters, setFilters] = useState(defaultCandidateFilters);
   const [selectedCandidateIds, setSelectedCandidateIds] = useState(() => new Set());
   const [bulkBusy, setBulkBusy] = useState(false);
@@ -798,6 +814,13 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
     () => allCandidates.filter((candidate) => matchesCandidateFilters(candidate, filters, search)),
     [allCandidates, filters, search]
   );
+  const applicationActions = {
+    requisitions: requisitions.filter((requisition) => ["Open", "Approved", "Approved for Recruitment"].includes(requisition.status)),
+    onAttach: onAttachCandidate,
+    onChanged: onCandidateChanged,
+    onApplicationTransition,
+    onNavigate
+  };
   async function applyBulkAvailability(availability) {
     if (!selectedCandidateIds.size) return;
     setBulkBusy(true);
@@ -889,6 +912,7 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
                 <CandidateDirectoryCard
                   key={candidate.id}
                   candidate={candidate}
+                  applicationActions={applicationActions}
                   onSelect={(candidateId) => onNavigate?.(`/app/candidates/${candidateId}`)}
                   bulkSelected={selectedCandidateIds.has(candidate.id)}
                   onBulkSelect={(candidateId, checked) => setSelectedCandidateIds((current) => { const next = new Set(current); if (checked) next.add(candidateId); else next.delete(candidateId); return next; })}

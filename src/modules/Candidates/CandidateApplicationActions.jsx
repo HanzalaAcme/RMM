@@ -1,25 +1,19 @@
 import { useState } from "react";
-import { BriefcaseBusiness, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { api } from "../../services/api.js";
 
-export function CandidateRequisitionAttach({ candidate, requisitions, onAttach }) {
-  const [open, setOpen] = useState(false);
+export function CandidateRequisitionAttach({ requisitions, onAttach, onCancel }) {
   const [requisitionId, setRequisitionId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const available = (requisitions || []).filter((requisition) =>
-    ["Open", "Approved", "Approved for Recruitment"].includes(requisition.status)
-  );
 
-  if (!available.length) return null;
-
-  async function attach() {
-    if (!requisitionId) return;
+  async function attach(event) {
+    event.preventDefault();
+    if (!requisitionId || busy) return;
     setBusy(true);
     setError("");
     try {
-      await onAttach?.(candidate, Number(requisitionId));
-      setOpen(false);
+      await onAttach(Number(requisitionId));
       setRequisitionId("");
     } catch (attachError) {
       setError(attachError.message || "Candidate could not be attached to this requisition.");
@@ -28,19 +22,24 @@ export function CandidateRequisitionAttach({ candidate, requisitions, onAttach }
     }
   }
 
-  return <div className="candidate-requisition-attach">
-    <button className="small-action ghost-action" type="button" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
-      <BriefcaseBusiness size={14} /> Attach requisition
-    </button>
-    {open && <div className="candidate-attach-menu">
-      <select aria-label="Requisition to attach" value={requisitionId} onChange={(event) => setRequisitionId(event.target.value)} disabled={busy}>
-        <option value="">Select a requisition</option>
-        {available.map((requisition) => <option key={requisition.id} value={requisition.id}>{requisition.req_code} — {requisition.title} — {requisition.department || requisition.country || "Open"}</option>)}
-      </select>
-      {error && <small className="candidate-move-error" role="alert">{error}</small>}
-      <div className="candidate-attach-actions"><button className="small-action" type="button" onClick={attach} disabled={!requisitionId || busy}>{busy ? <><Loader2 className="spin" size={14} /> Attaching…</> : "Attach candidate"}</button><button className="small-action ghost-action" type="button" onClick={() => setOpen(false)} disabled={busy}>Cancel</button></div>
-    </div>}
-  </div>;
+  return (
+    <form className="candidate-card-requisition-form" onSubmit={attach}>
+      <label>
+        <span>Requisition</span>
+        <select value={requisitionId} onChange={(event) => setRequisitionId(event.target.value)} disabled={busy}>
+          <option value="">Select an approved requisition</option>
+          {requisitions.map((requisition) => (
+            <option key={requisition.id} value={requisition.id}>{requisition.req_code} — {requisition.title}</option>
+          ))}
+        </select>
+      </label>
+      <button className="small-action primary-button" type="submit" disabled={!requisitionId || busy}>
+        {busy ? <><Loader2 className="spin" size={14} /> Attaching…</> : "Attach candidate"}
+      </button>
+      <button className="small-action ghost-action" type="button" onClick={onCancel} disabled={busy}>Cancel</button>
+      {error && <p className="candidate-move-error" role="alert">{error}</p>}
+    </form>
+  );
 }
 
 export function CandidateApplicationActions({ application, canAdvance, onApplicationTransition, onRemove, onQueued }) {

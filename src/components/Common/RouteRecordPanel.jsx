@@ -19,10 +19,9 @@ import {
   UserRound,
   X
 } from "lucide-react";
-import { CandidateApplicationActions, CandidateRequisitionAttach } from "../../modules/Candidates/CandidateApplicationActions.jsx";
 import { candidateProfileValues } from "../../modules/Candidates/CandidateProfileFields.jsx";
 import CandidateMaintenanceDialog from "../../modules/Candidates/CandidateMaintenanceDialog.jsx";
-import { liveCandidateApplications, removableCandidateApplications } from "../../modules/Candidates/candidateApplications.js";
+import { liveCandidateApplications } from "../../modules/Candidates/candidateApplications.js";
 import StatusPill from "./StatusPill.jsx";
 import RequirementPacket from "./RequirementPacket.jsx";
 import { LoadingState } from "./LoadingState.jsx";
@@ -603,28 +602,24 @@ function buildCvOverview({ candidate = {}, applications = [], matchedSkills = []
   };
 }
 
-function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, onAttachCandidate, onCandidateChanged, onApplicationTransition }) {
+function CandidateRouteProfile({ data, role, onClose, onCandidateChanged }) {
   const candidate = data.record;
   const [maintenance, setMaintenance] = useState(null);
   const [feedback, setFeedback] = useState(null);
   const applications = candidate.applications || [];
   const activeApplications = liveCandidateApplications(candidate);
-  const openIds = new Set(activeApplications.map((app) => app.id));
-  const removableIds = new Set(removableCandidateApplications(candidate).map((app) => app.id));
   const detailsById = new Map((candidate.applications_detail || []).map((app) => [String(app.id), app]));
   const bestApplication = [...detailsById.values(), ...applications].sort((a, b) => Number(b.score || 0) - Number(a.score || 0))[0] || null;
-  const workflowLocked = Boolean(candidate.directory_archived_at) || candidate.workflow_control?.can_act === false;
   const canEdit = ["Admin", "TA Lead", "Recruiter"].includes(role);
   const canManageDirectory = ["Admin", "TA Lead"].includes(role);
   const archived = Boolean(candidate.directory_archived_at);
-  const canAttach = !archived && !workflowLocked && !activeApplications.length;
 
-  async function refreshAfterSave(update) {
-    setFeedback(update);
+  async function refreshAfterSave(message) {
+    setFeedback(message);
     try {
-      await onCandidateChanged(candidate.id, update.path);
+      await onCandidateChanged(candidate.id);
     } catch {
-      setFeedback({ ...update, message: update.message + " Refresh the profile to see the changes." });
+      setFeedback(message + " Refresh the profile to see the changes.");
     }
   }
 
@@ -684,17 +679,16 @@ function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, 
         <CandidateMaintenanceDialog
           candidate={candidate}
           action={maintenance.action}
-          application={maintenance.application}
           onClose={() => setMaintenance(null)}
           onSaved={(message) => {
             setMaintenance(null);
-            refreshAfterSave({ message });
+            refreshAfterSave(message);
           }}
         />
       )}
       {feedback && (
         <div className="success-banner" role="status">
-          {feedback.message} {feedback.path && <button className="small-action ghost-action" type="button" onClick={() => onNavigate(feedback.path)}>{feedback.label}</button>}
+          {feedback}
         </div>
       )}
 
@@ -728,44 +722,23 @@ function CandidateRouteProfile({ data, role, requisitions, onClose, onNavigate, 
         </div>}
       </section>
 
-      <section className="mini-section">
-        <div className="mini-heading"><h3>Applications</h3><span>{activeApplications.length} active</span></div>
-        {workflowLocked && !archived && candidate.workflow_control?.reason && <p className="muted-copy">{candidate.workflow_control.reason}</p>}
-        <div className="route-card-list">
-          {applications.map((application) => {
-            const detail = detailsById.get(String(application.id));
-            const canAdvance = !workflowLocked && openIds.has(application.id) && application.can_act !== false;
-            const canRemove = !archived && removableIds.has(application.id);
-            return (
+      {archived && applications.length > 0 && (
+        <section className="mini-section">
+          <div className="mini-heading"><h3>Application history</h3></div>
+          <div className="route-card-list">
+            {applications.map((application) => (
               <article className="route-application-card" key={application.id}>
                 <div className="candidate-score">{application.score ?? "NA"}</div>
                 <div>
                   <strong>{application.req_code} - {application.requisition_title}</strong>
                   <span>{application.stage} - {application.status} - submitted {formatDate(application.submitted_at)}</span>
-                  <TagRow items={(detail?.matched_skills || []).slice(0, 6)} empty="No matched skills stored" />
-                  <CandidateApplicationActions
-                    key={`${application.stage}:${application.status}`}
-                    application={application}
-                    canAdvance={canAdvance}
-                    onApplicationTransition={onApplicationTransition}
-                    onRemove={canRemove ? () => setMaintenance({ action: "detach", application }) : undefined}
-                    onQueued={refreshAfterSave}
-                  />
+                  <TagRow items={(detailsById.get(String(application.id))?.matched_skills || []).slice(0, 6)} empty="No matched skills stored" />
                 </div>
               </article>
-            );
-          })}
-          {!applications.length && <p className="muted-copy">No applications are tied to this candidate yet.</p>}
-          {canAttach && <CandidateRequisitionAttach
-            candidate={candidate}
-            requisitions={requisitions}
-            onAttach={async (record, requisitionId) => {
-              await onAttachCandidate(record, requisitionId);
-              await refreshAfterSave({ message: "Candidate attached to the requisition." });
-            }}
-          />}
-        </div>
-      </section>
+            ))}
+          </div>
+        </section>
+      )}
 
       <div className="candidate-route-grid">
         <section className="mini-section">
@@ -1343,7 +1316,7 @@ function OfferSignatureRouteProfile({ data, onClose, onOfferSignature }) {
   );
 }
 
-export default function RouteRecordPanel({ data, loading, onClose, fullPage = false, role = "", onNavigate, onApplicationTransition, onOfferSignature, onEditRequisition, onRepostRequisition, requisitions, onAttachCandidate, onCandidateChanged }) {
+export default function RouteRecordPanel({ data, loading, onClose, fullPage = false, role = "", onNavigate, onApplicationTransition, onOfferSignature, onEditRequisition, onRepostRequisition, onCandidateChanged }) {
   if (loading) {
     return <section className="panel route-record-panel"><LoadingState copy="Loading record detail" /></section>;
   }
@@ -1360,7 +1333,7 @@ export default function RouteRecordPanel({ data, loading, onClose, fullPage = fa
     );
   }
   if (data.type === "candidate") return <CandidateRouteProfile key={data.record.id} {...{
-    data, role, requisitions, onClose, onNavigate, onAttachCandidate, onCandidateChanged, onApplicationTransition
+    data, role, onClose, onCandidateChanged
   }} />;
   if (data.type === "service_requirement") return <ServiceRequirementRouteProfile data={data} onClose={onClose} onNavigate={onNavigate} />;
   if (data.type === "application") {
