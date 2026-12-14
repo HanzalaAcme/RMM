@@ -131,7 +131,13 @@
 .rq-queue-card[data-open="true"] .rq-queue-status { color: #14583f; background: #dff4e9; }
 .rq-queue-card[data-open="true"][data-selected="true"] .rq-queue-next { background: #edf8f3; }
 .rq-queue-decisions > button { min-height: 2.5rem; }
-.rq-detail-approval { border: 1px solid #d2e1fa !important; background: #f3f7ff !important; }
+.mini-section.rq-detail-approval {
+  margin-block-start: var(--space-3);
+  padding: clamp(.875rem, 2vw, 1.25rem);
+  border: 1px solid #d2e1fa !important;
+  border-radius: var(--radius-lg);
+  background: #f3f7ff !important;
+}
 
 .rq-open-next {
   display: flex;
