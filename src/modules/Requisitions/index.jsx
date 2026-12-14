@@ -105,7 +105,7 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, fil
                       <strong id={titleId}>{req.title}</strong>
                       <small>{[req.department, [req.city, req.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</small>
                     </span>
-                    <span className="rq-queue-review-label">{showOpen ? "View requisition" : "Review requisition"} <ArrowRight size={16} aria-hidden="true" /></span>
+                    <span className="rq-queue-review-label primary-button">{showOpen ? "View requisition" : "Review requisition"} <ArrowRight size={16} aria-hidden="true" /></span>
                   </a>
                   <div className="rq-queue-next">
                     <div className="rq-queue-state">

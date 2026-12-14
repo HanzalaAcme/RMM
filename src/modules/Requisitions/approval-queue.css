@@ -107,12 +107,10 @@
   min-height: 2.75rem;
   padding: .55rem .85rem;
   border-radius: .55rem;
-  background: #2156bd;
   color: #fff;
   font-weight: 700;
 }
 
-.rq-queue-review:hover .rq-queue-review-label { background: #174698; }
 .rq-queue-review-label svg { flex: none; }
 
 .rq-queue-next {
