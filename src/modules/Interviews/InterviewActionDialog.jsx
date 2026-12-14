@@ -18,7 +18,7 @@ export default function InterviewActionDialog({ kind, interview, onClose, onSubm
   const dialog = useRef(null);
   const rescheduling = kind === "reschedule";
   const scheduling = kind === "schedule" || rescheduling;
-  const start = interview ? new Date(interview.scheduled_start) : new Date(Date.now() + 86_400_000);
+  const start = interview?.scheduled_start ? new Date(interview.scheduled_start) : new Date(Date.now() + 86_400_000);
   const duration = interview ? Math.round((Date.parse(interview.scheduled_end) - start.getTime()) / 60_000) : 60;
   const localTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [form, setForm] = useState(() => ({

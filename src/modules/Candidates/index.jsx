@@ -477,13 +477,13 @@ function CandidateDirectoryCard({ candidate, onSelect, applicationActions }) {
             <small title={candidate.email || undefined}>{candidate.email || "No email on profile"}</small>
           </div>
           <div>
+            <span>Phone</span>
+            <strong>{candidate.phone || "Not available"}</strong>
+          </div>
+          <div>
             <span>Applications</span>
             <strong>{liveApplications.length}</strong>
             <small>{primaryApp?.req_code || "No active application"}</small>
-          </div>
-          <div>
-            <span>Last activity</span>
-            <strong>{formatDate(candidate.last_activity_at)}</strong>
           </div>
         </div>
         <div className="tag-row candidate-card-tags">

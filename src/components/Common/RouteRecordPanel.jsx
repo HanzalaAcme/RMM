@@ -766,7 +766,7 @@ function CandidateRouteProfile({ data, role, onClose, onCandidateChanged }) {
                   rel="noreferrer"
                 >
                   <ExternalLink size={16} />
-                  View document
+                  {/\.docx?$/i.test(document.file_name || "") ? "Download Word file" : "View document"}
                 </a>
               </article>
             ))}

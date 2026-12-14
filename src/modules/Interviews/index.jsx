@@ -336,12 +336,14 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
     const haystack = `${priority.candidate_name} ${priority.req_code} ${priority.requisition_title} ${priority.priority_category} ${priority.recommended_action}`.toLowerCase();
     return haystack.includes(search.toLowerCase());
   });
-  const needsSchedulingPriorities = visiblePriorities.filter((priority) => (
+  const pipelineQueue = (data?.needs_scheduling || []).filter((row) => [row.candidate_name, row.req_code, row.requisition_title].join(" ").toLowerCase().includes(search.toLowerCase()));
+  const pipelineApplicationIds = new Set(pipelineQueue.map((row) => Number(row.application_id)));
+  const needsSchedulingPriorities = visiblePriorities.filter((priority) => !pipelineApplicationIds.has(Number(priority.application_id)) && (
     String(priority.current_interview_status || "").trim().toLowerCase() === "needs scheduling"
     || priority.recommended_action === "Schedule interview"
     || manualNeedsSchedulingIds.has(priority.application_id)
   ));
-  const needsSchedulingCount = needsSchedulingPriorities.length + noShowInterviews.length;
+  const needsSchedulingCount = pipelineQueue.length + needsSchedulingPriorities.length + noShowInterviews.length;
   const selectedSchedulingPriority = needsSchedulingPriorities.find((priority) => priority.application_id === selectedPriorityId) || needsSchedulingPriorities[0] || null;
 
   const tabMeta = {
@@ -620,7 +622,7 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
       <div className="module-tabs" role="tablist" aria-label="Interview views">
         {tabs.map((tab) => (
           <button className={cx(activeTab === tab && "active")} type="button" role="tab" aria-selected={activeTab === tab} key={tab} onClick={() => setActiveTab(tab)}>
-            {tab}
+            {tab}{tab === "Needs Scheduling" && pipelineQueue.length > 0 ? ` (${pipelineQueue.length})` : ""}
           </button>
         ))}
       </div>
@@ -733,6 +735,23 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
           />
         ) : (
           <>
+          {pipelineQueue.length > 0 && (
+            <div className="table-wrap priority-table-wrap">
+              <table className="priority-grid-table" aria-label="Interview-stage candidates awaiting scheduling">
+                <thead><tr><th>Candidate</th><th>Requisition</th><th>Status</th><th>Action</th></tr></thead>
+                <tbody>
+                  {pipelineQueue.map((candidate) => (
+                    <tr key={candidate.application_id}>
+                      <td><button type="button" className="record-link" onClick={() => onNavigate(`/app/candidates/${candidate.candidate_id}`)}>{candidate.candidate_name}</button></td>
+                      <td>{candidate.req_code}<span>{candidate.requisition_title}</span></td>
+                      <td><StatusPill value="Needs Scheduling" /></td>
+                      <td><button type="button" className="small-action" onClick={() => openAction("schedule", candidate)}>Schedule interview</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           {noShowInterviews.length > 0 && (
             <div className="table-wrap priority-table-wrap">
               <table className="priority-grid-table">
@@ -830,7 +849,9 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
             <CalendarClock size={24} aria-hidden="true" />
             <h3>{search ? "No matching interviews" : tabMeta[activeTab]?.emptyTitle || "No interviews available"}</h3>
             <p>{search ? "Try another search." : tabMeta[activeTab]?.emptyCopy}</p>
-            {activeTab === "L1 Scheduled Interviews" && scheduleButton("primary-button")}
+            {activeTab === "L1 Scheduled Interviews" && (pipelineQueue.length > 0
+              ? <button className="primary-button" type="button" onClick={() => setActiveTab("Needs Scheduling")}>View candidates awaiting scheduling ({pipelineQueue.length})</button>
+              : scheduleButton("primary-button"))}
           </div>
         ) : (
           <div className="table-wrap interview-table-wrap" role="region" aria-label="Interview records" tabIndex={0}>

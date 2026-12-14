@@ -178,6 +178,14 @@ try {
   const loginResponse = await postJson(baseUrl, "/api/auth/staff/dev-login", { email: "amina.hassan@acme.example" });
   assert.equal(loginResponse.status, 200, "dev admin login should succeed");
   const cookie = cookieHeader(loginResponse);
+  const originalStage = db.prepare("SELECT stage FROM applications WHERE id = ?").get(applicationId).stage;
+  db.prepare("UPDATE applications SET stage = ? WHERE id = ?").run("Interview", applicationId);
+  const queue = await fetch(`${baseUrl}/api/interviews`, { headers: { cookie } });
+  assert.equal(queue.status, 200);
+  const queuePayload = await queue.json();
+  assert.ok(queuePayload.needs_scheduling.some((row) => Number(row.application_id) === Number(applicationId)));
+  assert.ok(!queuePayload.interviews.some((row) => Number(row.application_id) === Number(applicationId)));
+  db.prepare("UPDATE applications SET stage = ? WHERE id = ?").run(originalStage, applicationId);
   assert.ok(cookie.includes("rmm_session="), "login should issue a staff session cookie");
 
   const collectorResponse = await postJson(baseUrl, `/api/requisitions/${requisitionId}/cv-collector-agent/run`, {}, cookie);

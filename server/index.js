@@ -2235,6 +2235,25 @@ function interviewRows(role = "Recruiter", { limit = 100, offset = 0, interviewI
   }));
 }
 
+function interviewsNeedingScheduling(role) {
+  const scope = interviewWorkflowScopeClause("r", role, "a");
+  return all(`
+    SELECT a.id AS application_id, c.id AS candidate_id, c.full_name AS candidate_name, r.req_code, p.title AS requisition_title
+    FROM applications a
+    JOIN candidates c ON c.id = a.candidate_id
+    JOIN requisitions r ON r.id = a.requisition_id
+    JOIN positions p ON p.id = r.position_id
+    WHERE a.tenant_id = ? AND r.tenant_id = ? AND a.stage = 'Interview' AND c.directory_archived_at IS NULL
+      AND a.status NOT IN ('Rejected', 'Closed', 'Withdrawn', 'Client Rejected', 'Removed', 'Hired', 'Joined')
+      ${scope.sql}
+      AND NOT EXISTS (
+        SELECT 1 FROM interviews i WHERE i.application_id = a.id
+          AND i.outcome NOT IN ('Cancelled', 'Draft', 'Pending', 'Needs Scheduling')
+      )
+    ORDER BY a.updated_at DESC, a.id DESC
+  `, tenantId(), tenantId(), ...scope.params);
+}
+
 function interviewSummary(role) {
   const scope = interviewWorkflowScopeClause("r", role, "a");
   return one(`
@@ -10153,7 +10172,7 @@ app.use("/api", createReportsRouter({
   json
 }));
 app.use("/api", createPipelineRouter({ requireStaff, requireRole, pipelineRows, roleFromReq, STAGES }));
-app.use("/api", createInterviewsRouter({ requireStaff, interviewRows, interviewSummary, roleFromReq }));
+app.use("/api", createInterviewsRouter({ requireStaff, interviewRows, interviewSummary, interviewsNeedingScheduling, roleFromReq }));
 app.use("/api", createOffersRouter({ requireStaff, offerRows, roleFromReq }));
 app.use("/api", createPreboardingRouter({ requireStaff, preboardingRows, roleFromReq }));
 app.use("/api", createAgenciesRouter({
@@ -10865,13 +10884,14 @@ app.get("/api/candidate-documents/:id/view", requireStaff, async (req, res) => {
     LIMIT 1
   `, tenantId(req), document.candidate_id, document.file_name);
   const storageRef = candidateDocumentStorageRef(document, metadata);
+  const isWord = /\.docx?$/i.test(document.file_name || "");
 
   if (storageRef) {
     try {
       const provider = documentProviderFor(storageRef.provider);
       const object = await provider.getObject({ storagePath: storageRef.storagePath });
-      res.setHeader("Content-Type", object.contentType || metadata?.file_type || contentTypeForDownload(document.file_name));
-      res.setHeader("Content-Disposition", `inline; filename="${safeDownloadName(document.file_name)}"`);
+      res.setHeader("Content-Type", isWord ? contentTypeForDownload(document.file_name) : object.contentType || metadata?.file_type || contentTypeForDownload(document.file_name));
+      res.setHeader("Content-Disposition", `${isWord ? "attachment" : "inline"}; filename="${safeDownloadName(document.file_name)}"`);
       if (object.contentLength) res.setHeader("Content-Length", String(object.contentLength));
       audit(req, "CandidateDocument", document.id, "viewed", null, {
         candidate_id: document.candidate_id,
@@ -10880,9 +10900,16 @@ app.get("/api/candidate-documents/:id/view", requireStaff, async (req, res) => {
       });
       return object.body.pipe(res);
     } catch (error) {
+      if (isWord && error.statusCode !== 404 && error.name !== "NoSuchKey") {
+        return res.status(503).json(apiError(req, "CANDIDATE_DOCUMENT_UNAVAILABLE", "The original Word file is temporarily unavailable. Try again shortly."));
+      }
       // Seeded demo documents may not have a backing binary. Fall through to a
       // readable evidence preview so the view action still gives useful context.
     }
+  }
+
+  if (isWord) {
+    return res.status(404).json(apiError(req, "CANDIDATE_DOCUMENT_FILE_MISSING", "The original Word file could not be found. Ask the recruiter to reattach it."));
   }
 
   const profile = parseJson(document.profile_json, {});
@@ -11314,6 +11341,7 @@ app.post("/api/interviews/:id/outcome", requireStaff, (req, res) => {
   res.json({
     interviews: interviewRows(roleFromReq(req)),
     summary: interviewSummary(roleFromReq(req)),
+    needs_scheduling: interviewsNeedingScheduling(roleFromReq(req)),
     pagination: { limit: 100, offset: 0, has_more: Boolean(interviewRows(roleFromReq(req), { limit: 1, offset: 100 }).length) },
     scheduling_policy: {
       provider: "Internal planner / EventBridge-ready scheduler",
