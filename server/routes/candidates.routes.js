@@ -466,9 +466,7 @@ export function createCandidatesRouter({
   router.get("/candidates", requireStaff, requireRole("Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager", "Recruiter", "Hiring Manager"), (req, res) => {
     const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 200);
     const offset = Math.max(Number(req.query.offset) || 0, 0);
-    const role = roleFromReq(req);
-    const directoryContactEmail = ["Divisional Manager", "Sales - Business Development Manager"].includes(role);
-    const candidates = candidateRows(role, { limit, offset, directoryContactEmail });
+    const candidates = candidateRows(roleFromReq(req), { limit, offset });
     res.json({
       candidates,
       pagination: { limit, offset, has_more: candidates.length === limit },

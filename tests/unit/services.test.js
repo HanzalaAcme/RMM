@@ -40,6 +40,20 @@ await assert.rejects(missingBlob.getObject({ storagePath: blobPath }), { statusC
 
 assert.equal(maskEmail("person@example.com"), "pe***@example.com");
 assert.equal(maskCandidateRecord({ email: "person@example.com", expected_ctc: 100 }, "Interviewer").expected_ctc, null);
+const staffContactFixture = { email: "person@example.com", phone: "1234567890", resume_blob_id: "private", expected_ctc: 100 };
+for (const role of ["Divisional Manager", "Sales - Business Development Manager"]) {
+  const record = maskCandidateRecord(staffContactFixture, role);
+  assert.equal(record.email, staffContactFixture.email);
+  assert.equal(record.phone, staffContactFixture.phone);
+  assert.equal(record.resume_blob_id, null);
+  assert.equal(record.expected_ctc, null);
+  const offer = maskOfferRecord({ candidate_email: record.email, candidate_phone: record.phone, letter_blob_id: "private" }, role);
+  assert.equal(offer.candidate_email, record.email);
+  assert.equal(offer.candidate_phone, record.phone);
+  assert.equal(offer.letter_blob_id, null);
+}
+assert.equal(maskCandidateRecord(staffContactFixture, "Client").email, "pe***@example.com");
+assert.equal(maskCandidateRecord(staffContactFixture, "Client").phone, "123****90");
 assert.equal(maskOfferRecord({ candidate_email: "person@example.com", base_amount: 100, allowances: { a: 1 }, benefits: { b: 1 } }, "Interviewer").base_amount, null);
 
 const recommendation = new HybridCandidateRecommendationEngine().score({

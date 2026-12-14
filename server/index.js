@@ -15,7 +15,7 @@ import { createAwsOutboxConsumer } from "./services/aws-outbox-consumer.service.
 import { SageMakerScoringProvider } from "./providers/ai/aws-ai.providers.js";
 import { scoreWithSageMaker } from "./services/ai/sagemaker-ranking.service.js";
 import { resolveRuntimeRole, runtimeRoleMiddleware } from "./runtime-role.js";
-import { canSeeCandidatePii, maskAuditPayload, maskCandidateRecord, maskEmail, maskOfferRecord, maskPhone } from "./services/pii-masking.service.js";
+import { canSeeCandidateContact, maskAuditPayload, maskCandidateRecord, maskEmail, maskOfferRecord, maskPhone } from "./services/pii-masking.service.js";
 import { providerReadiness } from "./services/provider-readiness.service.js";
 import { createTwilioNotificationProvider } from "./services/notification.service.js";
 import { ensureAiUsageTables, recordAiUsage } from "./ai/ai-usage.service.js";
@@ -2064,7 +2064,7 @@ const candidateDirectoryHandoffStatuses = [
   "Client Review"
 ];
 
-function candidateRows(role, { limit = 100, offset = 0, candidateId = null, includeArchived = false, directoryContactEmail = false } = {}) {
+function candidateRows(role, { limit = 100, offset = 0, candidateId = null, includeArchived = false } = {}) {
   update(db, "applications", {
     status: "Rejected",
     updated_at: nowIso()
@@ -2146,7 +2146,6 @@ function candidateRows(role, { limit = 100, offset = 0, candidateId = null, incl
         : primaryApplication?.screening_status || (liveApplications.length ? "Assigned" : "Available");
     return {
       ...candidateDto(candidate, role),
-      ...(directoryContactEmail ? { email: candidate.email_normalized } : {}),
       source: candidate.source,
       directory_archived_at: candidate.directory_archived_at,
       source_ref: candidate.source_ref,
@@ -2223,7 +2222,7 @@ function interviewRows(role = "Recruiter", { limit = 100, offset = 0, interviewI
   }
   return rows.map((interview) => ({
     ...interview,
-    candidate_email: canSeeCandidatePii(role) ? interview.candidate_email : maskEmail(interview.candidate_email),
+    candidate_email: canSeeCandidateContact(role) ? interview.candidate_email : maskEmail(interview.candidate_email),
     interviewers: namesByInterview.get(interview.id) || [],
     ...(interviewId === null ? {} : {
       feedback: all(`
@@ -2299,7 +2298,7 @@ function preboardingRows(role = "Recruiter", { historyCandidateId = null } = {})
     ORDER BY pt.due_date, pt.category
   `, tenantId(), ...(historyCandidateId === null ? [] : [historyCandidateId]), ...scope.params).map((task) => ({
     ...task,
-    candidate_email: canSeeCandidatePii(role) ? task.candidate_email : maskEmail(task.candidate_email),
+    candidate_email: canSeeCandidateContact(role) ? task.candidate_email : maskEmail(task.candidate_email),
     attachments: parseJson(task.attachments_json, [])
   }));
 }
@@ -2982,6 +2981,7 @@ function interviewSlotRecommendations() {
 }
 
 function aiScreeningAutomationQueue() {
+  const contactVisible = canSeeCandidateContact(requestRole());
   const rows = all(`
     SELECT a.id AS application_id, a.stage, a.score, a.status AS application_status, a.updated_at,
            c.id AS candidate_id, c.full_name AS candidate_name, c.email_normalized, c.phone_normalized, c.consent_flag,
@@ -3088,8 +3088,8 @@ function aiScreeningAutomationQueue() {
       application_id: row.application_id,
       candidate_id: row.candidate_id,
       candidate_name: row.candidate_name,
-      candidate_email: maskEmail(row.email_normalized),
-      candidate_phone: maskPhone(row.phone_normalized),
+      candidate_email: contactVisible ? row.email_normalized : maskEmail(row.email_normalized),
+      candidate_phone: contactVisible ? row.phone_normalized : maskPhone(row.phone_normalized),
       consent_granted: Boolean(row.consent_flag),
       req_code: row.req_code,
       title: row.requisition_title,
@@ -3113,8 +3113,8 @@ function aiScreeningAutomationQueue() {
         application_id: row.application_id,
         candidate_id: row.candidate_id,
         candidate_name: row.candidate_name,
-        candidate_email: maskEmail(row.email_normalized),
-        candidate_phone: maskPhone(row.phone_normalized),
+        candidate_email: contactVisible ? row.email_normalized : maskEmail(row.email_normalized),
+        candidate_phone: contactVisible ? row.phone_normalized : maskPhone(row.phone_normalized),
         consent_granted: Boolean(row.consent_flag),
         req_code: row.req_code,
         title: row.requisition_title,
@@ -3142,8 +3142,8 @@ function aiScreeningAutomationQueue() {
       application_id: row.application_id,
       candidate_id: row.candidate_id,
       candidate_name: row.candidate_name,
-      candidate_email: maskEmail(row.email_normalized),
-      candidate_phone: maskPhone(row.phone_normalized),
+      candidate_email: contactVisible ? row.email_normalized : maskEmail(row.email_normalized),
+      candidate_phone: contactVisible ? row.phone_normalized : maskPhone(row.phone_normalized),
       consent_granted: Boolean(row.consent_flag),
       req_code: row.req_code,
       title: row.title,

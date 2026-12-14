@@ -1,4 +1,5 @@
 const STAFF_PII_ROLES = new Set(["Admin", "TA Lead", "Recruiter", "Finance"]);
+const STAFF_CONTACT_ROLES = new Set([...STAFF_PII_ROLES, "Divisional Manager", "Sales - Business Development Manager"]);
 const COMPENSATION_ROLES = new Set(["Admin", "TA Lead", "Recruiter", "Finance"]);
 
 export function maskEmail(email) {
@@ -17,20 +18,24 @@ export function canSeeCandidatePii(role, { owner = false } = {}) {
   return owner || STAFF_PII_ROLES.has(role);
 }
 
+export function canSeeCandidateContact(role, { owner = false } = {}) {
+  return owner || STAFF_CONTACT_ROLES.has(role);
+}
+
 export function canSeeCompensation(role, { owner = false } = {}) {
   return owner || COMPENSATION_ROLES.has(role);
 }
 
 export function maskCandidateRecord(candidate, role, options = {}) {
-  const visible = canSeeCandidatePii(role, options);
+  const contactVisible = canSeeCandidateContact(role, options);
   const compensationVisible = canSeeCompensation(role, options);
   return {
     ...candidate,
-    email: visible ? candidate.email : maskEmail(candidate.email),
-    email_normalized: visible ? candidate.email_normalized : maskEmail(candidate.email_normalized),
-    phone: visible ? candidate.phone : maskPhone(candidate.phone),
-    phone_normalized: visible ? candidate.phone_normalized : maskPhone(candidate.phone_normalized),
-    resume_blob_id: visible ? candidate.resume_blob_id : null,
+    email: contactVisible ? candidate.email : maskEmail(candidate.email),
+    email_normalized: contactVisible ? candidate.email_normalized : maskEmail(candidate.email_normalized),
+    phone: contactVisible ? candidate.phone : maskPhone(candidate.phone),
+    phone_normalized: contactVisible ? candidate.phone_normalized : maskPhone(candidate.phone_normalized),
+    resume_blob_id: canSeeCandidatePii(role, options) ? candidate.resume_blob_id : null,
     current_ctc: compensationVisible ? candidate.current_ctc : null,
     expected_ctc: compensationVisible ? candidate.expected_ctc : null
   };
@@ -38,11 +43,11 @@ export function maskCandidateRecord(candidate, role, options = {}) {
 
 export function maskOfferRecord(offer, role) {
   const compensationVisible = canSeeCompensation(role);
-  const piiVisible = canSeeCandidatePii(role);
+  const contactVisible = canSeeCandidateContact(role);
   return {
     ...offer,
-    candidate_email: piiVisible ? offer.candidate_email : maskEmail(offer.candidate_email),
-    candidate_phone: piiVisible ? offer.candidate_phone : maskPhone(offer.candidate_phone),
+    candidate_email: contactVisible ? offer.candidate_email : maskEmail(offer.candidate_email),
+    candidate_phone: contactVisible ? offer.candidate_phone : maskPhone(offer.candidate_phone),
     base_amount: compensationVisible ? offer.base_amount : null,
     allowances: compensationVisible ? offer.allowances : {},
     allowances_json: compensationVisible ? offer.allowances_json : "{}",
@@ -50,7 +55,7 @@ export function maskOfferRecord(offer, role) {
     benefits_json: compensationVisible ? offer.benefits_json : "{}",
     variable_pay: compensationVisible ? offer.variable_pay : null,
     variance_percent: compensationVisible ? offer.variance_percent : null,
-    letter_blob_id: piiVisible ? offer.letter_blob_id : null
+    letter_blob_id: canSeeCandidatePii(role) ? offer.letter_blob_id : null
   };
 }
 
