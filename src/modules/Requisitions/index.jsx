@@ -107,15 +107,14 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, fil
                     </span>
                     <span className="rq-queue-review-label primary-button">{showOpen ? "View requisition" : "Review requisition"} <ArrowRight size={16} aria-hidden="true" /></span>
                   </a>
-                  <div className="rq-queue-next">
+                  {!showOpen && <div className="rq-queue-next">
                     <div className="rq-queue-state">
-                      <span className="rq-queue-status">{showOpen ? "Open" : hasDecision ? "Awaiting approval" : "Awaiting routing"}</span>
-                      {showOpen && req.id === feedback?.openedId && <span>Just approved</span>}
-                      {!showOpen && activeStep > 0 && <span>{stepCount ? `Step ${activeStep} of ${stepCount}` : `Step ${activeStep}`}</span>}
+                      <span className="rq-queue-status">{hasDecision ? "Awaiting approval" : "Awaiting routing"}</span>
+                      {activeStep > 0 && <span>{stepCount ? `Step ${activeStep} of ${stepCount}` : `Step ${activeStep}`}</span>}
                     </div>
                     <div className="rq-queue-owner">
-                      <span>{showOpen ? req.operational_owner_role || "Recruitment owner" : "Current approver"}</span>
-                      <strong>{showOpen ? req.operational_owner || req.service_assignment_recruiter || req.recruiter || "Unassigned" : approvalOwner(req)}</strong>
+                      <span>Current approver</span>
+                      <strong>{approvalOwner(req)}</strong>
                     </div>
                     {hasDecision && <div className="rq-queue-decisions" aria-label={`Approval actions for ${req.req_code}`}>
                       <button data-action-tone="approve" className="small-action" type="button" onClick={() => onApprovalDecision(req.id, "Approved")} disabled={Boolean(busyApproval)}>
@@ -127,6 +126,26 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, fil
                         Send back
                       </button>
                     </div>}
+                  </div>}
+                  <div className="rq-workbench-context">
+                    <div>
+                      <span>{req.operational_owner_role || "Recruiter owner"}</span>
+                      <strong>{req.operational_owner || req.service_assignment_recruiter || req.recruiter || "Unassigned"}</strong>
+                      {showOpen && <StatusPill value={req.status} />}
+                      {showOpen && req.id === feedback?.openedId && <small>Just approved</small>}
+                    </div>
+                    <div>
+                      <span>Hiring SLA</span>
+                      <StatusPill value={req.sla_health || "Not set"} />
+                      {req.days_open != null && <small>{req.days_open} days open</small>}
+                    </div>
+                    <details className="rq-workbench-pipeline">
+                      <summary>Pipeline and budget</summary>
+                      <dl>
+                        {stageOrder.map((stage) => <div key={stage}><dt>{stage}</dt><dd>{req.stage_counts?.[stage] || 0}</dd></div>)}
+                        <div><dt>Maximum budget</dt><dd>{formatMoney(req.budget_max, req.currency)}</dd></div>
+                      </dl>
+                    </details>
                   </div>
                 </article>
               );
