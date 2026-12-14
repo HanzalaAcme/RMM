@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, Bell, BriefcaseBusiness, Building2, CalendarDays, CheckCircle2, Clock, Eye, EyeOff, FileText, Linkedin, Loader2, LogIn, Mail, MapPin, Menu, MessageSquareMore, Phone, Send, ShieldCheck, UserCheck, Users, X } from "lucide-react";
+import { ArrowRight, Bell, BriefcaseBusiness, Building2, CalendarDays, CheckCircle2, Clock, Download, Eye, EyeOff, FileText, Linkedin, Loader2, LogIn, Mail, MapPin, Menu, MessageSquareMore, Phone, Send, ShieldCheck, UserCheck, Users, X } from "lucide-react";
 import { API_BASE, api } from "../../services/api.js";
 import StatusPill from "../../components/Common/StatusPill.jsx";
 import { canonicalPortalUrl, portalPaths, portalViewFromLocation } from "./routes.js";
@@ -41,21 +41,99 @@ function portalParams() {
   };
 }
 
-async function openClientResume(submissionId, candidateId, capability) {
-  const popup = window.open("about:blank", "_blank", "noopener,noreferrer");
-  const response = await fetch(`${API_BASE}/api/client-portal/submissions/${encodeURIComponent(submissionId)}/candidates/${encodeURIComponent(candidateId)}/resume`, {
-    credentials: "include",
-    cache: "no-store",
-    headers: { "X-Client-Portal-Token": capability }
-  });
-  if (!response.ok) {
-    if (popup) popup.close();
-    throw new Error("The candidate resume could not be opened.");
+const resumeActionLayout = { display: "flex", alignItems: "center", flexWrap: "wrap", gap: "0.5rem", marginBlock: "0.5rem" };
+const resumePreviewLayout = { width: "min(48rem, calc(100% - 1.5rem))", maxHeight: "calc(100dvh - 1.5rem)", padding: "1rem", border: "1px solid #d6e3f3", borderRadius: "1rem", overflowWrap: "anywhere" };
+
+function ClientResume({ submissionId, candidate, capability }) {
+  const dialog = useRef(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const [preview, setPreview] = useState(null);
+  const previewUrl = preview?.url;
+  useEffect(() => () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+  }, [previewUrl]);
+
+  const resume = candidate.resume;
+  const fileName = resume?.file_name || "Resume";
+  const isPdf = /\.pdf$/i.test(fileName);
+  const canPreview = /\.(pdf|docx|txt)$/i.test(fileName);
+
+  async function loadResume(download) {
+    const popup = !download && isPdf ? window.open("", "_blank") : null;
+    if (popup) popup.opener = null;
+    setPending(true);
+    setError("");
+    try {
+      const endpoint = `${API_BASE}/api/client-portal/submissions/${encodeURIComponent(submissionId)}/candidates/${encodeURIComponent(candidate.candidate_id)}/resume`;
+      const response = await fetch(download ? `${endpoint}?download=1` : endpoint, {
+        credentials: "include",
+        cache: "no-store",
+        headers: capability ? { "X-Client-Portal-Token": capability } : undefined
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        throw new Error(result?.error?.message || "The resume is unavailable. Please try again.");
+      }
+      if (download) {
+        const url = URL.createObjectURL(await response.blob());
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = fileName;
+        document.body.append(link);
+        link.click();
+        link.remove();
+        window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      } else {
+        const content = isPdf
+          ? { url: URL.createObjectURL(await response.blob()) }
+          : { text: await response.text() };
+        if (popup && !popup.closed) {
+          popup.location.replace(content.url);
+          window.setTimeout(() => URL.revokeObjectURL(content.url), 60_000);
+          return;
+        }
+        if (!dialog.current) {
+          if (content.url) URL.revokeObjectURL(content.url);
+          return;
+        }
+        setPreview(content);
+        dialog.current.showModal();
+      }
+    } catch (resumeError) {
+      popup?.close();
+      setError(resumeError.message);
+    } finally {
+      setPending(false);
+    }
   }
-  const objectUrl = URL.createObjectURL(await response.blob());
-  if (popup) popup.location.replace(objectUrl);
-  else window.open(objectUrl, "_blank", "noopener,noreferrer");
-  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+
+  return (
+    <div className="client-portal-text-panel compact">
+      <span>Resume</span>
+      {resume ? (
+        <>
+          <p>{fileName}</p>
+          <div style={resumeActionLayout} aria-busy={pending}>
+            {canPreview && <button className="client-site-primary" type="button" disabled={pending} onClick={() => loadResume(false)}><FileText size={17} /> View resume</button>}
+            <button className="client-site-secondary" type="button" disabled={pending} onClick={() => loadResume(true)}><Download size={17} /> Download resume</button>
+          </div>
+          {!canPreview && <p>Download this file to open it on your device.</p>}
+          {error && !preview && <p role="alert">{error}</p>}
+          <dialog style={resumePreviewLayout} ref={dialog} aria-label={`${candidate.candidate_name || "Candidate"} resume`} onClose={() => setPreview(null)}>
+            <div style={resumeActionLayout}>
+              <strong>{fileName}</strong>
+              {preview?.url && <a className="client-site-primary" href={preview.url} target="_blank" rel="noopener noreferrer">Open PDF preview</a>}
+              <button className="client-site-secondary" type="button" disabled={pending} onClick={() => loadResume(true)}><Download size={17} /> Download resume</button>
+              <button className="client-site-secondary" type="button" onClick={() => dialog.current.close()}>Close preview</button>
+            </div>
+            {error && preview && <p role="alert">{error}</p>}
+            {preview && !preview.url && <pre style={{ whiteSpace: "pre-wrap", font: "inherit" }}>{preview.text || "No preview text is available. Download the original resume to read it."}</pre>}
+          </dialog>
+        </>
+      ) : <p>No resume is attached to this submitted profile.</p>}
+    </div>
+  );
 }
 
 function profileLine(profile) {
@@ -1628,21 +1706,7 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
                           <div><span>Source</span><strong>{masked.source || "RMM"}</strong></div>
                         </div>
 
-                        {candidate.resume && submission.portal_token ? (
-                          <button
-                            className="client-site-primary"
-                            type="button"
-                            onClick={() => openClientResume(submission.id, candidate.candidate_id, submission.portal_token).catch((resumeError) => setError(resumeError.message))}
-                          >
-                            <FileText size={17} />
-                            View candidate resume
-                          </button>
-                        ) : (
-                          <div className="client-portal-text-panel compact">
-                            <span>Resume</span>
-                            <p>No resume is attached to this submitted profile.</p>
-                          </div>
-                        )}
+                        <ClientResume submissionId={submission.id} candidate={candidate} />
 
                         <div className="client-portal-text-panel compact">
                           <span>Skills and recruiter note</span>
@@ -3012,21 +3076,7 @@ export default function ClientPortal() {
                 <div><span>Source</span><strong>{masked.source || "Pipeline"}</strong></div>
                 <div><span>Summary</span><strong>{masked.suitability_summary || candidate.recruiter_comments || "Recruiter-submitted profile"}</strong></div>
               </div>
-              {candidate.resume ? (
-                <button
-                  className="client-site-primary"
-                  type="button"
-                  onClick={() => openClientResume(submission.id, candidate.candidate_id, token).catch((resumeError) => setError(resumeError.message))}
-                >
-                  <FileText size={17} />
-                  View candidate resume
-                </button>
-              ) : (
-                <div className="client-portal-text-panel compact">
-                  <span>Resume</span>
-                  <p>No resume is attached to this submitted profile.</p>
-                </div>
-              )}
+              <ClientResume submissionId={submission.id} candidate={candidate} capability={token} />
               <div className="client-portal-text-panel compact">
                 <span>Visible skills</span>
                 <div className="client-portal-chip-row">

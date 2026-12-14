@@ -7763,10 +7763,25 @@ function clientSafeAiInterviewForApplication(tenantValue, applicationId) {
   };
 }
 
-function clientPortalSubmission(req, res) {
+function clientVisibleResume(tenantIdValue, candidateId, policy) {
+  const submittedAt = policy.client_portal_packet?.submitted_at;
+  if (policy.expose_resume === false || !submittedAt) return null;
+  return one(`
+    SELECT cd.id, cd.file_name, cd.category, cd.status, cd.created_at
+    FROM candidate_documents cd
+    JOIN candidates c ON c.id = cd.candidate_id
+    WHERE c.tenant_id = ? AND cd.candidate_id = ?
+      AND lower(cd.category) IN ('cv', 'resume') AND cd.created_at <= ?
+    ORDER BY cd.created_at DESC, cd.id DESC
+    LIMIT 1
+  `, tenantIdValue, candidateId, submittedAt);
+}
+
+function clientPortalSubmission(req, res, { allowAccountAccess = false } = {}) {
   const submission = one(`
     SELECT scs.*,
       sc.name AS service_client_name,
+      sc.status AS service_client_status,
       sc.primary_contact_name,
       sc.primary_contact_email,
       sr.requirement_code,
@@ -7798,10 +7813,13 @@ function clientPortalSubmission(req, res) {
   const metadata = parseJson(submission.masking_policy_json, {});
   const packet = metadata.client_portal_packet;
   const tokenValue = req.query.token || req.header("x-client-portal-token") || req.body?.token;
-  if (!packet?.portal_token
-    || !packet?.expires_at
-    || new Date(packet.expires_at).getTime() <= Date.now()
-    || !timingSafeStringEqual(packet.portal_token, tokenValue)) {
+  const validPacketToken = packet?.portal_token && new Date(packet.expires_at).getTime() > Date.now()
+    && timingSafeStringEqual(packet.portal_token, tokenValue);
+  const identity = allowAccountAccess && !tokenValue && packet?.submitted_at && clientPortalIdentity(req);
+  const validClientAccount = identity && submission.service_client_status === "Active"
+    && Number(identity.tenant_id) === Number(submission.tenant_id)
+    && Number(identity.service_client_id) === Number(submission.service_client_id);
+  if (!validPacketToken && !validClientAccount) {
     res.status(403).json(apiError(req, "CLIENT_PORTAL_TOKEN_INVALID", "Client portal packet token is missing or invalid."));
     return null;
   }
@@ -7819,16 +7837,7 @@ function clientPortalSubmission(req, res) {
     WHERE ssc.service_client_submission_id = ?
       AND ssc.tenant_id = ?
     ORDER BY ssc.suitability_score DESC, ssc.id
-  `, submission.id, submission.tenant_id).map((candidate) => {
-    const resume = one(`
-      SELECT id, file_name, category, status, created_at
-      FROM candidate_documents
-      WHERE candidate_id = ?
-        AND lower(category) IN ('cv', 'resume')
-      ORDER BY created_at DESC, id DESC
-      LIMIT 1
-    `, candidate.candidate_id);
-    return {
+  `, submission.id, submission.tenant_id).map((candidate) => ({
     id: candidate.id,
     application_id: candidate.application_id,
     candidate_id: candidate.candidate_id,
@@ -7843,15 +7852,14 @@ function clientPortalSubmission(req, res) {
     application_status: candidate.application_status,
     application_score: Number(candidate.application_score || 0),
     requisition_code: candidate.requisition_code,
-    resume: metadata.expose_resume !== false && resume ? resume : null,
+    resume: clientVisibleResume(submission.tenant_id, candidate.candidate_id, metadata),
     ai_interview: clientSafeAiInterviewForApplication(submission.tenant_id, candidate.application_id)
-    };
-  });
+  }));
   return { submission, packet, candidates };
 }
 
 app.get("/api/client-portal/submissions/:id/candidates/:candidateId/resume", async (req, res) => {
-  const portal = clientPortalSubmission(req, res);
+  const portal = clientPortalSubmission(req, res, { allowAccountAccess: true });
   if (!portal) return;
   req.tenantId = portal.submission.tenant_id;
   const candidate = portal.candidates.find((item) => Number(item.candidate_id) === Number(req.params.candidateId));
@@ -7883,23 +7891,33 @@ app.get("/api/client-portal/submissions/:id/candidates/:candidateId/resume", asy
   try {
     const provider = documentProviderFor(storageRef.provider);
     const object = await provider.getObject({ storagePath: storageRef.storagePath });
-    res.setHeader("Content-Type", object.contentType || metadata?.file_type || contentTypeForDownload(document.file_name));
-    res.setHeader("Content-Disposition", `inline; filename="${safeDownloadName(document.file_name)}"`);
+    const download = req.query.download === "1";
+    const fileType = contentTypeForDownload(document.file_name);
+    const wordPreview = !download && path.extname(document.file_name).toLowerCase() === ".docx";
+    const previewText = wordPreview
+      ? await extractResumeText({ originalname: document.file_name, buffer: await streamToBuffer(object.body) })
+      : null;
+    if (download) res.attachment(safeDownloadName(document.file_name));
+    else res.setHeader("Content-Disposition", "inline");
+    res.setHeader("Content-Type", wordPreview ? "text/plain; charset=utf-8" : fileType);
+    res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("Cache-Control", "private, no-store");
-    if (object.contentLength) res.setHeader("Content-Length", String(object.contentLength));
-    audit(req, "CandidateDocument", document.id, "client_portal_viewed", null, {
+    audit(req, "CandidateDocument", document.id, download ? "client_portal_downloaded" : "client_portal_viewed", null, {
       candidate_id: document.candidate_id,
       service_client_id: portal.submission.service_client_id,
       service_client_submission_id: portal.submission.id,
       file_name: document.file_name,
       storage_provider: storageRef.provider
     });
+    if (wordPreview) return res.send(previewText);
+    if (object.contentLength) res.setHeader("Content-Length", String(object.contentLength));
+    object.body.on("error", (error) => res.destroy(error));
     return object.body.pipe(res);
   } catch (error) {
     return res.status(error.statusCode || 502).json(apiError(
       req,
       "CLIENT_PORTAL_RESUME_VIEW_FAILED",
-      error.message || "The submitted resume could not be opened."
+      "The submitted resume could not be retrieved from document storage."
     ));
   }
 });
@@ -8423,21 +8441,7 @@ app.post("/api/client-portal/dashboard", (req, res) => {
       JOIN applications a ON a.id = ssc.application_id
       WHERE ssc.tenant_id = ? AND ssc.service_client_submission_id = ?
       ORDER BY ssc.suitability_score DESC, ssc.id
-    `, tenant.id, submission.id).map((candidate) => {
-      const resume = one(`
-        SELECT id, file_name, category, status, created_at
-        FROM candidate_documents
-        WHERE candidate_id = ?
-          AND lower(category) IN ('cv', 'resume')
-        ORDER BY created_at DESC, id DESC
-        LIMIT 1
-      `, candidate.candidate_id);
-      return {
-      ...candidate,
-      resume: metadata.expose_resume !== false && metadata.client_portal_packet && resume ? resume : null,
-      ai_interview: clientSafeAiInterviewForApplication(tenant.id, candidate.application_id)
-      };
-    }).map((candidate) => ({
+    `, tenant.id, submission.id).map((candidate) => ({
       id: candidate.id,
       application_id: candidate.application_id,
       candidate_id: candidate.candidate_id,
@@ -8451,8 +8455,8 @@ app.post("/api/client-portal/dashboard", (req, res) => {
       application_stage: candidate.application_stage,
       application_status: candidate.application_status,
       application_score: Number(candidate.application_score || 0),
-      resume: candidate.resume,
-      ai_interview: candidate.ai_interview
+      resume: clientVisibleResume(tenant.id, candidate.candidate_id, metadata),
+      ai_interview: clientSafeAiInterviewForApplication(tenant.id, candidate.application_id)
     }));
     return {
       ...submission,
