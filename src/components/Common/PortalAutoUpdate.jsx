@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 
 const CHECK_INTERVAL_MS = 60_000;
 
-export default function PortalUpdateNotice() {
-  const [updateAvailable, setUpdateAvailable] = useState(false);
+const RELOAD_KEY = "rmm-portal-reload-version";
 
+export default function PortalAutoUpdate() {
   useEffect(() => {
     if (!__RMM_BUILD_VERSION__) return;
     let pending;
@@ -19,7 +19,12 @@ export default function PortalUpdateNotice() {
         if (!response.ok || !response.headers.get("content-type")?.includes("application/json")) return;
         const { version } = await response.json();
         if (!lifecycle.signal.aborted && typeof version === "string" && version && version !== __RMM_BUILD_VERSION__) {
-          setUpdateAvailable(true);
+          const activeElement = document.activeElement;
+          const editing = activeElement?.matches('input:not([type="button"]):not([type="submit"]), textarea, select, [contenteditable="true"]');
+          if (editing || document.querySelector('dialog[open], [role="dialog"][aria-modal="true"]')) return;
+          if (sessionStorage.getItem(RELOAD_KEY) === version) return;
+          sessionStorage.setItem(RELOAD_KEY, version);
+          window.location.reload();
         }
       } catch {
         // A temporary network failure is retried on the next check.
@@ -44,17 +49,5 @@ export default function PortalUpdateNotice() {
     };
   }, []);
 
-  if (!updateAvailable) return null;
-
-  return (
-    <aside className="portal-update-notice" aria-label="Portal update">
-      <div role="status">
-        <strong>A portal update is ready</strong>
-        <p>Save your work before updating.</p>
-      </div>
-      <button className="primary-button" type="button" onClick={() => window.location.reload()}>
-        Update portal
-      </button>
-    </aside>
-  );
+  return null;
 }

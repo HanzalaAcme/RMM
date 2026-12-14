@@ -1,12 +1,12 @@
 import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App.jsx";
-import PortalUpdateNotice from "./components/Common/PortalUpdateNotice.jsx";
+import PortalAutoUpdate from "./components/Common/PortalAutoUpdate.jsx";
 import "./styles.css";
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <App />
-    <PortalUpdateNotice />
+    <PortalAutoUpdate />
   </React.StrictMode>
 );
