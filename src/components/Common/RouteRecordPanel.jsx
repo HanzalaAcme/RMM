@@ -742,27 +742,6 @@ function CandidateRouteProfile({ data, role, onClose, onCandidateChanged }) {
 
       <div className="candidate-route-grid">
         <section className="mini-section">
-          <div className="mini-heading"><h3>CV overview for recruiter</h3><span className="candidate-resume-indicator" data-attached={hasResume}>{hasResume ? "Resume attached" : "Resume not attached"}</span></div>
-          <div className="cv-overview-card">
-            <strong className="candidate-fit-label">{cvOverview.fitLabel}</strong>
-          </div>
-          <div className="candidate-analysis-stack">
-            <div><span>Consent readiness</span><strong>{aiReadout.consent_ready || (candidate.consent_flag ? "Consent captured" : "Consent missing")}</strong></div>
-            <div><span>Application activity</span><strong>{aiReadout.active_applications ?? activeApplications.length} active records</strong></div>
-            <div><span>Profile evidence</span><strong>{documents.length ? `${documents.length} ${documents.length === 1 ? "document" : "documents"}` : "No documents attached"}</strong></div>
-          </div>
-        </section>
-
-        <section className="mini-section">
-          <div className="mini-heading"><h3>Optimization guidance</h3><span>{bestApplication ? `${bestApplication.score || 0} score` : "Review"}</span></div>
-          <div className="route-guidance-list">
-            {optimizationSteps.map((step) => <p key={step}>{step}</p>)}
-          </div>
-        </section>
-      </div>
-
-      <div className="candidate-route-grid">
-        <section className="mini-section">
           <div className="mini-heading"><h3>Skills and languages</h3><span>{skills.length} skills</span></div>
           <TagRow items={skills} empty="No skills parsed yet" />
           <div className="candidate-route-languages" aria-label="Languages"><TagRow items={languages} empty="No languages recorded" /></div>
@@ -792,6 +771,27 @@ function CandidateRouteProfile({ data, role, onClose, onCandidateChanged }) {
               </article>
             ))}
             {!documents.length && <p className="muted-copy">No CV or document evidence is attached to this profile.</p>}
+          </div>
+        </section>
+      </div>
+
+      <div className="candidate-route-grid">
+        <section className="mini-section">
+          <div className="mini-heading"><h3>CV overview for recruiter</h3><span className="candidate-resume-indicator" data-attached={hasResume}>{hasResume ? "Resume attached" : "Resume not attached"}</span></div>
+          <div className="cv-overview-card">
+            <strong className="candidate-fit-label">{cvOverview.fitLabel}</strong>
+          </div>
+          <div className="candidate-analysis-stack">
+            <div><span>Consent readiness</span><strong>{aiReadout.consent_ready || (candidate.consent_flag ? "Consent captured" : "Consent missing")}</strong></div>
+            <div><span>Application activity</span><strong>{aiReadout.active_applications ?? activeApplications.length} active records</strong></div>
+            <div><span>Profile evidence</span><strong>{documents.length ? `${documents.length} ${documents.length === 1 ? "document" : "documents"}` : "No documents attached"}</strong></div>
+          </div>
+        </section>
+
+        <section className="mini-section">
+          <div className="mini-heading"><h3>Optimization guidance</h3><span>{bestApplication ? `${bestApplication.score || 0} score` : "Review"}</span></div>
+          <div className="route-guidance-list">
+            {optimizationSteps.map((step) => <p key={step}>{step}</p>)}
           </div>
         </section>
       </div>
