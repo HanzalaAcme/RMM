@@ -167,3 +167,26 @@ body button.ux-modal-close:active {
     right: 14px !important;
   }
 }
+
+.portal-update-notice {
+  position: fixed;
+  inset-inline-end: 1rem;
+  inset-block-end: 1rem;
+  z-index: 1200;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  max-inline-size: calc(100% - 2rem);
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-text-primary);
+  box-shadow: var(--shadow-sm);
+}
+
+.portal-update-notice p {
+  margin: 0.2rem 0 0;
+  color: var(--color-text-secondary);
+}
