@@ -440,7 +440,7 @@ export function CandidateIntakeForm({ onClose, onCreated, profileMode = false })
   );
 }
 
-function CandidateDirectoryCard({ candidate, onSelect, bulkSelected, onBulkSelect, applicationActions }) {
+function CandidateDirectoryCard({ candidate, onSelect, applicationActions }) {
   const applicationsId = useId();
   const [applicationsOpen, setApplicationsOpen] = useState(false);
   const liveApplications = liveCandidateApplications(candidate);
@@ -450,7 +450,6 @@ function CandidateDirectoryCard({ candidate, onSelect, bulkSelected, onBulkSelec
   const showApplications = canAttach || Boolean(candidate.applications?.length);
   return (
     <article className="candidate-directory-card">
-      {onBulkSelect && <label className="candidate-bulk-check"><input type="checkbox" checked={bulkSelected} onChange={(event) => onBulkSelect(candidate.id, event.target.checked)} /> Select</label>}
       <div className="candidate-directory-main">
         <div className="candidate-card-head">
           <div className="candidate-directory-identity">
@@ -914,8 +913,6 @@ export default function CandidatesModuleInteractive({ data, loading, role, searc
                   candidate={candidate}
                   applicationActions={applicationActions}
                   onSelect={(candidateId) => onNavigate?.(`/app/candidates/${candidateId}`)}
-                  bulkSelected={selectedCandidateIds.has(candidate.id)}
-                  onBulkSelect={(candidateId, checked) => setSelectedCandidateIds((current) => { const next = new Set(current); if (checked) next.add(candidateId); else next.delete(candidateId); return next; })}
                 />
               ))}
             </div>
