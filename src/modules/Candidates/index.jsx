@@ -448,8 +448,17 @@ function CandidateDirectoryCard({ candidate, onSelect, applicationActions }) {
   const workflowControl = candidate.workflow_control || {};
   const canAttach = !primaryApp && workflowControl.can_act !== false && applicationActions.requisitions.length > 0;
   const showApplications = canAttach || Boolean(candidate.applications?.length);
+
+  function openProfileFromCard(event) {
+    if (event.defaultPrevented || event.target.closest("button, a, input, select, textarea, label, summary")) return;
+    if (document.getElementById(applicationsId)?.contains(event.target)) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed && event.currentTarget.contains(selection.anchorNode)) return;
+    onSelect(candidate.id);
+  }
+
   return (
-    <article className="candidate-directory-card">
+    <article className="candidate-directory-card" onClick={openProfileFromCard}>
       <div className="candidate-directory-main">
         <div className="candidate-card-head">
           <div className="candidate-directory-identity">

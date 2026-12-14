@@ -998,6 +998,7 @@ button.rs-workstream-card.is-selected::before {
 }
 
 #candidate-directory .candidate-directory-card {
+  cursor: pointer;
   animation: none;
   transform: none;
   min-inline-size: 0;
