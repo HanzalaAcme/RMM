@@ -2174,7 +2174,7 @@ function candidateRows(role, { limit = 100, offset = 0, candidateId = null, incl
 
 function interviewRows(role = "Recruiter", { limit = 100, offset = 0, interviewId = null, historyCandidateId = null } = {}) {
   const scope = interviewWorkflowScopeClause("r", role, "a");
-  return all(`
+  const rows = all(`
     SELECT i.*, c.full_name AS candidate_name, c.email_normalized AS candidate_email,
            a.candidate_id, a.requisition_id, a.stage, a.score, r.req_code, p.title AS requisition_title,
            recruiter.full_name AS recruiter_name,
@@ -2203,12 +2203,54 @@ function interviewRows(role = "Recruiter", { limit = 100, offset = 0, interviewI
       ${historyCandidateId === null ? "AND c.directory_archived_at IS NULL" : "AND c.id = ?"}
       ${scope.sql}
       ${interviewId === null ? "" : "AND i.id = ?"}
-    ORDER BY i.scheduled_start
+    ORDER BY i.scheduled_start, i.id
     LIMIT ? OFFSET ?
-  `, tenantId(), ...(historyCandidateId === null ? [] : [historyCandidateId]), ...scope.params, ...(interviewId === null ? [] : [interviewId]), Math.min(Math.max(Number(limit) || 100, 1), 200), Math.max(Number(offset) || 0, 0)).map((interview) => ({
+  `, tenantId(), ...(historyCandidateId === null ? [] : [historyCandidateId]), ...scope.params, ...(interviewId === null ? [] : [interviewId]), Math.min(Math.max(Number(limit) || 100, 1), 200), Math.max(Number(offset) || 0, 0));
+  if (!rows.length) return rows;
+  const namesByInterview = new Map();
+  const placeholders = rows.map(() => "?").join(", ");
+  for (const panelist of all(`
+    SELECT ip.interview_id, u.full_name
+    FROM interview_panelists ip
+    JOIN users u ON u.id = ip.user_id AND u.tenant_id = ?
+    WHERE ip.interview_id IN (${placeholders})
+    ORDER BY u.full_name
+  `, tenantId(), ...rows.map(({ id }) => id))) {
+    const names = namesByInterview.get(panelist.interview_id) || [];
+    names.push(panelist.full_name);
+    namesByInterview.set(panelist.interview_id, names);
+  }
+  return rows.map((interview) => ({
     ...interview,
-    candidate_email: canSeeCandidatePii(role) ? interview.candidate_email : maskEmail(interview.candidate_email)
+    candidate_email: canSeeCandidatePii(role) ? interview.candidate_email : maskEmail(interview.candidate_email),
+    interviewers: namesByInterview.get(interview.id) || [],
+    ...(interviewId === null ? {} : {
+      feedback: all(`
+        SELECT sc.id, sc.overall, sc.comments, sc.submitted_at, u.full_name AS interviewer
+        FROM scorecards sc JOIN users u ON u.id = sc.submitted_by_user_id AND u.tenant_id = ?
+        WHERE sc.interview_id = ?
+        ORDER BY sc.submitted_at DESC, sc.id DESC
+      `, tenantId(), interview.id)
+    })
   }));
+}
+
+function interviewSummary(role) {
+  const scope = interviewWorkflowScopeClause("r", role, "a");
+  return one(`
+    SELECT
+      COUNT(CASE WHEN i.outcome = 'Scheduled' THEN 1 END) AS scheduled,
+      COUNT(CASE WHEN i.outcome IN ('Passed', 'Rejected', 'Completed', 'AI scorecard ready', 'AI voice scorecard ready') THEN 1 END) AS completed,
+      COUNT(CASE WHEN i.outcome = 'Feedback due' OR (i.outcome = 'Scheduled' AND i.scheduled_end <= ?
+        AND (SELECT COUNT(*) FROM scorecards sc WHERE sc.interview_id = i.id)
+          < GREATEST(1, (SELECT COUNT(*) FROM interview_panelists ip WHERE ip.interview_id = i.id))) THEN 1 END) AS pending_feedback,
+      COUNT(CASE WHEN i.outcome = 'Cancelled' THEN 1 END) AS cancelled
+    FROM interviews i
+    JOIN applications a ON a.id = i.application_id
+    JOIN candidates c ON c.id = a.candidate_id
+    JOIN requisitions r ON r.id = a.requisition_id
+    WHERE r.tenant_id = ? AND c.directory_archived_at IS NULL ${scope.sql}
+  `, nowIso(), tenantId(), ...scope.params);
 }
 
 function offerRows(role = "Recruiter", { historyCandidateId = null } = {}) {
@@ -10106,7 +10148,7 @@ app.use("/api", createReportsRouter({
   json
 }));
 app.use("/api", createPipelineRouter({ requireStaff, requireRole, pipelineRows, roleFromReq, STAGES }));
-app.use("/api", createInterviewsRouter({ requireStaff, interviewRows, roleFromReq }));
+app.use("/api", createInterviewsRouter({ requireStaff, interviewRows, interviewSummary, roleFromReq }));
 app.use("/api", createOffersRouter({ requireStaff, offerRows, roleFromReq }));
 app.use("/api", createPreboardingRouter({ requireStaff, preboardingRows, roleFromReq }));
 app.use("/api", createAgenciesRouter({
@@ -11150,13 +11192,23 @@ app.post("/api/job-postings/:id/sync", requireStaff, requireRole("Admin", "TA Le
   });
 });
 
+function linkedInterviewMeeting(req, interview) {
+  return one(`
+    SELECT id FROM planner_meetings
+    WHERE tenant_id = ? AND application_id = ? AND external_event_id = ?
+    ORDER BY id LIMIT 1
+  `, tenantId(req), interview.application_id, `interview:${interview.id}`);
+}
+
 app.post("/api/interviews/:id/outcome", requireStaff, (req, res) => {
   const body = z.object({
-    outcome: z.enum(["Scheduled", "Feedback due", "Passed", "Rejected", "No Show"]),
+    outcome: z.enum(["Scheduled", "Feedback due", "Passed", "Rejected", "No Show", "Cancelled"]).optional(),
+    feedback_comments: z.string().trim().min(1).max(2000).optional(),
     score: z.coerce.number().min(0).max(100).optional(),
     reason_code: z.enum(["skills_gap", "experience_gap", "compensation_mismatch", "availability", "work_authorization", "candidate_withdrew", "role_cancelled", "other"]).optional(),
     reason: z.string().trim().max(600).optional()
-  }).parse(req.body);
+  }).refine((value) => value.outcome ? !value.feedback_comments : value.score !== undefined && Boolean(value.feedback_comments),
+    { message: "Provide an outcome or a score and feedback comments." }).parse(req.body);
   const interview = one(`
     SELECT i.*, a.requisition_id
     FROM interviews i
@@ -11167,8 +11219,21 @@ app.post("/api/interviews/:id/outcome", requireStaff, (req, res) => {
   if (!recruiterCanAccessRequisition(interview.requisition_id, roleFromReq(req))) {
     return res.status(403).json(apiError(req, "RECRUITER_REQUISITION_SCOPE_REQUIRED", "Recruiters can only update interviews for assigned requisitions."));
   }
+  if ((body.outcome === "Cancelled" || body.feedback_comments) && !interviewRows(roleFromReq(req), { interviewId: interview.id, limit: 1 }).length) {
+    return res.status(404).json({ error: "Interview not found" });
+  }
+  if (body.outcome === "Cancelled" && !["Scheduled", "Feedback due"].includes(interview.outcome)) {
+    return res.status(409).json({ error: "This interview can no longer be cancelled." });
+  }
+  if (!body.outcome && !["Scheduled", "Feedback due", "Passed", "Rejected", "Completed"].includes(interview.outcome)) {
+    return res.status(409).json({ error: "Feedback is unavailable for this interview." });
+  }
   const before = { ...interview };
-  update(db, "interviews", { outcome: body.outcome }, "id = ?", [interview.id]);
+  if (body.outcome) update(db, "interviews", { outcome: body.outcome }, "id = ?", [interview.id]);
+  if (body.outcome === "Cancelled") {
+    const meeting = linkedInterviewMeeting(req, interview);
+    if (meeting) meetingService.cancelMeeting(req, meeting.id);
+  }
   if (body.outcome === "Rejected") {
     const application = one("SELECT * FROM applications WHERE id = ? AND tenant_id = ?", interview.application_id, tenantId());
     if (application && !["Hired", "Joined", "Rejected", "Closed", "Withdrawn"].includes(application.status)) {
@@ -11209,15 +11274,22 @@ app.post("/api/interviews/:id/outcome", requireStaff, (req, res) => {
       });
     }
   }
-  if (body.score !== undefined) {
-    const existing = one("SELECT id FROM scorecards WHERE interview_id = ? AND submitted_by_user_id = ?", interview.id, actorId(req));
-    if (existing) {
+  if (body.feedback_comments) {
+    db.prepare(`
+      INSERT INTO scorecards (interview_id, submitted_by_user_id, criteria_json, overall, comments, submitted_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT (interview_id, submitted_by_user_id) DO UPDATE SET
+        overall = EXCLUDED.overall, comments = EXCLUDED.comments, submitted_at = EXCLUDED.submitted_at
+    `).run(interview.id, actorId(req), json({}), body.score, body.feedback_comments, nowIso());
+  } else if (body.score !== undefined) {
+    const existing = one("SELECT id, comments FROM scorecards WHERE interview_id = ? AND submitted_by_user_id = ?", interview.id, actorId(req));
+    if (existing?.comments.startsWith("Outcome updated to ")) {
       update(db, "scorecards", {
         overall: body.score,
         comments: `Outcome updated to ${body.outcome}.`,
         submitted_at: nowIso()
       }, "id = ?", [existing.id]);
-    } else {
+    } else if (!existing) {
       insert(db, "scorecards", {
         interview_id: interview.id,
         submitted_by_user_id: actorId(req),
@@ -11228,10 +11300,16 @@ app.post("/api/interviews/:id/outcome", requireStaff, (req, res) => {
       });
     }
   }
-  audit(req, "Interview", interview.id, "outcome.updated", before, body);
-  enqueue("interview", interview.id, "interview.outcome.updated", { interviewId: interview.id, outcome: body.outcome });
+  if (body.outcome) {
+    audit(req, "Interview", interview.id, "outcome.updated", before, body);
+    enqueue("interview", interview.id, "interview.outcome.updated", { interviewId: interview.id, outcome: body.outcome });
+  } else {
+    audit(req, "Interview", interview.id, "feedback.submitted", null, { score: body.score });
+  }
   res.json({
     interviews: interviewRows(roleFromReq(req)),
+    summary: interviewSummary(roleFromReq(req)),
+    pagination: { limit: 100, offset: 0, has_more: Boolean(interviewRows(roleFromReq(req), { limit: 1, offset: 100 }).length) },
     scheduling_policy: {
       provider: "Internal planner / EventBridge-ready scheduler",
       meeting_mode: "Online",
@@ -14509,6 +14587,26 @@ app.post("/api/requisitions/:id/approval/undo", requireStaff, requireRole("Admin
   }
 });
 
+app.get("/api/interview-scheduling-options", requireStaff, (req, res) => {
+  const tenant = tenantId(req);
+  const scope = interviewWorkflowScopeClause("r", roleFromReq(req), "a");
+  const applications = all(`
+    SELECT a.id, c.full_name AS candidate_name, r.req_code, p.title AS requisition_title
+    FROM applications a
+    JOIN candidates c ON c.id = a.candidate_id
+    JOIN requisitions r ON r.id = a.requisition_id
+    JOIN positions p ON p.id = r.position_id
+    WHERE a.tenant_id = ? AND r.tenant_id = ? AND c.directory_archived_at IS NULL
+      AND a.status NOT IN ('Hired', 'Joined', 'Rejected', 'Closed', 'Withdrawn')
+      ${scope.sql}
+    ORDER BY c.full_name, r.req_code, a.id
+  `, tenant, tenant, ...scope.params);
+  const activeStaffIds = new Set(activeStaffNotificationRecipients(tenant).map((user) => Number(user.id)));
+  const interviewers = all("SELECT id, full_name FROM users WHERE tenant_id = ? ORDER BY full_name", tenant)
+    .filter((user) => activeStaffIds.has(Number(user.id)));
+  res.json({ applications, interviewers });
+});
+
 app.post("/api/interviews", requireStaff, (req, res) => {
   const body = z.object({
     application_id: z.coerce.number(),
@@ -14532,7 +14630,15 @@ app.post("/api/interviews", requireStaff, (req, res) => {
     JOIN positions p ON p.id = r.position_id
     WHERE a.id = ? AND a.tenant_id = ?
   `, application.id, tenantId());
+  const panelistIds = [...new Set(body.panelist_user_ids)];
+  if (panelistIds.length) {
+    const activeStaffIds = new Set(activeStaffNotificationRecipients(tenantId(req)).map((user) => Number(user.id)));
+    if (panelistIds.some((id) => !activeStaffIds.has(id))) {
+      return res.status(400).json({ error: "Select active interviewers from your organization." });
+    }
+  }
   const start = new Date(body.scheduled_start);
+  if (!Number.isFinite(start.getTime())) return res.status(400).json({ error: "Enter a valid interview start time." });
   const end = new Date(start.getTime() + body.duration_minutes * 60000);
   const scheduledCreatedAt = nowIso();
   const scheduledInterviewId = insert(db, "interviews", {
@@ -14547,7 +14653,7 @@ app.post("/api/interviews", requireStaff, (req, res) => {
     meeting_link: null,
     created_at: scheduledCreatedAt
   });
-  body.panelist_user_ids.forEach((userId) => {
+  panelistIds.forEach((userId) => {
     insert(db, "interview_panelists", { interview_id: scheduledInterviewId, user_id: userId, role_label: "Panelist" });
   });
   if (application.stage !== "Interview") {
@@ -14694,7 +14800,8 @@ app.patch("/api/interviews/:id/schedule", requireStaff, (req, res) => {
     duration_minutes: z.coerce.number().min(15).max(240).default(60),
     mode: z.string().default("Teams"),
     timezone: z.string().default("Asia/Dubai"),
-    panelist_user_ids: z.array(z.coerce.number()).default([])
+    panelist_user_ids: z.array(z.coerce.number()).default([]),
+    reschedule_only: z.boolean().default(false)
   }).parse(req.body);
   const interview = one("SELECT * FROM interviews WHERE id = ?", req.params.id);
   if (!interview) return res.status(404).json({ error: "Interview not found" });
@@ -14715,18 +14822,34 @@ app.patch("/api/interviews/:id/schedule", requireStaff, (req, res) => {
   `, application.id, tenantId());
   const start = new Date(body.scheduled_start);
   const end = new Date(start.getTime() + body.duration_minutes * 60000);
+  if (!Number.isFinite(start.getTime())) return res.status(400).json({ error: "Enter a valid interview start time." });
+  if (body.reschedule_only && !interviewRows(roleFromReq(req), { interviewId: interview.id, limit: 1 }).length) {
+    return res.status(404).json({ error: "Interview not found" });
+  }
+  if (body.reschedule_only && !["Scheduled", "Feedback due"].includes(interview.outcome)) {
+    return res.status(409).json({ error: "This interview can no longer be rescheduled." });
+  }
   if (!req.body?.queue_ai) {
     update(db, "interviews", {
       type: body.type,
       scheduled_start: start.toISOString(),
       scheduled_end: end.toISOString(),
       mode: body.mode,
-      location: body.mode,
+      location: body.reschedule_only && body.mode === interview.mode ? interview.location : body.mode,
       timezone: body.timezone,
       outcome: "Scheduled",
-      meeting_link: null
+      meeting_link: body.reschedule_only && body.mode === interview.mode ? interview.meeting_link : null
     }, "id = ?", [interview.id]);
-    update(db, "applications", { stage: "Interview", updated_at: nowIso() }, "id = ?", [application.id]);
+    if (body.reschedule_only) {
+      const meeting = linkedInterviewMeeting(req, interview);
+      if (meeting) {
+        meetingService.rescheduleMeeting(req, meeting.id, {
+          start_at: start.toISOString(), end_at: end.toISOString(), timezone: body.timezone
+        });
+      }
+    } else {
+      update(db, "applications", { stage: "Interview", updated_at: nowIso() }, "id = ?", [application.id]);
+    }
     audit(req, "Interview", interview.id, "rescheduled", interview, { ...body, destination: "Scheduled" });
     enqueue("interview", interview.id, "interview.rescheduled", {
       interviewId: interview.id,

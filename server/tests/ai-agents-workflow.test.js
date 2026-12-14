@@ -329,6 +329,53 @@ try {
   assert.ok(summaryPayload.recruitment_agents?.kpis, "AI KPI summary should be present");
   assert.ok(summaryPayload.recruitment_agents?.guardrails?.includes("No automated rejection; human confirmation required"));
 
+  const optionsRes = await fetch(`${baseUrl}/api/interview-scheduling-options`, { headers: { cookie } });
+  assert.equal(optionsRes.status, 200);
+  const options = await optionsRes.json();
+  assert.ok(options.applications.some((row) => Number(row.id) === Number(applicationId)));
+  const interviewer = options.interviewers.find((user) => user.full_name === "Amina Hassan");
+  assert.ok(interviewer);
+  const schedule = {
+    application_id: applicationId, type: "Technical panel",
+    scheduled_start: new Date(Date.now() + 86_400_000).toISOString(),
+    duration_minutes: 45, mode: "Teams", timezone: "Asia/Dubai",
+    panelist_user_ids: [interviewer.id]
+  };
+  const created = await postJson(baseUrl, "/api/interviews", schedule, cookie);
+  assert.equal(created.status, 201);
+  const { created_interview_id: interviewId } = await created.json();
+  const path = `/api/interviews/${interviewId}`;
+  const detail = await fetch(baseUrl + path, { headers: { cookie } });
+  assert.equal(detail.status, 200);
+  assert.deepEqual((await detail.json()).interview.interviewers, ["Amina Hassan"]);
+  const linkedMeetingId = insert(db, "planner_meetings", {
+    tenant_id: db.prepare("SELECT tenant_id FROM applications WHERE id = ?").get(applicationId).tenant_id,
+    application_id: applicationId, title: "Technical panel", meeting_type: "Interview",
+    start_at: schedule.scheduled_start, end_at: new Date(Date.parse(schedule.scheduled_start) + 45 * 60_000).toISOString(),
+    created_at: nowIso(), updated_at: nowIso(), status: "Scheduled", external_event_id: `interview:${interviewId}`
+  });
+  const movedStart = new Date(Date.now() + 172_800_000).toISOString();
+  const moved = await fetch(`${baseUrl}${path}/schedule`, {
+    method: "PATCH", headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ ...schedule, scheduled_start: movedStart, reschedule_only: true })
+  });
+  assert.equal(moved.status, 200);
+  assert.equal(db.prepare("SELECT scheduled_start FROM interviews WHERE id = ?").get(interviewId).scheduled_start, movedStart);
+  assert.equal(db.prepare("SELECT start_at FROM planner_meetings WHERE id = ?").get(linkedMeetingId).start_at, movedStart);
+  const feedback = await postJson(baseUrl, path + "/outcome", { score: 82, feedback_comments: "Strong technical examples." }, cookie);
+  assert.equal(feedback.status, 200);
+  const scorecard = db.prepare("SELECT overall, comments FROM scorecards WHERE interview_id = ?").get(interviewId);
+  assert.equal(Number(scorecard.overall), 82);
+  assert.equal(scorecard.comments, "Strong technical examples.");
+  assert.equal(db.prepare("SELECT outcome FROM interviews WHERE id = ?").get(interviewId).outcome, "Scheduled");
+  const cancelled = await postJson(baseUrl, path + "/outcome", { outcome: "Cancelled" }, cookie);
+  assert.equal(cancelled.status, 200);
+  assert.equal(Number((await cancelled.json()).summary.cancelled), 1);
+  assert.equal(db.prepare("SELECT status FROM planner_meetings WHERE id = ?").get(linkedMeetingId).status, "Cancelled");
+  assert.equal(db.prepare("SELECT stage FROM applications WHERE id = ?").get(applicationId).stage, "Interview");
+  const late = await postJson(baseUrl, path + "/outcome", { score: 92, feedback_comments: "Should be refused." }, cookie);
+  assert.equal(late.status, 409);
+  console.log("Interview scheduling, rescheduling, feedback, and cancellation regression passed");
   console.log("AI recruitment agents workflow regression passed");
 } finally {
   await new Promise((resolve) => server.close(resolve));

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BrainCircuit, BriefcaseBusiness, CalendarClock, Loader2 } from "lucide-react";
+import { BrainCircuit, BriefcaseBusiness, CalendarClock, CalendarPlus, Loader2 } from "lucide-react";
 import EmptyModule from "../../components/Common/EmptyModule.jsx";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import OperationalRecordPanel from "../../components/Common/OperationalRecordPanel.jsx";
@@ -8,13 +8,17 @@ import { api } from "../../services/api.js";
 import { getInterviewPriorities, overrideInterviewPriority, queueScheduledInterviewToAi, runInterviewPriority, scheduleInterview } from "../../services/staffApi.js";
 import { runRecruitmentServicesAssignmentAction } from "../recruitment-services/api/index.js";
 
+import InterviewActionDialog from "./InterviewActionDialog.jsx";
+import "./interviews.css";
+
 function formatDate(value) {
   if (!value) return "Not set";
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
 }
 
 function formatDateTime(value, timezone) {
-  if (!value) return "Not set";
+  const date = new Date(value);
+  if (!value || !Number.isFinite(date.getTime())) return "Not set";
   try {
     return new Intl.DateTimeFormat("en", {
       month: "short",
@@ -247,7 +251,12 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
   const [selectedInterviewId, setSelectedInterviewId] = useState(null);
   const [directInterview, setDirectInterview] = useState(null);
   const [detailFailure, setDetailFailure] = useState(null);
-  const [activeTab, setActiveTab] = useState("Priority Queue");
+  const [activeTab, setActiveTab] = useState("L1 Scheduled Interviews");
+  const [action, setAction] = useState(null);
+  const [actionMessage, setActionMessage] = useState("");
+  const [additional, setAdditional] = useState(null);
+  const [pageLoading, setPageLoading] = useState(false);
+  const [pageError, setPageError] = useState("");
   const [priorities, setPriorities] = useState([]);
   const [priorityLoading, setPriorityLoading] = useState(false);
   const [selectedPriorityId, setSelectedPriorityId] = useState(null);
@@ -257,26 +266,33 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
   const [salesHandoffBusyId, setSalesHandoffBusyId] = useState(null);
   const [salesHandoffMessage, setSalesHandoffMessage] = useState("");
   const [salesHandoffApplicationIds, setSalesHandoffApplicationIds] = useState(() => new Set());
-  const interviews = (data?.interviews || []).filter((interview) => {
+  const extra = additional?.source === data ? additional : null;
+  const pagination = extra?.pagination || data?.pagination;
+  const interviews = [...(data?.interviews || []), ...(extra?.rows || [])].filter((interview) => {
     const haystack = `${interview.candidate_name} ${interview.req_code} ${interview.requisition_title} ${interview.type} ${interview.outcome}`.toLowerCase();
     return haystack.includes(search.toLowerCase());
   });
-  const tabs = ["Priority Queue", "AI Interview Queue", "Awaiting Feedback", "L1 Scheduled Interviews", "Needs Scheduling", "Completed"];
+  const summary = [
+    ["Scheduled", "L1 Scheduled Interviews", (row) => row.outcome === "Scheduled"],
+    ["Completed", "Completed", (row) => ["Passed", "Rejected", "Completed", "AI scorecard ready", "AI voice scorecard ready"].includes(row.outcome)],
+    ["Pending Feedback", "Awaiting Feedback", (row) => row.outcome === "Feedback due" || (row.outcome === "Scheduled"
+      && Date.parse(row.scheduled_end) <= Date.now() && Number(row.scorecard_count || 0) < Math.max(1, Number(row.panelist_count || 0)))],
+    ["Cancelled", "Cancelled", (row) => row.outcome === "Cancelled"]
+  ];
+  const tabs = [...summary.map(([, tab]) => tab), "Needs Scheduling", "Priority Queue", "AI Interview Queue"];
+  const summaryMatch = summary.find(([, tab]) => activeTab === tab)?.[2];
   const tabbedInterviews = interviews.filter((interview) => {
-    if (activeTab === "AI Interview Queue") return isAiInterview(interview) && !["Passed", "Rejected"].includes(interview.outcome);
-    if (activeTab === "L1 Scheduled Interviews") return ["Scheduled"].includes(interview.outcome);
+    if (summaryMatch) return summaryMatch(interview);
+    if (activeTab === "AI Interview Queue") return isAiInterview(interview) && !["Passed", "Rejected", "Cancelled"].includes(interview.outcome);
     if (activeTab === "Needs Scheduling") return ["Draft", "Pending", "Needs Scheduling", "No Show"].includes(interview.outcome);
-    if (activeTab === "Awaiting Feedback") return ["Feedback due", "Scheduled"].includes(interview.outcome);
-    if (activeTab === "Completed") return ["Passed", "Rejected"].includes(interview.outcome);
     return true;
   });
   const noShowInterviews = interviews.filter((interview) => interview.outcome === "No Show");
-  const selectedInterview = tabbedInterviews.find((interview) => interview.id === selectedInterviewId) || tabbedInterviews[0] || null;
   const queueInterview = (data?.interviews || []).find((interview) => Number(interview.id) === Number(detailId));
-  const routeInterview = queueInterview || (Number(directInterview?.id) === Number(detailId) ? directInterview : null);
+  const routeInterview = Number(directInterview?.id) === Number(detailId) ? directInterview : queueInterview;
 
   useEffect(() => {
-    if (!detailId || queueInterview) return;
+    if (!detailId) return;
     const controller = new AbortController();
     setDetailFailure(null);
     api(`/api/interviews/${detailId}`, { signal: controller.signal })
@@ -285,7 +301,7 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
         if (!controller.signal.aborted) setDetailFailure({ id: detailId, message: error.message });
       });
     return () => controller.abort();
-  }, [detailId, queueInterview]);
+  }, [detailId, data]);
   const selectedPriority = priorities.find((priority) => priority.application_id === selectedPriorityId) || priorities[0] || null;
 
   async function loadPriorities({ refresh = false } = {}) {
@@ -313,8 +329,8 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
   }
 
   useEffect(() => {
-    loadPriorities();
-  }, []);
+    if ((activeTab === "Priority Queue" || activeTab === "Needs Scheduling") && !priorities.length) loadPriorities();
+  }, [activeTab]);
 
   const visiblePriorities = priorities.filter((priority) => {
     const haystack = `${priority.candidate_name} ${priority.req_code} ${priority.requisition_title} ${priority.priority_category} ${priority.recommended_action}`.toLowerCase();
@@ -330,10 +346,10 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
 
   const tabMeta = {
     "L1 Scheduled Interviews": {
-      label: "L1 Scheduled Interviews",
+      label: "Scheduled interviews",
       count: tabbedInterviews.length,
       emptyTitle: "No interviews scheduled",
-      emptyCopy: "Interviews will appear after candidates are moved into interview stages and calendar invitations are created through the scheduling workflow."
+      emptyCopy: "Use Schedule Interview to book a time for a candidate."
     },
     "AI Interview Queue": {
       label: "AI-first interview queue",
@@ -345,8 +361,9 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
       label: "Feedback queue",
       count: tabbedInterviews.length,
       emptyTitle: "No interviews awaiting feedback",
-      emptyCopy: "Scheduled or feedback-due interviews will appear here so recruiters can chase scorecards and close interview decisions on time."
+      emptyCopy: "Interviews with outstanding feedback appear here."
     },
+    Cancelled: { label: "Cancelled interviews", emptyTitle: "No cancelled interviews" },
     Completed: {
       label: "Completed interviews",
       count: tabbedInterviews.length,
@@ -354,6 +371,49 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
       emptyCopy: "Completed interview outcomes will appear here after recruiters or panels mark them passed or rejected."
     }
   };
+
+  function openAction(kind, interview) {
+    setActionMessage("");
+    setAction({ kind, interview });
+  }
+
+  async function submitAction(payload) {
+    const { kind, interview } = action;
+    if (kind === "schedule") {
+      await scheduleInterview(payload);
+    } else if (kind === "reschedule") {
+      await api(`/api/interviews/${interview.id}/schedule`, { method: "PATCH", body: JSON.stringify({ ...payload, reschedule_only: true }) });
+    } else {
+      await api(`/api/interviews/${interview.id}/outcome`, { method: "POST", body: JSON.stringify(payload) });
+    }
+    setAction(null);
+    setActionMessage({ schedule: "Interview scheduled.", reschedule: "Interview rescheduled.", cancel: "Interview cancelled.", feedback: "Feedback submitted." }[kind]);
+    if (kind === "schedule" || kind === "reschedule") setActiveTab("L1 Scheduled Interviews");
+    if (kind === "cancel") setActiveTab("Cancelled");
+    try {
+      await onScheduled?.();
+    } catch {
+      setActionMessage("Changes saved. Refresh the page to see the latest interview information.");
+    }
+  }
+
+  const actionDialog = action && <InterviewActionDialog {...action} onClose={() => setAction(null)} onSubmit={submitAction} />;
+
+  async function loadMoreInterviews() {
+    setPageLoading(true);
+    setPageError("");
+    try {
+      const offset = pagination.offset + pagination.limit;
+      const next = await api(`/api/interviews?offset=${offset}&limit=${pagination.limit}`);
+      const known = new Set([...data.interviews, ...(extra?.rows || [])].map((row) => row.id));
+      const rows = [...(extra?.rows || []), ...next.interviews.filter((row) => !known.has(row.id))];
+      setAdditional({ source: data, rows, pagination: next.pagination });
+    } catch (error) {
+      setPageError(error.message || "Could not load more interviews.");
+    } finally {
+      setPageLoading(false);
+    }
+  }
 
   async function scheduleFromPriority(payload) {
     const result = await scheduleInterview(payload);
@@ -433,6 +493,8 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
           description="Review the full interview packet, candidate context, AI scorecard readiness, scheduling state, panel ownership, and next workflow action."
           action={<button className="secondary-button" type="button" onClick={() => onNavigate?.("/app/interviews")}>Back to interviews</button>}
         />
+        {actionMessage && <p className="form-success-summary" role="status">{actionMessage}</p>}
+        {actionDialog}
         {!routeInterview && detailFailure?.id !== detailId ? (
           <div className="page-loading" role="status"><Loader2 className="spin" size={18} /> Loading interview</div>
         ) : !routeInterview ? (
@@ -460,11 +522,13 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
                 <div><span>Type</span><strong>{routeInterview.type || "Not set"}</strong></div>
                 <div><span>Scheduled start</span><strong>{formatDateTime(routeInterview.scheduled_start, routeInterview.timezone)}</strong></div>
                 <div><span>Duration</span><strong>{interviewDuration(routeInterview)}</strong></div>
+                <div><span>Interviewer</span><strong>{routeInterview.interviewers?.join(", ") || "Unassigned"}</strong></div>
                 <div><span>Mode</span><strong>{routeInterview.mode || "Not set"}</strong></div>
                 <div><span>Location</span><strong>{routeInterview.location || routeInterview.meeting_link || "Not set"}</strong></div>
                 <div><span>Requisition</span><strong>{routeInterview.req_code || "Not set"}</strong></div>
               </div>
               <div className="interview-detail-actions">
+                <InterviewRecordActions interview={routeInterview} onAction={openAction} />
                 {routeInterview.meeting_link && isAiInterview(routeInterview) && (
                   <button className="primary-button secondary-primary" type="button" onClick={() => window.open(routeInterview.meeting_link, "_blank", "noopener,noreferrer")}>
                     Open AI candidate link
@@ -474,6 +538,15 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
                 <button className="secondary-button" type="button" onClick={() => onNavigate?.(`/app/requisitions/${routeInterview.requisition_id}`)}>Open requisition</button>
               </div>
             </section>
+            {!!routeInterview.feedback?.length && <section className="panel interview-list-panel" aria-labelledby="interview-feedback-heading">
+              <h2 id="interview-feedback-heading">Interview feedback</h2>
+              <ul className="interview-feedback-list">
+                {routeInterview.feedback.map((item) => <li key={item.id}>
+                  <strong>{item.interviewer} · {item.overall}/100</strong>
+                  <p>{item.comments}</p>
+                </li>)}
+              </ul>
+            </section>}
             <OperationalRecordPanel
               title="Interview decision workspace"
               subtitle={`${routeInterview.candidate_name} - ${routeInterview.req_code}`}
@@ -498,7 +571,7 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
                 ]},
                 { title: "AI recommendation", copy: isAiInterview(routeInterview) ? "AI-first interview records should produce a transcript-backed scorecard before the recruiter or sales team moves the profile forward." : "Panel interviews should use structured role criteria and preserve feedback evidence for downstream offer, client submission, or rejection decisions." }
               ]}
-              actions={[
+              actions={routeInterview.outcome === "Cancelled" ? [] : [
                 { label: "Mark feedback due", onClick: () => moveInterviewOutcome(routeInterview, "Feedback due") },
                 { label: "Mark passed", onClick: () => moveInterviewOutcome(routeInterview, "Passed") },
                 ...(role === "Recruiter" && routeInterview.outcome === "Passed" && !isAiInterview(routeInterview) ? [{
@@ -511,9 +584,9 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
               ]}
             >
               {salesHandoffMessage && <div className="form-success-summary" role="status">{salesHandoffMessage}</div>}
-              <div className="interview-detail-move-row">
+              {routeInterview.outcome !== "Cancelled" && <div className="interview-detail-move-row">
                 <InterviewMoveControl interview={routeInterview} onOutcome={moveInterviewOutcome} onQueueAi={queueForAi} />
-              </div>
+              </div>}
             </OperationalRecordPanel>
           </div>
         )}
@@ -526,8 +599,19 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
       <ModuleHeader
         eyebrow="Assessment operations"
         title="Interview Management"
-        description="Coordinate panel interviews, Teams meetings, feedback collection, scorecards, scheduling-provider handoffs, and AI-assisted priority planning."
+        description="Schedule interviews, track decisions, and collect panel feedback."
+        action={<button className="primary-button interview-schedule-button" type="button" onClick={() => openAction("schedule")}><CalendarPlus size={17} aria-hidden="true" /> Schedule Interview</button>}
       />
+      <div className="interview-summary" aria-label="Interview summary">
+        {summary.map(([label, tab, matches]) => (
+          <button key={tab} type="button" aria-pressed={activeTab === tab} onClick={() => setActiveTab(tab)}>
+            <span>{label}</span>
+            <strong>{loading && !data ? "…" : (!search ? data?.summary?.[label.toLowerCase().replace(" ", "_")] : null) ?? interviews.filter(matches).length}</strong>
+          </button>
+        ))}
+      </div>
+      {actionMessage && <p className="form-success-summary" role="status">{actionMessage}</p>}
+      {actionDialog}
       <div className="module-tabs" role="tablist" aria-label="Interview views">
         {tabs.map((tab) => (
           <button className={cx(activeTab === tab && "active")} type="button" role="tab" aria-selected={activeTab === tab} key={tab} onClick={() => setActiveTab(tab)}>
@@ -724,39 +808,39 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
       </div>
       )}
       {activeTab !== "Priority Queue" && activeTab !== "Needs Scheduling" && (
-      <div className="candidate-workspace">
-      <section className="panel" id="interview-queue" data-action-target="interview-queue" tabIndex={-1}>
+      <section className="panel interview-list-panel" id="interview-queue" data-action-target="interview-queue" tabIndex={-1}>
         <div className="panel-heading">
           <div>
-            <span>{activeTab === "AI Interview Queue" ? "AI-first gate" : "Calendar queue"}</span>
             <h2>{tabMeta[activeTab]?.label || "Interview schedule"}</h2>
           </div>
           <StatusPill value={loading ? "Pending" : `${tabMeta[activeTab]?.count ?? tabbedInterviews.length} interviews`} />
         </div>
-        {tabbedInterviews.length === 0 ? (
-          <EmptyModule
-            icon={CalendarClock}
-            title={tabMeta[activeTab]?.emptyTitle || "No interviews available"}
-            copy={tabMeta[activeTab]?.emptyCopy || "Interview activity will appear here once the current workflow creates records for this tab."}
-          />
+        {loading && !data ? (
+          <p className="interview-empty" role="status">Loading interviews…</p>
+        ) : tabbedInterviews.length === 0 ? (
+          <div className="interview-empty">
+            <CalendarClock size={24} aria-hidden="true" />
+            <h3>{search ? "No matching interviews" : tabMeta[activeTab]?.emptyTitle || "No interviews available"}</h3>
+            <p>{search ? "Try another search." : tabMeta[activeTab]?.emptyCopy}</p>
+          </div>
         ) : (
-          <div className="table-wrap">
-            <table>
+          <div className="table-wrap interview-table-wrap" role="region" aria-label="Interview records" tabIndex={0}>
+            <table className="interview-table">
               <thead>
                 <tr>
-                  <th>Candidate</th><th>Requisition</th><th>Type</th><th>Schedule</th>
-                  <th>{activeTab === "AI Interview Queue" ? "Score" : "Mode"}</th><th>Outcome</th>
+                  <th scope="col">Candidate</th><th scope="col">Interview round</th><th scope="col">Interviewer</th><th scope="col">Date and time</th>
+                  <th scope="col">{activeTab === "AI Interview Queue" ? "Score" : "Mode"}</th><th scope="col">Status</th>
                   {activeTab === "AI Interview Queue" && <th>AI tools</th>}
-                  <th>Workflow</th>
+                  <th scope="col">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {tabbedInterviews.map((interview) => (
-                  <tr key={interview.id} className={selectedInterview?.id === interview.id ? "selected" : ""} onClick={() => onNavigate(`/app/interviews/${interview.id}`)}>
-                    <td><button className="record-link" type="button" onClick={(event) => { event.stopPropagation(); onNavigate(`/app/interviews/${interview.id}`); }}>{interview.candidate_name}</button><span>{interview.candidate_email}</span></td>
-                    <td>{interview.req_code}<span>{interview.requisition_title}</span></td>
-                    <td>{interview.type}<span>Score {interview.score}</span></td>
-                    <td>{formatDate(interview.scheduled_start)}<span>{interview.timezone}</span></td>
+                  <tr key={interview.id}>
+                    <td>{interview.candidate_name}<span>{interview.req_code} · {interview.requisition_title}</span></td>
+                    <td>{interview.type || "Not set"}</td>
+                    <td>{interview.interviewers?.join(", ") || "Unassigned"}</td>
+                    <td>{formatDateTime(interview.scheduled_start, interview.timezone)}</td>
                     <td>{activeTab === "AI Interview Queue"
                       ? <>{aiInterviewScore(interview) === null ? "Awaiting completion" : `${aiInterviewScore(interview)} / 100`}<span>{aiInterviewScore(interview) === null ? "Score appears after the AI interview is finished" : "Completed AI interview score"}</span></>
                       : <>{interview.mode}<span>{interview.location}</span></>}</td>
@@ -774,7 +858,9 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
                       </td>
                     )}
                     <td>
-                      <div onClick={(event) => event.stopPropagation()}>
+                      <div className="interview-row-actions">
+                        <button className="record-link" type="button" aria-label={`View details for ${interview.candidate_name}`} onClick={() => onNavigate(`/app/interviews/${interview.id}`)}>View details</button>
+                        <InterviewRecordActions interview={interview} onAction={openAction} />
                         {role === "Recruiter" && activeTab === "Completed" && interview.outcome === "Passed" && !isAiInterview(interview) && (
                           <button
                             className="small-action"
@@ -788,7 +874,7 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
                               : salesHandoffBusyId === interview.id ? "Moving" : "Move to Sales Handoff"}
                           </button>
                         )}
-                        <InterviewMoveControl interview={interview} onOutcome={onOutcome} onQueueAi={queueForAi} compact />
+                        {interview.outcome !== "Cancelled" && <InterviewMoveControl interview={interview} onOutcome={onOutcome} onQueueAi={queueForAi} compact />}
                       </div>
                     </td>
                   </tr>
@@ -797,18 +883,27 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
             </table>
           </div>
         )}
+        {pageError && <p className="form-error-summary" role="alert">{pageError}</p>}
+        {pagination?.has_more && <button className="secondary-button interview-load-more" type="button" onClick={loadMoreInterviews} disabled={pageLoading}>{pageLoading ? "Loading…" : "Load more interviews"}</button>}
       </section>
-      </div>
       )}
-      <section className="panel module-note">
-        <h2>Interview movement</h2>
-        <p>Scheduled profiles land here from requisitions, recruiter assignments, and client shortlist decisions. Use this module to confirm the slot, chase panel feedback within {data?.scheduling_policy?.feedback_due_hours || 24} hours, and move the candidate back into the pipeline as passed, rejected, no-show, or feedback due. Calendar handoff is prepared for {data?.scheduling_policy?.provider || "Internal planner / EventBridge-ready scheduler"}.</p>
-      </section>
       <ScheduleInterviewDialog
         priority={scheduleRequest}
         onClose={() => setScheduleRequest(null)}
         onSubmit={scheduleFromPriority}
       />
+    </>
+  );
+}
+
+function InterviewRecordActions({ interview, onAction }) {
+  const canChangeSchedule = !isAiInterview(interview) && ["Scheduled", "Feedback due"].includes(interview.outcome);
+  const canGiveFeedback = ["Scheduled", "Feedback due", "Passed", "Rejected", "Completed"].includes(interview.outcome);
+  return (
+    <>
+      {canChangeSchedule && <button type="button" className="record-link" onClick={() => onAction("reschedule", interview)}>Reschedule</button>}
+      {canGiveFeedback && <button type="button" className="record-link" onClick={() => onAction("feedback", interview)}>Submit feedback</button>}
+      {canChangeSchedule && <button type="button" className="record-link interview-cancel-action" onClick={() => onAction("cancel", interview)}>Cancel interview</button>}
     </>
   );
 }

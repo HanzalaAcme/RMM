@@ -3538,7 +3538,7 @@ export default function App() {
           detailId={routeState.detailType === "interview" ? routeState.detailId : null}
           onScheduled={async () => {
             await loadBootstrap();
-            return loadModuleData("interviews");
+            return loadModuleData("interviews", { force: true });
           }}
         />
       );

@@ -1,6 +1,6 @@
 import express from "express";
 
-export function createInterviewsRouter({ requireStaff, interviewRows, roleFromReq }) {
+export function createInterviewsRouter({ requireStaff, interviewRows, interviewSummary, roleFromReq }) {
   const router = express.Router();
 
   router.get("/interviews", requireStaff, (req, res) => {
@@ -9,6 +9,7 @@ export function createInterviewsRouter({ requireStaff, interviewRows, roleFromRe
     const interviews = interviewRows(roleFromReq(req), { limit, offset });
     res.json({
       interviews,
+      ...(offset === 0 ? { summary: interviewSummary(roleFromReq(req)) } : {}),
       pagination: { limit, offset, has_more: interviews.length === limit },
       scheduling_policy: {
         provider: "Internal planner / EventBridge-ready scheduler",

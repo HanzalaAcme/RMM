@@ -1,0 +1,140 @@
+.interview-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin-block: var(--space-4);
+}
+
+.interview-summary button {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+  min-width: 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-surface, #fff);
+  color: var(--color-text-secondary);
+  box-shadow: none;
+  text-align: start;
+}
+
+.interview-summary button[aria-pressed="true"] {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.interview-summary strong {
+  color: var(--color-text-primary);
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-weight: 650;
+}
+
+.interview-schedule-button {
+  flex-shrink: 0;
+}
+
+.panel.interview-list-panel {
+  min-width: 0;
+  padding: 1rem;
+  border-radius: 0.625rem;
+  box-shadow: none;
+}
+
+.interview-table-wrap {
+  max-width: 100%;
+  overflow: auto;
+}
+
+.interview-table {
+  width: 100%;
+  min-width: 49rem;
+}
+
+.interview-table :is(th, td) {
+  padding: 0.65rem 0.55rem;
+  vertical-align: top;
+}
+
+.interview-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.35rem 0.65rem;
+}
+
+.interview-row-actions .record-link {
+  font-size: var(--font-size-sm);
+  white-space: nowrap;
+}
+
+.interview-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+  padding: 1.75rem 1rem;
+  text-align: center;
+  color: var(--color-text-secondary);
+}
+
+.interview-empty svg {
+  color: var(--color-primary);
+}
+
+.interview-empty :is(h3, p) {
+  margin: 0;
+}
+
+.interview-empty h3 {
+  font-size: 1rem;
+  color: var(--color-text-primary);
+}
+
+.interview-action-dialog {
+  width: min(36rem, calc(100% - 2rem));
+  max-height: calc(100% - 2rem);
+  padding: 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  background: var(--color-surface, #fff);
+  color: var(--color-text-primary);
+}
+
+.interview-action-dialog::backdrop {
+  background: rgb(15 23 42 / 45%);
+}
+
+.interview-action-dialog form {
+  display: grid;
+  gap: 1rem;
+}
+
+.interview-action-dialog :is(h2, p) {
+  margin: 0;
+}
+
+.interview-action-dialog h2 {
+  font-size: 1.25rem;
+}
+
+.interview-action-dialog footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+
+@media (max-width: 620px) {
+  .interview-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .interview-action-dialog .form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.interview-load-more {
+  margin-block-start: var(--space-3);
+}
