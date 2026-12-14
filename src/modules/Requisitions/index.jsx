@@ -169,10 +169,9 @@ function RequisitionWorkbench({ requisitions, selectedId, setSelectedId, search,
     : ["All", "Open", "Pending Approval", "At Risk", "Approval Hold"];
 
   return (
-    <section className="panel requisition-workbench-panel" id="requisition-workbench" data-action-target="requisition-workbench" tabIndex={-1} aria-labelledby="rq-workbench-title">
+    <section className="panel requisition-workbench-panel" id="requisition-workbench" data-action-target="requisition-workbench" tabIndex={-1} aria-label="Requisition list">
       <div className="rq-workbench-header">
         <div>
-          <h2 id="rq-workbench-title">Requisition workbench</h2>
           <p role="status">{filtered.length} {filtered.length === 1 ? "requisition" : "requisitions"}</p>
         </div>
         <label className="rq-workbench-filter">
