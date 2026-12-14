@@ -2064,7 +2064,7 @@ const candidateDirectoryHandoffStatuses = [
   "Client Review"
 ];
 
-function candidateRows(role, { limit = 100, offset = 0, candidateId = null, includeArchived = false } = {}) {
+function candidateRows(role, { limit = 100, offset = 0, candidateId = null, includeArchived = false, directoryContactEmail = false } = {}) {
   update(db, "applications", {
     status: "Rejected",
     updated_at: nowIso()
@@ -2146,6 +2146,7 @@ function candidateRows(role, { limit = 100, offset = 0, candidateId = null, incl
         : primaryApplication?.screening_status || (liveApplications.length ? "Assigned" : "Available");
     return {
       ...candidateDto(candidate, role),
+      ...(directoryContactEmail ? { email: candidate.email_normalized } : {}),
       source: candidate.source,
       directory_archived_at: candidate.directory_archived_at,
       source_ref: candidate.source_ref,

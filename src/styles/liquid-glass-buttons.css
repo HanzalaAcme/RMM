@@ -1055,10 +1055,16 @@ button.rs-workstream-card.is-selected::before {
 #candidate-directory .candidate-card-meta > div {
   min-inline-size: 0;
   min-block-size: 0;
-  padding: 6px 10px;
+  gap: 2px;
+  padding: 4px 8px;
   border-radius: 10px;
   background: #f3f7fc;
   box-shadow: none;
+}
+
+#candidate-directory .candidate-card-meta small {
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 #candidate-directory .candidate-card-actions {
