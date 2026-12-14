@@ -349,7 +349,7 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
       label: "Scheduled interviews",
       count: tabbedInterviews.length,
       emptyTitle: "No interviews scheduled",
-      emptyCopy: "Use Schedule Interview to book a time for a candidate."
+      emptyCopy: "Book an interview for a candidate with an active application."
     },
     "AI Interview Queue": {
       label: "AI-first interview queue",
@@ -397,6 +397,11 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
     }
   }
 
+  const scheduleButton = (className) => (
+    <button className={className} type="button" onClick={() => openAction("schedule")}>
+      <CalendarPlus size={17} aria-hidden="true" /> Schedule Interview
+    </button>
+  );
   const actionDialog = action && <InterviewActionDialog {...action} onClose={() => setAction(null)} onSubmit={submitAction} />;
 
   async function loadMoreInterviews() {
@@ -600,7 +605,7 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
         eyebrow="Assessment operations"
         title="Interview Management"
         description="Schedule interviews, track decisions, and collect panel feedback."
-        action={<button className="primary-button interview-schedule-button" type="button" onClick={() => openAction("schedule")}><CalendarPlus size={17} aria-hidden="true" /> Schedule Interview</button>}
+        action={scheduleButton("primary-button interview-schedule-button")}
       />
       <div className="interview-summary" aria-label="Interview summary">
         {summary.map(([label, tab, matches]) => (
@@ -813,7 +818,10 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
           <div>
             <h2>{tabMeta[activeTab]?.label || "Interview schedule"}</h2>
           </div>
-          <StatusPill value={loading ? "Pending" : `${tabMeta[activeTab]?.count ?? tabbedInterviews.length} interviews`} />
+          <div className="row-actions">
+            <StatusPill value={loading ? "Pending" : `${tabMeta[activeTab]?.count ?? tabbedInterviews.length} interviews`} />
+            {activeTab === "L1 Scheduled Interviews" && tabbedInterviews.length > 0 && scheduleButton("secondary-button")}
+          </div>
         </div>
         {loading && !data ? (
           <p className="interview-empty" role="status">Loading interviews…</p>
@@ -822,6 +830,7 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
             <CalendarClock size={24} aria-hidden="true" />
             <h3>{search ? "No matching interviews" : tabMeta[activeTab]?.emptyTitle || "No interviews available"}</h3>
             <p>{search ? "Try another search." : tabMeta[activeTab]?.emptyCopy}</p>
+            {activeTab === "L1 Scheduled Interviews" && scheduleButton("primary-button")}
           </div>
         ) : (
           <div className="table-wrap interview-table-wrap" role="region" aria-label="Interview records" tabIndex={0}>
