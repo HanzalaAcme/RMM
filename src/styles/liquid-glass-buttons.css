@@ -1002,12 +1002,14 @@ button.rs-workstream-card.is-selected::before {
   transform: none;
   min-inline-size: 0;
   border-radius: 14px;
-  padding: clamp(10px, 1.5vw, 16px);
+  gap: 6px;
+  padding: 10px 12px;
   background: #fff;
   box-shadow: 0 2px 8px rgb(15 23 42 / 5%);
 }
 
 #candidate-directory .candidate-directory-main {
+  gap: 6px;
   border-radius: 10px;
   background: #fff;
   box-shadow: none;
@@ -1029,9 +1031,9 @@ button.rs-workstream-card.is-selected::before {
 
 #candidate-directory .candidate-directory-avatar {
   display: grid;
-  flex: 0 0 42px;
-  inline-size: 42px;
-  block-size: 42px;
+  flex: 0 0 34px;
+  inline-size: 34px;
+  block-size: 34px;
   place-items: center;
   border-radius: 10px;
   background: #e2edff;
@@ -1044,6 +1046,7 @@ button.rs-workstream-card.is-selected::before {
 }
 
 #candidate-directory .candidate-card-tags em {
+  padding: 2px 8px;
   max-inline-size: 100%;
   overflow-wrap: anywhere;
   white-space: normal;
@@ -1051,6 +1054,8 @@ button.rs-workstream-card.is-selected::before {
 
 #candidate-directory .candidate-card-meta > div {
   min-inline-size: 0;
+  min-block-size: 0;
+  padding: 6px 10px;
   border-radius: 10px;
   background: #f3f7fc;
   box-shadow: none;
@@ -1060,7 +1065,9 @@ button.rs-workstream-card.is-selected::before {
   display: flex;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap: 8px;
+  margin: 0;
+  padding: 6px 0 0;
 }
 
 #candidate-directory .candidate-card-actions > .small-action {
