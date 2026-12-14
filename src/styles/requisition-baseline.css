@@ -96,6 +96,8 @@
 .requirement-packet-skills {
   display: grid;
   gap: var(--space-3);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--color-border);
 }
 
 .requirement-packet-skills > div + div {
