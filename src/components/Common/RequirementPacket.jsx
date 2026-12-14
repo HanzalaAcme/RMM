@@ -23,7 +23,7 @@ function Skills({ title, items }) {
   return (
     <div>
       <h4>{title}</h4>
-      {items?.length ? <ul>{items.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul> : <p>None specified</p>}
+      {items?.length ? <ul className="requirement-packet-skill-tags" role="list">{items.map((item, index) => <li key={`${index}-${item}`}>{item}</li>)}</ul> : <p>None specified</p>}
     </div>
   );
 }
