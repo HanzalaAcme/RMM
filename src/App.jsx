@@ -2935,7 +2935,7 @@ export default function App() {
   }, [active, selectedId, role, auth?.authenticated]);
 
   useEffect(() => {
-    loadModuleData(active);
+    loadModuleData(active, { force: active === "interviews" });
     if (active === "dm-approvals") loadModuleData("pipeline");
   }, [active, role, auth?.authenticated]);
 
@@ -3159,12 +3159,16 @@ export default function App() {
       await loadModuleData("ai-screening-tests", { force: true });
     }
     if (transition.target_stage === "Interview") {
-      await api("/api/ai/interviews/prioritize", {
-        method: "POST",
-        body: JSON.stringify({ maximum_candidates: 100 })
-      });
-      await loadModuleData("interviews", { force: true });
-      await loadModuleData("planner", { force: true });
+      await Promise.all([
+        loadModuleData("interviews", { force: true }),
+        loadModuleData("planner", { force: true }),
+        api("/api/ai/interviews/prioritize", {
+          method: "POST",
+          body: JSON.stringify({ maximum_candidates: 100 })
+        }).catch(() => {
+          setError("The candidate moved to Interview. The priority planner could not refresh.");
+        })
+      ]);
     }
     if (transition.target_stage === "Offer") await loadModuleData("offers", { force: true });
     if (transition.target_stage === "Pre-boarding") await loadModuleData("preboarding", { force: true });

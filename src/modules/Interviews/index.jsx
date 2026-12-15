@@ -619,6 +619,11 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
       </div>
       {actionMessage && <p className="form-success-summary" role="status">{actionMessage}</p>}
       {actionDialog}
+      {pipelineQueue.length > 0 && activeTab !== "Needs Scheduling" && (
+        <button className="secondary-button" type="button" onClick={() => setActiveTab("Needs Scheduling")}>
+          Candidates awaiting scheduling ({pipelineQueue.length})
+        </button>
+      )}
       <div className="module-tabs" role="tablist" aria-label="Interview views">
         {tabs.map((tab) => (
           <button className={cx(activeTab === tab && "active")} type="button" role="tab" aria-selected={activeTab === tab} key={tab} onClick={() => setActiveTab(tab)}>
@@ -849,9 +854,7 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
             <CalendarClock size={24} aria-hidden="true" />
             <h3>{search ? "No matching interviews" : tabMeta[activeTab]?.emptyTitle || "No interviews available"}</h3>
             <p>{search ? "Try another search." : tabMeta[activeTab]?.emptyCopy}</p>
-            {activeTab === "L1 Scheduled Interviews" && (pipelineQueue.length > 0
-              ? <button className="primary-button" type="button" onClick={() => setActiveTab("Needs Scheduling")}>View candidates awaiting scheduling ({pipelineQueue.length})</button>
-              : scheduleButton("primary-button"))}
+            {activeTab === "L1 Scheduled Interviews" && pipelineQueue.length === 0 && scheduleButton("primary-button")}
           </div>
         ) : (
           <div className="table-wrap interview-table-wrap" role="region" aria-label="Interview records" tabIndex={0}>
