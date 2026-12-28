@@ -4,9 +4,11 @@ import EmptyModule from "../../components/Common/EmptyModule.jsx";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
 import RequirementPacket from "../../components/Common/RequirementPacket.jsx";
+import { roleProfiles } from "../../config/navigation.js";
 import { api, apiForm } from "../../services/api.js";
 import { runRecruitmentServicesAssignmentAction } from "../recruitment-services/api/index.js";
 import { displayRoleLabel } from "../../utils/roleLabels.js";
+import { SourcingImport, TrackedApplyLink } from "./SourcingActions.jsx";
 import "./approval-queue.css";
 import "./workbench.css";
 
@@ -217,7 +219,7 @@ function CandidateRow({ app, interviews = [], offers = [], onAdvance, onRouteSta
       <div className="candidate-score">{app.score}</div>
       <div className="candidate-main">
         <strong>{app.candidate.full_name}</strong>
-        <span>{app.candidate.location} - {app.candidate.work_auth}</span>
+        <span>{[app.candidate.location, app.candidate.work_auth, app.source && `Source: ${app.source}`].filter(Boolean).join(" · ")}</span>
         <div className="tag-row">
           {app.matched_skills.slice(0, 3).map((skill) => <em key={skill}>{skill}</em>)}
         </div>
@@ -531,17 +533,18 @@ function AddCandidateDrawer({ detail, open, onClose, onCreateAndAttach, busy }) 
 
 const emptyCandidateFilters = { query: "", source: "", minimumFit: "", maximumNotice: "" };
 
-export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onNavigate, attaching, creating }) {
+export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onImported, onNavigate, role, attaching, creating }) {
   const [results, setResults] = useState({ candidates: [], sources: [], total: 0 });
   const [filters, setFilters] = useState(emptyCandidateFilters);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [mode, setMode] = useState("bank");
   const canAttach = ["Open", "Approved", "Approved for Recruitment"].includes(detail?.status);
 
   useEffect(() => {
-    if (!detail?.id || !canAttach) return;
+    if (!detail?.id || !canAttach || mode !== "bank") return;
     let cancelled = false;
     setLoading(true);
     setLoadError("");
@@ -564,9 +567,7 @@ export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onNa
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [detail?.id, canAttach, filters, reload]);
-
-  if (!canAttach) return <p className="muted-copy">Candidate profiles can be added after the requisition is approved for recruitment.</p>;
+  }, [detail?.id, canAttach, filters, reload, mode]);
 
   function updateFilter(name, value) {
     setLoading(true);
@@ -574,17 +575,27 @@ export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onNa
   }
 
   return (
-    <section className="requisition-candidate-picker" aria-label="Add candidates">
+    <section className="requisition-candidate-picker" aria-label="Sourcing Channels">
       <header className="requisition-picker-header">
         <div>
-          <h4>Add candidates</h4>
-          <p>Find a profile in the candidate directory or create one here.</p>
+          <h4>Sourcing Channels</h4>
         </div>
-        <button className="small-action secondary-action" type="button" onClick={() => setDrawerOpen(true)} disabled={creating || attaching}>
+        <button className="small-action secondary-action" type="button" onClick={() => setDrawerOpen(true)} disabled={!canAttach || creating || attaching}>
           {creating ? <Loader2 className="spin" size={14} /> : <Plus size={14} />} New candidate
         </button>
       </header>
 
+      <TrackedApplyLink detail={detail} onOpenJobPostings={roleProfiles[role]?.nav.includes("job-postings") ? () => onNavigate("/app/job-postings") : undefined} />
+      {!canAttach && <p className="muted-copy">Candidate profiles can be added after the requisition is approved for recruitment.</p>}
+      {canAttach && <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBlock: "0.75rem" }}>
+        <button type="button" className={`small-action ${mode === "bank" ? "primary-button" : "secondary-action"}`} aria-pressed={mode === "bank"} onClick={() => setMode("bank")}>Search CV Bank</button>
+        <button type="button" className={`small-action ${mode === "import" ? "primary-button" : "secondary-action"}`} aria-pressed={mode === "import"} onClick={() => setMode("import")}>Import Candidates</button>
+      </div>}
+      {canAttach && mode === "import" && <SourcingImport detail={detail} busy={attaching || creating} onImported={() => {
+        setReload((count) => count + 1);
+        onImported();
+      }} />}
+      {canAttach && mode === "bank" && <>
       <div className="requisition-picker-filters">
         <label><span>Search profiles</span>
           <input type="search" maxLength={200} value={filters.query} onChange={(event) => updateFilter("query", event.target.value)} placeholder="Name, skill, company, or location" />
@@ -642,6 +653,7 @@ export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onNa
           ))}
         </ul> : <p className="muted-copy requisition-picker-empty">No available profiles match these filters.</p>
       )}
+      </>}
 
       <AddCandidateDrawer
         detail={detail}
@@ -1706,9 +1718,15 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
         <CandidateAttachPanel
           key={detail.id}
           detail={detail}
+          role={role}
           onAttach={attachCandidate}
           onNavigate={onNavigate}
           onCreateCandidate={createCandidateAndAttach}
+          onImported={() => {
+            setRecommendations(null);
+            setCvCollectorRun(null);
+            refreshDetail();
+          }}
           attaching={String(actionBusy).startsWith("attach-")}
           creating={actionBusy === "create-candidate"}
         />

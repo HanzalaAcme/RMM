@@ -574,7 +574,11 @@ function LoginScreen({ onLogin, setupStatus, onSetupComplete }) {
 function ApplicantPortal({ embedded = false, publicSite = false, onStaffAccess, onSubmitted }) {
   const [careers, setCareers] = useState(null);
   const [loadingJobs, setLoadingJobs] = useState(true);
-  const [selectedPostingId, setSelectedPostingId] = useState(null);
+  const [initialLink] = useState(() => ({
+    postingId: Number(window.location.hash.match(/^#careers\/(\d+)/)?.[1]) || null,
+    source: new URLSearchParams(window.location.search).get("source")
+  }));
+  const [selectedPostingId, setSelectedPostingId] = useState(initialLink.postingId);
   const [jobQuery, setJobQuery] = useState("");
   const [workModeFilter, setWorkModeFilter] = useState("All");
   const [submitting, setSubmitting] = useState(false);
@@ -587,8 +591,7 @@ function ApplicantPortal({ embedded = false, publicSite = false, onStaffAccess, 
     try {
       const data = await api("/api/careers/jobs");
       setCareers(data);
-      const hashPosting = Number(window.location.hash.match(/^#careers\/(\d+)/)?.[1]);
-      setSelectedPostingId((current) => current || hashPosting || data.jobs?.[0]?.posting_id || null);
+      setSelectedPostingId((current) => current || data.jobs?.[0]?.posting_id || null);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -610,7 +613,8 @@ function ApplicantPortal({ embedded = false, publicSite = false, onStaffAccess, 
     const matchesMode = workModeFilter === "All" || job.work_mode === workModeFilter;
     return matchesQuery && matchesMode;
   });
-  const selectedJob = jobs.find((job) => job.posting_id === Number(selectedPostingId)) || filteredJobs[0] || null;
+  const selectedJob = jobs.find((job) => Number(job.posting_id) === Number(selectedPostingId))
+    || (initialLink.postingId && Number(selectedPostingId) === initialLink.postingId ? null : filteredJobs[0]) || null;
   const departments = new Set(jobs.map((job) => job.department).filter(Boolean));
   const locations = new Set(jobs.map((job) => `${job.city}, ${job.country}`).filter((value) => value !== ", "));
   const portalStats = [
@@ -642,6 +646,9 @@ function ApplicantPortal({ embedded = false, publicSite = false, onStaffAccess, 
       const formData = new FormData(event.currentTarget);
       formData.set("requisition_id", selectedJob.requisition_id);
       formData.set("posting_id", selectedJob.posting_id);
+      if (initialLink.source && Number(selectedJob.posting_id) === initialLink.postingId) {
+        formData.set("source", initialLink.source);
+      }
       formData.set("currency", selectedJob.currency || "AED");
       const submitted = await apiForm("/api/careers/applications", formData);
       setResult(submitted);
@@ -754,6 +761,7 @@ function ApplicantPortal({ embedded = false, publicSite = false, onStaffAccess, 
             </div>
             {selectedJob && <StatusPill value="Published" />}
           </div>
+          {!loadingJobs && initialLink.postingId && !selectedJob && <p role="status">This posting is unavailable. Choose another open role to apply.</p>}
           {selectedJob ? (
             <form className="applicant-form" onSubmit={submitApplication} key={selectedJob.posting_id}>
               <div className="job-summary">

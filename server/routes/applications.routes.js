@@ -2,6 +2,15 @@ import express from "express";
 import { z } from "zod";
 import { allowedTransitionsFor, validateTransition } from "../services/pipeline-workflow.service.js";
 import { sendEmail } from "../integrations.js";
+import { applicationSources } from "../../shared/sourcing-channels.js";
+
+const sourcingImportRow = z.object({
+  full_name: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(240).transform((value) => value.toLowerCase()),
+  phone: z.string().trim().max(40).transform((value) => value.replace(/\D/g, "")),
+  location: z.string().trim().max(120),
+  skills: z.string().trim().max(1000)
+});
 
 export function createApplicationsRouter({
   STAGES,
@@ -18,6 +27,7 @@ export function createApplicationsRouter({
   requisitionDetail,
   roleFromReq,
   recruiterCanAccessRequisition,
+  withTransaction,
   apiError,
   incrementFilledOpenings,
   decrementFilledOpenings
@@ -430,16 +440,7 @@ export function createApplicationsRouter({
         ORDER BY i.scheduled_start DESC, i.id DESC
         LIMIT 1
       ) = 'Rejected'`, [candidate.id, tenantId()]);
-    const activeAssignment = one(`
-      SELECT a.id, a.requisition_id, a.stage, a.status, r.req_code, u.full_name AS assigned_recruiter
-      FROM applications a
-      JOIN requisitions r ON r.id = a.requisition_id
-      LEFT JOIN users u ON u.id = r.recruiter_id
-      WHERE a.candidate_id = ? AND a.tenant_id = ?
-        AND a.status NOT IN ('Removed', 'Rejected', 'Closed', 'Withdrawn', 'Client Rejected')
-      ORDER BY a.updated_at DESC, a.id DESC
-      LIMIT 1
-    `, candidate.id, tenantId());
+    const activeAssignment = activeCandidateAssignment(candidate.id);
     if (activeAssignment && Number(activeAssignment.requisition_id) !== Number(requisition.id)) {
       return res.status(409).json({
         error: `${candidate.full_name} is already assigned to ${activeAssignment.req_code} under ${activeAssignment.assigned_recruiter || "another recruiter"}. Remove that requisition assignment before attaching the candidate again.`,
@@ -450,6 +451,24 @@ export function createApplicationsRouter({
     if (existing && !["Removed", "Rejected", "Closed", "Withdrawn", "Client Rejected"].includes(existing.status)) {
       return res.status(409).json({ error: "This candidate is already attached to the requisition." });
     }
+    attachCandidate(req, requisition, candidate, body, existing);
+    res.status(201).json(requisitionDetail(requisition.id, roleFromReq(req)));
+  });
+
+  function activeCandidateAssignment(candidateId) {
+    return one(`
+      SELECT a.id, a.requisition_id, a.stage, a.status, r.req_code, u.full_name AS assigned_recruiter
+      FROM applications a
+      JOIN requisitions r ON r.id = a.requisition_id
+      LEFT JOIN users u ON u.id = r.recruiter_id
+      WHERE a.candidate_id = ? AND a.tenant_id = ?
+        AND a.status NOT IN ('Removed', 'Rejected', 'Closed', 'Withdrawn', 'Client Rejected')
+      ORDER BY a.updated_at DESC, a.id DESC
+      LIMIT 1
+    `, candidateId, tenantId());
+  }
+
+  function attachCandidate(req, requisition, candidate, body, existing) {
     const fit = candidateFitForRequisition(candidate, requisition);
     const applicationValues = {
       stage: body.stage,
@@ -485,11 +504,80 @@ export function createApplicationsRouter({
       requisition_id: requisition.id,
       candidate_id: candidate.id,
       stage: body.stage,
-      score: fit.score
+      score: fit.score,
+      source: applicationValues.source
     });
     enqueue("application", applicationId, "application.candidate.attached", { applicationId, requisitionId: requisition.id, candidateId: candidate.id });
-    res.status(201).json(requisitionDetail(requisition.id, roleFromReq(req)));
+  }
+
+  router.post("/requisitions/:id/sourcing-import", requireStaff, (req, res) => {
+    const role = roleFromReq(req);
+    if (!["Admin", "Divisional Manager", "TA Lead", "Recruiter"].includes(role)) {
+      return res.status(403).json({ error: "Your role cannot import candidates." });
+    }
+    const { source, rows } = z.object({
+      source: z.enum(applicationSources),
+      rows: z.array(z.object({
+        row: z.number().int().min(2),
+        full_name: z.string(),
+        email: z.string(),
+        phone: z.string().default(""),
+        location: z.string().default(""),
+        skills: z.string().default("")
+      })).min(1).max(100)
+    }).parse(req.body);
+    const tenant = tenantId();
+    const requisition = one("SELECT * FROM requisitions WHERE id = ? AND tenant_id = ?", req.params.id, tenant);
+    if (!requisition) return res.status(404).json({ error: "Requisition not found" });
+    if (!recruiterCanAccessRequisition(requisition.id, role)) {
+      return res.status(403).json({ error: "You can only import candidates for requisitions assigned to you." });
+    }
+    if (!["Open", "Approved", "Approved for Recruitment"].includes(requisition.status)) {
+      return res.status(409).json({ error: "Candidate profiles can be added after the requisition is approved for recruitment." });
+    }
+    const results = withTransaction(() => {
+      one("SELECT id FROM tenants WHERE id = ? FOR NO KEY UPDATE", tenant);
+      return rows.map((row) => importCandidate(req, requisition, source, row));
+    });
+    res.json({ results, imported: results.filter((row) => row.status === "imported").length });
   });
+
+  function importCandidate(req, requisition, source, row) {
+    const result = { row: row.row };
+    const parsed = sourcingImportRow.safeParse(row);
+    if (!parsed.success) {
+      const field = parsed.error.issues[0].path[0];
+      return { ...result, status: "skipped", reason: `Missing or invalid ${String(field).replaceAll("_", " ")}.` };
+    }
+    const { full_name, email, phone, location, skills } = parsed.data;
+    const tenant = tenantId();
+    if (phone && one("SELECT id FROM candidates WHERE tenant_id = ? AND phone_normalized = ? AND email_normalized IS DISTINCT FROM ? LIMIT 1", tenant, phone, email)) {
+      return { ...result, status: "skipped", reason: "That phone number matches a profile with a different email. Review it in the candidate directory." };
+    }
+    let candidate = one("SELECT * FROM candidates WHERE tenant_id = ? AND email_normalized = ? FOR UPDATE", tenant, email);
+    if (candidate) {
+      if (candidate.directory_archived_at) return { ...result, status: "skipped", reason: "The matching profile is archived." };
+      if (one("SELECT id FROM applications WHERE tenant_id = ? AND requisition_id = ? AND candidate_id = ?", tenant, requisition.id, candidate.id)) {
+        return { ...result, status: "skipped", reason: "This candidate already has an application for this requisition." };
+      }
+      if (activeCandidateAssignment(candidate.id)) {
+        return { ...result, status: "skipped", reason: "This candidate is active on another requisition." };
+      }
+    } else {
+      const timestamp = nowIso();
+      const profile = {
+        tenant_id: tenant, full_name, email_normalized: email, phone_normalized: phone || null,
+        location: location || "Not specified", nationality: "Not specified", work_auth: "Not specified",
+        currency: requisition.currency, notice_period_days: 30, skills_json: JSON.stringify(skills.split(/[;,]/).map((skill) => skill.trim()).filter(Boolean)),
+        languages_json: "[]", profile_json: JSON.stringify({ created_from: "sourcing_import" }),
+        source, created_at: timestamp, last_activity_at: timestamp
+      };
+      candidate = { ...profile, id: insert("candidates", profile) };
+      audit(req, "Candidate", candidate.id, "candidate.imported", null, { requisition_id: requisition.id, source });
+    }
+    attachCandidate(req, requisition, candidate, { stage: "Applied", source });
+    return { ...result, status: "imported" };
+  }
 
   router.delete("/requisitions/:id/applications/:applicationId", requireStaff, (req, res) => {
     const application = one(`

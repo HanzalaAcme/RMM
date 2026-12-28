@@ -44,6 +44,7 @@ import { createTaskService } from "./services/task.service.js";
 import { createCalendarService } from "./services/calendar.service.js";
 import { createMeetingService } from "./services/meeting.service.js";
 import { createPlannerTimelineService } from "./services/planner-timeline.service.js";
+import { trackedApplicationSource } from "../shared/sourcing-channels.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1960,7 +1961,7 @@ function requisitionDetail(id, role) {
   `, id, tenantId());
   if (!row) return null;
   const applications = all(`
-    SELECT a.id AS application_id, a.*, c.*, (
+    SELECT a.id AS application_id, a.*, c.*, a.source AS application_source, (
       SELECT doc.id FROM candidate_documents doc
       WHERE doc.candidate_id = c.id AND lower(doc.category) IN ('cv', 'resume')
       ORDER BY doc.created_at DESC, doc.id DESC LIMIT 1
@@ -1971,6 +1972,7 @@ function requisitionDetail(id, role) {
     ORDER BY a.score DESC
   `, row.id, tenantId()).map((appRow) => ({
     ...applicationDto(appRow, role),
+    source: appRow.application_source,
     resume_document_id: appRow.resume_document_id
   }));
 
@@ -6974,6 +6976,7 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
   const body = z.object({
     requisition_id: z.coerce.number(),
     posting_id: z.coerce.number().optional(),
+    source: z.string().trim().max(80).optional(),
     full_name: z.string().min(2).max(160),
     email: z.string().email(),
     phone: z.string().min(6).max(40),
@@ -6995,6 +6998,7 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
   }).parse(req.body);
   const email = normalizeEmail(body.email);
   const phone = normalizePhone(body.phone);
+  const applicationSource = trackedApplicationSource(body.source);
   let skills = splitList(body.skills);
   const languages = splitList(body.languages);
   const requisition = one(`
@@ -7004,9 +7008,13 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
     WHERE r.id = ?
       AND jp.channel = 'Career Site'
       AND jp.status = 'Published'
+      AND (jp.expires_at IS NULL OR jp.expires_at > ?)
+      AND r.status NOT IN ('Cancelled', 'Closed')
       AND r.tenant_id = ?
+      ${body.posting_id ? "AND jp.id = ?" : ""}
+    ORDER BY jp.posted_at DESC, jp.id DESC
     LIMIT 1
-  `, body.requisition_id, tenant.id);
+  `, body.requisition_id, nowIso(), tenant.id, ...(body.posting_id ? [body.posting_id] : []));
   if (!requisition) return res.status(404).json({ error: "Published job was not found" });
 
   const extractedResumeText = await extractResumeTextFromUpload(req.file);
@@ -7028,7 +7036,7 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
     });
   }
 
-  const existingCandidate = one("SELECT * FROM candidates WHERE tenant_id = ? AND email_normalized = ? LIMIT 1", tenant.id, email);
+  let existingCandidate = one("SELECT * FROM candidates WHERE tenant_id = ? AND email_normalized = ? LIMIT 1", tenant.id, email);
   if (existingCandidate) {
     const existingApplication = one("SELECT id FROM applications WHERE candidate_id = ? AND requisition_id = ? LIMIT 1", existingCandidate.id, requisition.id);
     if (existingApplication) {
@@ -7045,7 +7053,7 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
     linkedin_url: body.linkedin_url || null,
     portfolio_url: body.portfolio_url || null,
     cover_note: body.cover_note || null,
-    intake_channel: "Career Site",
+    intake_channel: applicationSource,
     source_tag: requisition.source_tag,
     duplicate_review: Boolean(nameDobDuplicate),
     protected_fields_excluded_from_scoring: true,
@@ -7064,6 +7072,16 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
 
   db.exec("BEGIN");
   try {
+    one("SELECT id FROM tenants WHERE id = ? FOR NO KEY UPDATE", tenant.id);
+    existingCandidate = one("SELECT * FROM candidates WHERE tenant_id = ? AND email_normalized = ? FOR UPDATE", tenant.id, email);
+    const conflictingPhone = phone && one("SELECT id FROM candidates WHERE tenant_id = ? AND phone_normalized = ? AND email_normalized IS DISTINCT FROM ? LIMIT 1", tenant.id, phone, email);
+    const existingApplication = existingCandidate && one("SELECT id FROM applications WHERE candidate_id = ? AND requisition_id = ?", existingCandidate.id, requisition.id);
+    if (existingApplication || conflictingPhone || existingCandidate?.directory_archived_at) {
+      db.exec("ROLLBACK");
+      return res.status(409).json({ error: existingApplication
+        ? "This candidate has already applied for this requisition"
+        : "This candidate profile requires recruiter review before applying." });
+    }
     let candidateId = existingCandidate?.id;
     if (existingCandidate) {
       const mergedProfile = { ...parseJson(existingCandidate.profile_json, {}), ...profile };
@@ -7080,8 +7098,6 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
         languages_json: json(languages),
         resume_blob_id: documentBlobId,
         consent_flag: 1,
-        source: "Career Site",
-        source_ref: requisition.source_tag,
         date_of_birth: body.date_of_birth || existingCandidate.date_of_birth,
         profile_json: json(mergedProfile),
         last_activity_at: nowIso()
@@ -7103,7 +7119,7 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
         languages_json: json(languages),
         resume_blob_id: documentBlobId,
         consent_flag: 1,
-        source: "Career Site",
+        source: applicationSource,
         source_ref: requisition.source_tag,
         date_of_birth: body.date_of_birth || null,
         profile_json: json(profile),
@@ -7193,7 +7209,7 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
       knockout_flags_json: json(nameDobDuplicate ? [...fit.knockout_flags, "Name/date-of-birth duplicate requires review"] : fit.knockout_flags),
       matched_skills_json: json(fit.matched_skills),
       missing_skills_json: json(fit.missing_skills),
-      source: "Career Site",
+      source: applicationSource,
       referred_by_user_id: null,
       submitted_at: nowIso(),
       updated_at: nowIso()
@@ -7204,7 +7220,7 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
       candidateId,
       requisitionCode: requisition.req_code,
       candidateName: body.full_name.trim(),
-      source: "Career Site"
+      source: applicationSource
     });
     insert(db, "application_events", {
       application_id: applicationId,
@@ -7225,7 +7241,7 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
       after_json: json({
         candidate_id: candidateId,
         requisition_id: requisition.id,
-        source: "Career Site",
+        source: applicationSource,
         source_tag: requisition.source_tag,
         duplicate_review: Boolean(nameDobDuplicate)
       }),
@@ -7236,7 +7252,7 @@ app.post("/api/careers/applications", upload.single("resume"), async (req, res) 
       applicationId,
       candidateId,
       requisitionId: requisition.id,
-      source: "Career Site",
+      source: applicationSource,
       correlation_id: req.correlationId,
       notification_audience: "assigned_recruiter_only",
       recruiter_id: requisition.recruiter_id,
@@ -10205,6 +10221,17 @@ app.use("/api", createApplicationsRouter({
   requisitionDetail,
   roleFromReq,
   recruiterCanAccessRequisition,
+  withTransaction(work) {
+    db.exec("BEGIN");
+    try {
+      const result = work();
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
+    }
+  },
   apiError,
   incrementFilledOpenings: (requisitionId) => db.prepare("UPDATE requisitions SET filled_openings = filled_openings + 1 WHERE id = ?").run(requisitionId),
   decrementFilledOpenings: (requisitionId) => db.prepare("UPDATE requisitions SET filled_openings = MAX(0, filled_openings - 1) WHERE id = ?").run(requisitionId)
@@ -10351,14 +10378,14 @@ function managementReportPayload(tenant) {
     }));
   const sources = all(`
     SELECT
-      COALESCE(c.source, 'Portal') AS source,
+      COALESCE(a.source, c.source, 'Portal') AS source,
       COUNT(a.id) AS candidates,
       SUM(CASE WHEN a.stage IN ('Interview', 'Offer', 'Pre-boarding', 'Hired') THEN 1 ELSE 0 END) AS interview_plus,
       AVG(a.score) AS avg_score
     FROM applications a
     JOIN candidates c ON c.id = a.candidate_id
     WHERE a.tenant_id = ?
-    GROUP BY COALESCE(c.source, 'Portal')
+    GROUP BY COALESCE(a.source, c.source, 'Portal')
     ORDER BY candidates DESC, source ASC
   `, tenant).map((row) => {
     const candidates = Number(row.candidates || 0);
@@ -10393,7 +10420,7 @@ function managementReportPayload(tenant) {
     };
   });
   const apps = all(`SELECT a.*, r.recruiter_id, r.created_at AS requisition_created_at, r.sla_days,
-      u.full_name AS recruiter_name, COALESCE(c.source, a.source, 'Portal') AS candidate_source
+      u.full_name AS recruiter_name, COALESCE(a.source, c.source, 'Portal') AS candidate_source
     FROM applications a JOIN requisitions r ON r.id = a.requisition_id
     JOIN users u ON u.id = r.recruiter_id JOIN candidates c ON c.id = a.candidate_id
     WHERE a.tenant_id = ?`, tenant);
