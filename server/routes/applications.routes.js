@@ -5,6 +5,7 @@ import { allowedTransitionsFor, validateTransition } from "../services/pipeline-
 import { sendEmail } from "../integrations.js";
 import { applicationSources } from "../../shared/sourcing-channels.js";
 import { commonResumeSkills, readResumeForIntake } from "./candidates.routes.js";
+import { requisitionClientTarget } from "../services/client-submission-target.service.js";
 import { cvBankCriteria, cvBankMatch } from "../services/cv-bank-match.service.js";
 
 const sourcingImportRow = z.object({
@@ -30,6 +31,8 @@ export function createApplicationsRouter({
   requisitionDetail,
   roleFromReq,
   recruiterCanAccessRequisition,
+  canReadClientRequirementPacket,
+  clientRequirementPacketRow,
   sourcingResumeUpload,
   validateUploadedDocument,
   documentStorage,
@@ -61,11 +64,6 @@ export function createApplicationsRouter({
       .replace(/>/g, "&gt;")
       .replace(/"/g, "&quot;")
       .replace(/'/g, "&#39;");
-  }
-
-  function nextScopedCode(table, column, prefix) {
-    const result = one(`SELECT COUNT(*) AS count FROM ${table} WHERE tenant_id = ?`, tenantId());
-    return `${prefix}-${String(Number(result?.count || 0) + 1).padStart(4, "0")}`;
   }
 
   function candidateFitForRequisition(candidate, requisition) {
@@ -785,209 +783,126 @@ export function createApplicationsRouter({
       client_id: z.coerce.number().int().positive().optional()
     }).parse(req.body || {});
     const application = one(`
-      SELECT a.*, c.full_name, c.email_normalized, c.phone_normalized, c.location AS candidate_location,
+      SELECT a.*, c.full_name, c.location AS candidate_location,
              c.work_auth, c.notice_period_days, c.expected_ctc, c.skills_json, c.languages_json,
-             r.req_code, r.status AS requisition_status, r.budget_min, r.budget_max, r.currency,
-             r.priority, r.target_start_date, r.required_skills_json,
-             p.title, p.grade, p.band, d.name AS department, l.city, l.country
+             r.req_code, p.title
       FROM applications a
-      JOIN candidates c ON c.id = a.candidate_id
-      JOIN requisitions r ON r.id = a.requisition_id
+      JOIN candidates c ON c.id = a.candidate_id AND c.tenant_id = a.tenant_id
+      JOIN requisitions r ON r.id = a.requisition_id AND r.tenant_id = a.tenant_id
       JOIN positions p ON p.id = r.position_id
-      JOIN departments d ON d.id = p.department_id
-      JOIN locations l ON l.id = p.location_id
       WHERE a.id = ? AND a.requisition_id = ? AND a.tenant_id = ?
     `, req.params.applicationId, req.params.id, tenantId());
     if (!application) return res.status(404).json({ error: "Application not found for this requisition" });
 
+    const client = requisitionClientTarget(one, tenantId(), application.requisition_id);
+    if (!client) return res.status(409).json({ error: "This requisition needs a single linked client requirement before it can be submitted." });
+    if (body.client_id && Number(body.client_id) !== Number(client.id)) {
+      return res.status(409).json({ error: "The recipient must be the client that raised this requisition." });
+    }
+    const packetRequirement = clientRequirementPacketRow(client.requirement_id, tenantId());
+    if (!packetRequirement || !canReadClientRequirementPacket(packetRequirement, roleFromReq(req), actorId(req))) {
+      return res.status(403).json({ error: "You do not have access to submit candidates to this client." });
+    }
+    if (client.status !== "Active") {
+      return res.status(409).json({ error: "The linked client account must be active before receiving candidate packets." });
+    }
+    const requirement = { id: client.requirement_id, service_client_id: client.id, requirement_code: client.requirement_code };
     const timestamp = nowIso();
-    let client = null;
-    if (body.client_id) {
-      client = one("SELECT * FROM service_clients WHERE id = ? AND tenant_id = ?", body.client_id, tenantId());
-      if (!client) return res.status(404).json({ error: "Selected client was not found" });
-    }
+    const submission = withTransaction(() => {
+      one("SELECT id FROM tenants WHERE id = ? FOR NO KEY UPDATE", tenantId());
+      const prior = one(`
+        SELECT scs.id
+        FROM service_client_submissions scs
+        JOIN service_submission_candidates ssc ON ssc.service_client_submission_id = scs.id AND ssc.tenant_id = scs.tenant_id
+        JOIN service_requirements sr ON sr.id = scs.service_requirement_id AND sr.tenant_id = scs.tenant_id
+        WHERE scs.tenant_id = ? AND scs.service_client_id = ? AND sr.requisition_id = ?
+          AND ssc.application_id = ? AND sr.service_client_id = scs.service_client_id
+          AND json_extract(scs.masking_policy_json, '$.client_portal_packet') IS NOT NULL
+        ORDER BY scs.id DESC LIMIT 1
+      `, tenantId(), client.id, application.requisition_id, application.id);
+      if (prior) return { id: prior.id, replay: true };
 
-    let requirement = one(`
-      SELECT sr.*, sc.name AS service_client_name
-      FROM service_requirements sr
-      JOIN service_clients sc ON sc.id = sr.service_client_id
-      WHERE sr.requisition_id = ? AND sr.tenant_id = ?
-        ${client ? "AND sr.service_client_id = ?" : ""}
-      ORDER BY sr.updated_at DESC, sr.id DESC
-      LIMIT 1
-    `, ...(client ? [application.requisition_id, tenantId(), client.id] : [application.requisition_id, tenantId()]));
-
-    client = requirement
-      ? one("SELECT * FROM service_clients WHERE id = ? AND tenant_id = ?", requirement.service_client_id, tenantId())
-      : client;
-    if (!client) {
-      client = one("SELECT * FROM service_clients WHERE tenant_id = ? AND status = 'Active' ORDER BY updated_at DESC, id DESC LIMIT 1", tenantId());
-    }
-    if (!client) {
-      const clientId = insert("service_clients", {
+      const submissionId = insert("service_client_submissions", {
         tenant_id: tenantId(),
-        client_code: nextScopedCode("service_clients", "client_code", "SVC-CLI"),
-        name: "Client Review Workspace",
-        industry: application.department || "Recruitment",
-        region: application.country || "GCC / MEA",
-        client_type: "Corporate Client",
-        primary_contact_name: "Client Hiring Team",
-        primary_contact_email: "client.review@example.com",
-        primary_contact_phone: "",
-        status: "Active",
-        notes: "Auto-created from requisition candidate submission.",
-        metadata_json: JSON.stringify({ source: "requisition_send_to_client", requisition_id: application.requisition_id }),
-        created_by: actorId(req),
+        service_requirement_id: requirement.id,
+        service_client_id: requirement.service_client_id,
+        submission_code: "SVC-SUB-" + crypto.randomUUID().replaceAll("-", "").slice(0, 12).toUpperCase(),
+        title: `${application.title} shortlist packet`,
+        status: "Client Review",
+        recruiter_comments: body.recruiter_comments || "Submitted directly from the requisition workspace.",
+        masking_policy_json: JSON.stringify({ hide_contact: true, expose_resume: true, source: "requisition_workspace" }),
+        submitted_by: actorId(req),
+        submitted_at: timestamp,
         created_at: timestamp,
         updated_at: timestamp
       });
-      client = one("SELECT * FROM service_clients WHERE id = ? AND tenant_id = ?", clientId, tenantId());
-    }
 
-    if (!requirement) {
-      const requirementCode = nextScopedCode("service_requirements", "requirement_code", "SVC-REQ");
-      const contractId = insert("service_contracts", {
+      update("service_client_submissions", {
+        masking_policy_json: JSON.stringify({
+          hide_contact: true, expose_resume: true, source: "requisition_workspace",
+          client_portal_packet: {
+            portal_packet_id: `CLP-${submissionId}`,
+            portal_route: `/client-portal/submissions/${submissionId}`,
+            portal_token: crypto.randomBytes(32).toString("base64url"),
+            client_name: client.name, requirement_code: requirement.requirement_code,
+            candidate_count: 1, submitted_at: timestamp,
+            expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString()
+          }
+        })
+      }, "id = ? AND tenant_id = ?", [submissionId, tenantId()]);
+
+      insert("service_submission_candidates", {
         tenant_id: tenantId(),
-        service_client_id: client.id,
-        contract_code: nextScopedCode("service_contracts", "contract_code", "SVC-CON"),
-        fee_model: "contingency",
-        fee_percentage: 12,
-        currency: application.currency || "AED",
-        replacement_days: 60,
-        payment_terms_days: 30,
-        start_date: timestamp.slice(0, 10),
-        end_date: null,
-        status: "Draft",
-        rate_card_json: JSON.stringify({
-          source: "requisition_send_to_client",
-          requirement_specific: true,
-          source_requisition_id: application.requisition_id,
-          source_requisition_code: application.req_code
+        service_client_submission_id: submissionId,
+        application_id: application.id,
+        candidate_id: application.candidate_id,
+        suitability_score: application.score,
+        status: "Submitted",
+        profile_snapshot_json: JSON.stringify({
+          candidate_name: application.full_name,
+          location: application.candidate_location,
+          work_auth: application.work_auth,
+          skills: parseJson(application.skills_json, []),
+          languages: parseJson(application.languages_json, []),
+          notice_period_days: application.notice_period_days,
+          expected_ctc: application.expected_ctc,
+          match_score: application.score,
+          matched_skills: parseJson(application.matched_skills_json, []),
+          missing_skills: parseJson(application.missing_skills_json, [])
         }),
-        terms_json: JSON.stringify({
-          approval_required: true,
-          invoice_trigger: "placement_joined",
-          billing_contact_ready: false,
-          sla_ready: false,
-          requirement_specific: true,
-          linked_requirement_code: requirementCode
-        }),
-        created_by: actorId(req),
-        created_at: timestamp,
+        recruiter_comments: body.recruiter_comments || null,
+        submitted_at: timestamp,
+        decision_at: null,
         updated_at: timestamp
       });
-      const requirementId = insert("service_requirements", {
-        tenant_id: tenantId(),
-        service_client_id: client.id,
-        service_contract_id: contractId,
-        requisition_id: application.requisition_id,
-        requirement_code: requirementCode,
-        title: application.title,
-        department: application.department,
-        location: `${application.city}, ${application.country}`,
-        headcount: 1,
-        priority: application.priority || "Medium",
-        status: "Delivery",
-        required_skills_json: application.required_skills_json || "[]",
-        experience_level: application.grade || application.band || "Professional",
-        work_mode: "Hybrid",
-        budget_min: application.budget_min,
-        budget_max: application.budget_max,
-        currency: application.currency || "AED",
-        target_start_date: application.target_start_date,
-        fulfillment_strategy_json: JSON.stringify({ source: "requisition_send_to_client", recruiter_ready: true }),
-        risk_summary_json: JSON.stringify({ status: "Client review", notes: "Created directly from requisition candidate submission." }),
-        created_by: actorId(req),
-        created_at: timestamp,
-        updated_at: timestamp
-      });
-      update("service_contracts", {
-        terms_json: JSON.stringify({
-          approval_required: true,
-          invoice_trigger: "placement_joined",
-          billing_contact_ready: false,
-          sla_ready: false,
-          requirement_specific: true,
-          linked_service_requirement_id: requirementId,
-          linked_requirement_code: requirementCode
-        }),
-        updated_at: timestamp
-      }, "id = ?", [contractId]);
-      insert("service_requirement_events", {
-        tenant_id: tenantId(),
-        service_requirement_id: requirementId,
-        previous_status: null,
-        new_status: "Delivery",
-        event_type: "created_from_requisition_submission",
-        reason: `${application.req_code} candidate sent to client review.`,
+
+      update("applications", { status: "Client Submitted", updated_at: timestamp }, "id = ?", [application.id]);
+      insert("application_events", {
+        application_id: application.id,
+        event_type: "client_submitted",
+        from_stage: application.stage,
+        to_stage: application.stage,
         actor_user_id: actorId(req),
-        correlation_id: req.correlationId || null,
-        metadata_json: JSON.stringify({ requisition_id: application.requisition_id, application_id: application.id }),
+        notes: `${application.full_name} sent to ${client.name} client portal review.`,
         created_at: timestamp
       });
-      requirement = one("SELECT sr.*, sc.name AS service_client_name FROM service_requirements sr JOIN service_clients sc ON sc.id = sr.service_client_id WHERE sr.id = ? AND sr.tenant_id = ?", requirementId, tenantId());
-    }
-
-    const submissionId = insert("service_client_submissions", {
-      tenant_id: tenantId(),
-      service_requirement_id: requirement.id,
-      service_client_id: requirement.service_client_id,
-      submission_code: nextScopedCode("service_client_submissions", "submission_code", "SVC-SUB"),
-      title: `${application.title} shortlist packet`,
-      status: "Client Review",
-      recruiter_comments: body.recruiter_comments || "Submitted directly from the requisition workspace.",
-      masking_policy_json: JSON.stringify({ hide_contact: true, expose_resume: true, source: "requisition_workspace" }),
-      submitted_by: actorId(req),
-      submitted_at: timestamp,
-      created_at: timestamp,
-      updated_at: timestamp
+      audit(req, "Application", application.id, "client_submitted", application, {
+        submission_id: submissionId,
+        requirement_id: requirement.id,
+        client_id: requirement.service_client_id
+      });
+      enqueue("service_client_submission", submissionId, "service.client_submission.created", {
+        submission_id: submissionId,
+        requisition_id: application.requisition_id,
+        application_id: application.id,
+        candidate_id: application.candidate_id
+      });
+      return { id: submissionId };
     });
-
-    insert("service_submission_candidates", {
-      tenant_id: tenantId(),
-      service_client_submission_id: submissionId,
-      application_id: application.id,
-      candidate_id: application.candidate_id,
-      suitability_score: application.score,
-      status: "Submitted",
-      profile_snapshot_json: JSON.stringify({
-        candidate_name: application.full_name,
-        location: application.candidate_location,
-        work_auth: application.work_auth,
-        skills: parseJson(application.skills_json, []),
-        languages: parseJson(application.languages_json, []),
-        notice_period_days: application.notice_period_days,
-        expected_ctc: application.expected_ctc,
-        match_score: application.score,
-        matched_skills: parseJson(application.matched_skills_json, []),
-        missing_skills: parseJson(application.missing_skills_json, [])
-      }),
-      recruiter_comments: body.recruiter_comments || null,
-      submitted_at: timestamp,
-      decision_at: null,
-      updated_at: timestamp
-    });
-
-    update("applications", { status: "Client Submitted", updated_at: timestamp }, "id = ?", [application.id]);
-    insert("application_events", {
-      application_id: application.id,
-      event_type: "client_submitted",
-      from_stage: application.stage,
-      to_stage: application.stage,
-      actor_user_id: actorId(req),
-      notes: `${application.full_name} sent to ${requirement.service_client_name || client.name} client portal review.`,
-      created_at: timestamp
-    });
-    audit(req, "Application", application.id, "client_submitted", application, {
-      submission_id: submissionId,
-      requirement_id: requirement.id,
-      client_id: requirement.service_client_id
-    });
-    enqueue("service_client_submission", submissionId, "service.client_submission.created", {
-      submission_id: submissionId,
-      requisition_id: application.requisition_id,
-      application_id: application.id,
-      candidate_id: application.candidate_id
+    const submissionId = submission.id;
+    if (submission.replay) return res.json({
+      ...requisitionDetail(application.requisition_id, roleFromReq(req)),
+      client_submission: { id: submissionId, status: "Client Review", client_name: client.name, already_sent: true }
     });
     const emailDelivery = await sendClientSubmissionEmail(req, {
       client,
@@ -1030,7 +945,7 @@ export function createApplicationsRouter({
       client_submission: {
         id: submissionId,
         status: "Client Review",
-        client_name: requirement.service_client_name || client.name,
+        client_name: client.name,
         email_delivery: emailDelivery
       }
     });

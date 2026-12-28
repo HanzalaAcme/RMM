@@ -212,7 +212,7 @@ function CandidateRow({ app, interviews = [], offers = [], onAdvance, onRouteSta
   const submittedToSales = app.status === "Submitted to Sales";
   const clientSubmitted = app.status === "Client Submitted";
   const isTerminal = app.stage === "Hired" || app.status === "Hired";
-  const canSubmitForReview = !isRecruiter && !isTerminal && !submittedToSales && !clientSubmitted;
+  const canSubmitForReview = !isRecruiter && !isTerminal && !submittedToSales && (!clientSubmitted || app.client_submission_needs_retry);
   const canRemoveCandidate = !isTerminal && !submittedToSales && !clientSubmitted;
   return (
     <div className="candidate-row">
@@ -261,7 +261,7 @@ function CandidateRow({ app, interviews = [], offers = [], onAdvance, onRouteSta
             className="candidate-workflow-button client-submit"
             type="button"
             onClick={() => onOpenClientSubmit(app)}
-            title="Choose a client and send this candidate profile to client portal review"
+            title="Send this candidate profile to the requisition client's portal"
             disabled={Boolean(actionBusy)}
           >
             {busyClient ? <Loader2 className="spin" size={15} /> : <Send size={15} />}
@@ -794,7 +794,6 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
   const [offerDraft, setOfferDraft] = useState(null);
   const [clientSubmitDraft, setClientSubmitDraft] = useState(null);
   const [scheduleDraft, setScheduleDraft] = useState(null);
-  const [serviceClients, setServiceClients] = useState([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -838,22 +837,6 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
     setScheduleDraft(null);
   }, [detail?.id]);
 
-  useEffect(() => {
-    let cancelled = false;
-    async function loadServiceClients() {
-      if (!detail?.id) return;
-      try {
-        const payload = await api("/api/recruitment-services/clients");
-        if (!cancelled) setServiceClients(payload.clients || []);
-      } catch {
-        if (!cancelled) setServiceClients([]);
-      }
-    }
-    loadServiceClients();
-    return () => {
-      cancelled = true;
-    };
-  }, [detail?.id]);
 
   async function rankCandidates() {
     if (!detail?.id) return;
@@ -979,7 +962,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
     setClientSubmitDraft({
       application_id: app.id,
       candidate_name: app.candidate.full_name,
-      client_id: "",
+      has_resume: Boolean(app.resume_document_id),
       recruiter_comments: `${app.candidate.full_name} submitted from ${detail.req_code} for client shortlist review.`
     });
   }
@@ -1080,10 +1063,6 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
   async function sendToClient(event) {
     event.preventDefault();
     if (!clientSubmitDraft) return;
-    if (!clientSubmitDraft.client_id) {
-      setActionError("Choose the client that should receive this candidate packet.");
-      return;
-    }
     setActionError("");
     setActionNotice("");
     setActionBusy(`client-${clientSubmitDraft.application_id}`);
@@ -1092,13 +1071,13 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
         method: "POST",
         headers: { "Idempotency-Key": `send-client-${detail.id}-${clientSubmitDraft.application_id}-${Date.now()}` },
         body: JSON.stringify({
-          client_id: clientSubmitDraft.client_id ? Number(clientSubmitDraft.client_id) : undefined,
           recruiter_comments: clientSubmitDraft.recruiter_comments
         })
       });
       const clientName = updated.client_submission?.client_name || "the client portal";
-      setActionNotice(`${clientSubmitDraft.candidate_name} was sent to ${clientName}. It is now visible in Client Submissions and the client portal review queue.`);
-      window.alert(`${clientSubmitDraft.candidate_name} has been sent to ${clientName}.`);
+      const delivery = updated.client_submission?.email_delivery;
+      const emailNotice = delivery && !delivery.sent ? " The email notification hasn’t been sent yet." : "";
+      setActionNotice(`${clientSubmitDraft.candidate_name} is available in ${clientName}’s client portal review queue.${emailNotice}`);
       setClientSubmitDraft(null);
       refreshDetail(updated);
     } catch (error) {
@@ -1419,7 +1398,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
 
   return (
     <aside className="detail-panel">
-      {actionError ? <div className="form-error-summary">{actionError}</div> : null}
+      {actionError && !clientSubmitDraft ? <div className="form-error-summary">{actionError}</div> : null}
       {actionNotice ? <div className="success-banner module-feedback">{actionNotice}</div> : null}
       <div className="detail-title">
         <div>
@@ -1579,44 +1558,20 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
         <form className="offer-draft-panel client-submit-panel" onSubmit={sendToClient}>
           <div className="candidate-attach-header">
             <div>
-              <strong>Choose client for submission</strong>
+              <strong>Send candidate packet</strong>
               <span>{clientSubmitDraft.candidate_name} will be packaged into a client review packet tied to {detail.req_code}.</span>
             </div>
             <StatusPill value="Client review" />
           </div>
-          <div className="offer-draft-grid">
-            <label>
-              Send to client *
-              <select
-                className="candidate-stage-select"
-                required
-                value={clientSubmitDraft.client_id}
-                onChange={(event) => setClientSubmitDraft((current) => ({ ...current, client_id: event.target.value }))}
-              >
-                <option value="">{serviceClients.length ? "Select client workspace" : "No client accounts available"}</option>
-                {serviceClients.map((client) => (
-                  <option key={client.id} value={client.id}>
-                    {client.name} - {client.client_type || "Client"}{client.primary_contact?.email ? ` - ${client.primary_contact.email}` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              Destination
-              <input value="Client portal review queue" readOnly />
-            </label>
+          <div className="client-submit-target">
+            <span>Requisition client</span>
+            <strong>{detail.submission_client?.name || "No linked client available"}</strong>
+            <small>Destination · Client portal review queue</small>
+            <small>{clientSubmitDraft.has_resume ? "CV included in the packet" : "Profile details only. No CV is attached."}</small>
           </div>
-          {clientSubmitDraft.client_id && (() => {
-            const selectedClient = serviceClients.find((client) => String(client.id) === String(clientSubmitDraft.client_id));
-            return selectedClient ? (
-              <div className="client-submit-target">
-                <span>Selected client</span>
-                <strong>{selectedClient.name}</strong>
-                <em>{selectedClient.client_type || "Client"}{selectedClient.primary_contact?.name ? ` - ${selectedClient.primary_contact.name}` : ""}</em>
-                <small>{selectedClient.primary_contact?.email || "No contact email saved"}</small>
-              </div>
-            ) : null;
-          })()}
+          {!detail.submission_client && <p role="status">This requisition needs a linked client requirement before you can send a packet.</p>}
+          {detail.submission_client && detail.submission_client.status !== "Active" && <p role="status">The linked client account must be active to receive this packet.</p>}
+          {actionError && <p className="error-banner" role="alert">{actionError}</p>}
           <label className="offer-draft-note">
             Note to client/recruiter
             <textarea
@@ -1626,9 +1581,9 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
             />
           </label>
           <div className="offer-draft-actions">
-            <button className="small-action primary" type="submit" disabled={Boolean(actionBusy) || !clientSubmitDraft.client_id}>
+            <button className="small-action primary" type="submit" disabled={Boolean(actionBusy) || detail.submission_client?.status !== "Active"}>
               {actionBusy === `client-${clientSubmitDraft.application_id}` ? <Loader2 className="spin" size={14} /> : <Send size={14} />}
-              Send to selected client
+              Send to requisition client
             </button>
             <button className="small-action ghost-action" type="button" onClick={() => setClientSubmitDraft(null)} disabled={Boolean(actionBusy)}>
               Cancel

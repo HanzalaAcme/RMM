@@ -44,6 +44,7 @@ import { createTaskService } from "./services/task.service.js";
 import { createCalendarService } from "./services/calendar.service.js";
 import { createMeetingService } from "./services/meeting.service.js";
 import { createPlannerTimelineService } from "./services/planner-timeline.service.js";
+import { requisitionClientTarget, submissionMatchesClient } from "./services/client-submission-target.service.js";
 import { sourcingResumeLimits, trackedApplicationSource } from "../shared/sourcing-channels.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1568,6 +1569,23 @@ async function dispatchServiceEmailOutbox({ limit = 10, req = null } = {}) {
     const payload = parseJson(row.payload_json, {});
     const started = Date.now();
     try {
+      if (row.event_type === "service.client_submission.client_email_queued") {
+        const submission = one(`
+          SELECT scs.*, sr.requisition_id, sr.service_client_id AS requirement_client_id,
+                 sc.primary_contact_email, sc.status AS client_status
+          FROM service_client_submissions scs
+          JOIN service_requirements sr ON sr.id = scs.service_requirement_id AND sr.tenant_id = scs.tenant_id
+          JOIN service_clients sc ON sc.id = scs.service_client_id AND sc.tenant_id = scs.tenant_id
+          WHERE scs.id = ? AND scs.id = ?
+        `, payload.submission_id, row.aggregate_id);
+        if (!submission || submission.client_status !== "Active" || !submissionMatchesClient(one, submission)
+          || !payload.to || normalizeEmail(payload.to) !== normalizeEmail(submission.primary_contact_email)
+          || !parseJson(submission.masking_policy_json, {})?.client_portal_packet) {
+          update(db, "outbox_events", { status: "failed", last_error: "Client packet recipient or access could not be verified" }, "id = ?", [row.id]);
+          results.push({ id: row.id, status: "failed" });
+          continue;
+        }
+      }
       let attachments = [];
       if (payload.attachment?.storage_path) {
         if (["vercel-blob", "s3"].includes(payload.attachment.storage_provider)) {
@@ -1964,24 +1982,38 @@ function requisitionDetail(id, role) {
     WHERE r.id = ? AND r.tenant_id = ?
   `, id, tenantId());
   if (!row) return null;
+  const submissionClient = requisitionClientTarget(one, tenantId(), row.id);
   const applications = all(`
     SELECT a.id AS application_id, a.*, c.*, a.source AS application_source, (
       SELECT doc.id FROM candidate_documents doc
       WHERE doc.candidate_id = c.id AND lower(doc.category) IN ('cv', 'resume')
       ORDER BY doc.created_at DESC, doc.id DESC LIMIT 1
-    ) AS resume_document_id
+    ) AS resume_document_id, EXISTS (
+      SELECT 1
+      FROM service_submission_candidates ssc
+      JOIN service_client_submissions scs ON scs.id = ssc.service_client_submission_id AND scs.tenant_id = ssc.tenant_id
+      JOIN service_requirements sr ON sr.id = scs.service_requirement_id AND sr.tenant_id = scs.tenant_id
+      WHERE ssc.application_id = a.id AND ssc.tenant_id = a.tenant_id
+        AND sr.requisition_id = a.requisition_id AND sr.service_client_id = scs.service_client_id
+        AND scs.service_client_id = ?
+        AND json_extract(scs.masking_policy_json, '$.client_portal_packet') IS NOT NULL
+    ) AS has_client_packet
     FROM applications a
     JOIN candidates c ON c.id = a.candidate_id AND c.tenant_id = a.tenant_id
     WHERE a.requisition_id = ? AND a.tenant_id = ? AND a.status != 'Removed' AND c.directory_archived_at IS NULL
     ORDER BY a.score DESC
-  `, row.id, tenantId()).map((appRow) => ({
+  `, submissionClient?.id || null, row.id, tenantId()).map((appRow) => ({
     ...applicationDto(appRow, role),
     source: appRow.application_source,
-    resume_document_id: appRow.resume_document_id
+    resume_document_id: appRow.resume_document_id,
+    client_submission_needs_retry: appRow.status === "Client Submitted" && !appRow.has_client_packet
   }));
 
   return {
     ...requisitionDto(row),
+    submission_client: submissionClient && canReadClientRequirementPacket(
+      clientRequirementPacketRow(submissionClient.requirement_id, tenantId()), role, requestActorId()
+    ) ? { name: submissionClient.name, status: submissionClient.status } : null,
     client_requirement: row.service_requirement_id
       ? readClientRequirementPacket(row.service_requirement_id, role, requestActorId())
       : null,
@@ -7823,7 +7855,7 @@ function clientPortalSubmission(req, res, { allowAccountAccess = false } = {}) {
       sc.status AS service_client_status,
       sc.primary_contact_name,
       sc.primary_contact_email,
-      sr.requirement_code,
+      sr.requirement_code, sr.requisition_id, sr.service_client_id AS requirement_client_id,
       sr.title AS requirement_title,
       sr.department,
       sr.location,
@@ -7845,7 +7877,7 @@ function clientPortalSubmission(req, res, { allowAccountAccess = false } = {}) {
     LEFT JOIN requisitions r ON r.id = sr.requisition_id
     WHERE scs.id = ?
   `, req.params.id);
-  if (!submission) {
+  if (!submission || !submissionMatchesClient(one, submission)) {
     res.status(404).json(apiError(req, "CLIENT_PORTAL_PACKET_NOT_FOUND", "Client submission packet not found."));
     return null;
   }
@@ -8459,6 +8491,7 @@ app.post("/api/client-portal/dashboard", (req, res) => {
   const submissions = all(`
     SELECT scs.*,
       sr.requirement_code, sr.title AS requirement_title, sr.status AS requirement_status,
+      sr.requisition_id, sr.service_client_id AS requirement_client_id,
       sr.department, sr.location, sr.headcount, sr.priority, sr.required_skills_json,
       sr.experience_level, sr.work_mode, sr.budget_min, sr.budget_max, sr.currency, sr.target_start_date,
       r.req_code AS requisition_code
@@ -8467,7 +8500,10 @@ app.post("/api/client-portal/dashboard", (req, res) => {
     LEFT JOIN requisitions r ON r.id = sr.requisition_id
     WHERE scs.tenant_id = ? AND scs.service_client_id = ?
     ORDER BY scs.updated_at DESC, scs.id DESC
-  `, tenant.id, client.id).map((submission) => {
+  `, tenant.id, client.id).filter((submission) => {
+    const policy = parseJson(submission.masking_policy_json, {});
+    return submissionMatchesClient(one, submission) && (policy.source !== "requisition_workspace" || Boolean(policy.client_portal_packet));
+  }).map((submission) => {
     const metadata = parseJson(submission.masking_policy_json, {});
     const candidates = all(`
       SELECT ssc.*,
@@ -10225,6 +10261,8 @@ app.use("/api", createApplicationsRouter({
   requisitionDetail,
   roleFromReq,
   recruiterCanAccessRequisition,
+  canReadClientRequirementPacket,
+  clientRequirementPacketRow,
   sourcingResumeUpload: sourcingResumeUpload.single("resume"),
   validateUploadedDocument,
   documentStorage,
@@ -10785,6 +10823,7 @@ function staffCanAccessCandidateDocument(req, candidateId, submissionId = null) 
 }
 
 function canReadClientRequirementPacket(requirement, role, userId) {
+  if (!requirement) return false;
   if (["Admin", "Divisional Manager", "TA Lead"].includes(role)) return true;
   if (!userId) return false;
   if (role === "Recruiter") {

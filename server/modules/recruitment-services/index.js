@@ -4,6 +4,7 @@ import fs from "fs";
 import path from "path";
 import { z } from "zod";
 import { createDocumentStorageProvider } from "../../services/document.service.js";
+import { submissionMatchesClient } from "../../services/client-submission-target.service.js";
 import {
   recruitmentServicesEnabled,
   recruitmentServicesFlagSnapshot
@@ -2098,10 +2099,12 @@ export function createRecruitmentServicesRouter({
     return one(`
       SELECT service_client_submissions.*,
         service_clients.name AS service_client_name,
+        service_clients.status AS service_client_status,
         service_clients.metadata_json AS service_client_metadata_json,
         service_clients.primary_contact_name,
         service_clients.primary_contact_email,
         service_requirements.requirement_code,
+        service_requirements.service_client_id AS requirement_client_id,
         service_requirements.title AS requirement_title,
         service_requirements.requisition_id,
         requisitions.req_code AS requisition_code,
@@ -6670,6 +6673,9 @@ function ensureApplicationsForReviewedCandidates(req, requirement, snapshots) {
       if (!submission) {
         return res.status(404).json(apiError(req, "SERVICE_SUBMISSION_NOT_FOUND", "Client submission batch not found."));
       }
+      if (!submissionMatchesClient(one, submission) || submission.service_client_status !== "Active") {
+        return res.status(409).json(apiError(req, "SERVICE_SUBMISSION_CLIENT_INVALID", "The packet must go to the active client that raised the requisition."));
+      }
       const submissionStatus = String(submission.status || "").toLowerCase();
       if (isSalesRole(req) && !["recruiter approved submission", "sales approved", "submitted to sales", "sales review"].includes(submissionStatus)) {
         return res.status(409).json(apiError(
@@ -6702,18 +6708,11 @@ function ensureApplicationsForReviewedCandidates(req, requirement, snapshots) {
         || process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
         || `${req.protocol}://${req.get("host")}`;
       const portalUrl = `${baseUrl}${portalPacket.portal_route}#token=${encodeURIComponent(portalPacket.portal_token)}`;
-      const recipient = String(
-        req.body?.email
-        || submission.primary_contact_email
-        || process.env.CLIENT_PACKET_FALLBACK_EMAIL
-        || process.env.EMAIL_TO
-        || "client.services@example.com"
-      ).trim();
-      const recipientSource = req.body?.email
-        ? "request"
-        : submission.primary_contact_email
-          ? "client_primary_contact"
-          : "fallback";
+      const recipient = String(submission.primary_contact_email || "").trim();
+      if (req.body?.email && String(req.body.email).trim().toLowerCase() !== recipient.toLowerCase()) {
+        return res.status(409).json(apiError(req, "SERVICE_SUBMISSION_RECIPIENT_INVALID", "The packet can only be emailed to the requisition client's primary contact."));
+      }
+      const recipientSource = recipient ? "client_primary_contact" : null;
 
       update("service_client_submissions", {
         status: "Client Review",
@@ -6738,7 +6737,7 @@ function ensureApplicationsForReviewedCandidates(req, requirement, snapshots) {
       let emailDelivery = { sent: false, skipped: true, reason: "not_attempted" };
       const emailStarted = Date.now();
       try {
-        emailDelivery = await sendEmail({
+        emailDelivery = recipient ? await sendEmail({
           to: recipient,
           subject: `${submission.service_client_name || "Client"} shortlist packet - ${submission.requirement_code || submission.submission_code}`,
           text: [
@@ -6763,7 +6762,7 @@ function ensureApplicationsForReviewedCandidates(req, requirement, snapshots) {
             <p>Please review each profile and record your decision in the portal.</p>
             <p>ACME Global Hub Recruitment Services</p>
           `
-        });
+        }) : { sent: false, skipped: true, reason: "missing_client_email" };
         providerCallLog(req, {
           provider_key: "smtp-email",
           operation: "service.client_portal.submit_to_client",
