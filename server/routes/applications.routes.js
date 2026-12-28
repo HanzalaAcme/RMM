@@ -4,7 +4,8 @@ import { z } from "zod";
 import { allowedTransitionsFor, validateTransition } from "../services/pipeline-workflow.service.js";
 import { sendEmail } from "../integrations.js";
 import { applicationSources } from "../../shared/sourcing-channels.js";
-import { readResumeForIntake } from "./candidates.routes.js";
+import { commonResumeSkills, readResumeForIntake } from "./candidates.routes.js";
+import { cvBankCriteria, cvBankMatch } from "../services/cv-bank-match.service.js";
 
 const sourcingImportRow = z.object({
   full_name: z.string().trim().min(2).max(120),
@@ -372,6 +373,12 @@ export function createApplicationsRouter({
     }).parse(req.query);
     const { text, minFit } = parseCandidateOptionQuery(filters.q);
     const minimumFit = Math.max(minFit ?? 0, filters.min_fit ?? 0);
+    const criteria = cvBankCriteria(
+      parseJson(requisition.required_skills_json),
+      parseJson(requisition.nice_to_have_json),
+      requisition.jd_summary,
+      commonResumeSkills
+    );
     const candidates = all(`
       SELECT c.id, c.full_name, c.email_normalized, c.phone_normalized, c.location, c.work_auth, c.source,
              c.expected_ctc, c.notice_period_days, c.skills_json, c.languages_json, c.profile_json
@@ -397,8 +404,9 @@ export function createApplicationsRouter({
         candidate.work_auth, candidate.source, profile.current_company, profile.current_designation, ...skills
       ].join(" ").toLowerCase();
       if (text && !searchText.includes(text)) return [];
-      const fit = candidateFitForRequisition(candidate, requisition);
-      if (fit.score < minimumFit) return [];
+      const languages = parseJson(candidate.languages_json, []);
+      const match = cvBankMatch(criteria, skills, languages);
+      if (minimumFit && (match.score === null || match.score < minimumFit)) return [];
       return [{
         id: candidate.id,
         full_name: candidate.full_name,
@@ -408,13 +416,16 @@ export function createApplicationsRouter({
         expected_ctc: candidate.expected_ctc,
         notice_period_days: candidate.notice_period_days,
         skills,
-        languages: parseJson(candidate.languages_json, []),
-        fit_score: fit.score,
-        matched_skills: fit.matchedSkills,
-        missing_skills: fit.missingSkills
+        languages,
+        fit_score: match.score,
+        matched_skills: [...match.required.matched, ...match.preferred.matched],
+        missing_skills: [...match.required.missing, ...match.preferred.missing],
+        required_match: match.required,
+        preferred_match: match.preferred
       }];
-    }).sort((left, right) => right.fit_score - left.fit_score);
-    res.json({ requisition_id: Number(requisition.id), candidates: results.slice(0, 25), total: results.length, sources });
+    }).sort((left, right) => (right.fit_score ?? -1) - (left.fit_score ?? -1)
+      || right.required_match.matched.length - left.required_match.matched.length);
+    res.json({ requisition_id: Number(requisition.id), candidates: results.slice(0, 25), total: results.length, sources, matching_basis: criteria.basis });
   });
 
   router.post("/requisitions/:id/applications", requireStaff, (req, res) => {

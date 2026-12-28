@@ -8,7 +8,7 @@ import { roleProfiles } from "../../config/navigation.js";
 import { api, apiForm } from "../../services/api.js";
 import { runRecruitmentServicesAssignmentAction } from "../recruitment-services/api/index.js";
 import { displayRoleLabel } from "../../utils/roleLabels.js";
-import { SourcingImport, TrackedApplyLink } from "./SourcingActions.jsx";
+import { CvBankEvidence, SourcingImport, TrackedApplyLink } from "./SourcingActions.jsx";
 import "./approval-queue.css";
 import "./workbench.css";
 
@@ -542,6 +542,7 @@ export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onIm
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [mode, setMode] = useState("bank");
   const canAttach = ["Open", "Approved", "Approved for Recruitment"].includes(detail?.status);
+  const jdVersion = JSON.stringify([detail?.jd_summary, detail?.required_skills, detail?.nice_to_have]);
 
   useEffect(() => {
     if (!detail?.id || !canAttach || mode !== "bank") return;
@@ -556,7 +557,10 @@ export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onIm
       if (filters.maximumNotice) params.set("max_notice", filters.maximumNotice);
       try {
         const data = await api(`/api/requisitions/${detail.id}/candidate-options${params.size ? "?" + params : ""}`);
-        if (!cancelled) setResults({ candidates: data.candidates || [], sources: data.sources || [], total: data.total ?? data.candidates?.length ?? 0 });
+        if (!cancelled) setResults({
+          candidates: data.candidates || [], sources: data.sources || [],
+          total: data.total ?? data.candidates?.length ?? 0, basis: data.matching_basis
+        });
       } catch (error) {
         if (!cancelled) setLoadError(error.message || "Could not load candidate profiles.");
       } finally {
@@ -567,7 +571,7 @@ export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onIm
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [detail?.id, canAttach, filters, reload, mode]);
+  }, [detail?.id, canAttach, filters, reload, mode, jdVersion]);
 
   function updateFilter(name, value) {
     setLoading(true);
@@ -591,11 +595,19 @@ export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onIm
         <button type="button" className={`small-action ${mode === "bank" ? "primary-button" : "secondary-action"}`} aria-pressed={mode === "bank"} onClick={() => setMode("bank")}>Search CV Bank</button>
         <button type="button" className={`small-action ${mode === "import" ? "primary-button" : "secondary-action"}`} aria-pressed={mode === "import"} onClick={() => setMode("import")}>Import Candidates</button>
       </div>}
-      {canAttach && mode === "import" && <SourcingImport detail={detail} busy={attaching || creating} onImported={() => {
-        setReload((count) => count + 1);
-        onImported();
-      }} />}
+      {canAttach && <div hidden={mode !== "import"}>
+        <SourcingImport detail={detail} busy={attaching || creating} onImported={() => {
+          setReload((count) => count + 1);
+          onImported();
+        }} />
+      </div>}
       {canAttach && mode === "bank" && <>
+      <h5>Recommended from the CV Bank</h5>
+      {!loading && !loadError && <p className="muted-copy">{
+        results.basis === "none" ? "This requisition has no identifiable JD skills. Add required or preferred skills to enable match scores."
+          : results.basis === "description" ? "Ranked by skills identified in the job description."
+          : "Ranked by required and preferred JD skills. Required skills have the most weight."
+      }</p>}
       <div className="requisition-picker-filters">
         <label><span>Search profiles</span>
           <input type="search" maxLength={200} value={filters.query} onChange={(event) => updateFilter("query", event.target.value)} placeholder="Name, skill, company, or location" />
@@ -641,11 +653,9 @@ export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onIm
               <div className="requisition-picker-candidate">
                 <button type="button" className="requisition-picker-profile-link" onClick={() => onNavigate?.(`/app/candidates/${candidate.id}`)}>{candidate.full_name}</button>
                 <p>{[candidate.location, candidate.source || "Talent pool", candidate.notice_period_days ? `${candidate.notice_period_days} days’ notice` : "Immediate"].filter(Boolean).join(" · ")}</p>
-                <div className="tag-row">
-                  {(candidate.matched_skills?.length ? candidate.matched_skills : candidate.skills || []).slice(0, 4).map((skill) => <em key={skill}>{skill}</em>)}
-                </div>
+                <CvBankEvidence candidate={candidate} basis={results.basis} />
               </div>
-              <span className="requisition-picker-fit">{candidate.fit_score}% fit</span>
+              <span className="requisition-picker-fit">{candidate.fit_score == null ? "Unscored" : `${candidate.fit_score}% JD match`}</span>
               <button type="button" className="small-action primary-button" aria-label={`Add ${candidate.full_name} to requisition`} disabled={attaching || creating} onClick={async () => {
                 if (await onAttach(candidate)) setReload((count) => count + 1);
               }}><Plus size={14} /> Add</button>

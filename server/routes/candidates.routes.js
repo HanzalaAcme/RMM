@@ -4,7 +4,7 @@ import express from "express";
 import { z } from "zod";
 import mammoth from "mammoth";
 
-const commonResumeSkills = [
+export const commonResumeSkills = [
   "SQL", "Power BI", "D365 FO", "Procure-to-pay", "UAT", "Arabic documentation",
   "REST APIs", "Service Bus", "Node.js", "Vendor governance", "Process mapping",
   "Executive reporting", "Payroll", "GCC labor law", "Data migration", "Jira",

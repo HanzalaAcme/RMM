@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Candidates from "../../src/modules/Candidates/index.jsx";
 import { CandidateAttachPanel } from "../../src/modules/Requisitions/index.jsx";
 import RouteRecordPanel from "../../src/components/Common/RouteRecordPanel.jsx";
-import { api } from "../../src/services/api.js";
+import { api, apiForm } from "../../src/services/api.js";
 
 vi.mock("../../src/services/api.js", () => ({ api: vi.fn(), apiForm: vi.fn() }));
 
@@ -21,7 +21,10 @@ const candidate = {
   ]
 };
 
-beforeEach(() => { vi.mocked(api).mockReset(); });
+beforeEach(() => {
+  vi.mocked(api).mockReset();
+  vi.mocked(apiForm).mockReset();
+});
 afterEach(cleanup);
 
 function renderProfile(props = {}) {
@@ -213,11 +216,17 @@ describe("Candidate actions", () => {
   });
 
   it("filters available profiles and adds the selected result directly", async () => {
-    const option = { id: 5, full_name: "Discoverable Candidate", source: "Referral", notice_period_days: 0, fit_score: 75 };
-    vi.mocked(api).mockResolvedValue({ candidates: [option], sources: ["Referral"], total: 1 });
+    const option = {
+      id: 5, full_name: "Discoverable Candidate", source: "Referral", notice_period_days: 0, fit_score: 85,
+      required_match: { matched: ["Java"], missing: [] }, preferred_match: { matched: [], missing: ["Oracle"] }
+    };
+    vi.mocked(api).mockResolvedValue({ candidates: [option], sources: ["Referral"], total: 1, matching_basis: "structured" });
     const attach = vi.fn().mockResolvedValue(true);
     render(<CandidateAttachPanel detail={{ id: 31, status: "Open" }} onAttach={attach} />);
     await screen.findByRole("button", { name: "Add Discoverable Candidate to requisition" });
+    expect(screen.getByText("85% JD match")).toBeVisible();
+    expect(screen.getByText("Required · Java")).toBeVisible();
+    expect(screen.getByText("Preferred · Oracle")).toBeVisible();
     fireEvent.change(screen.getByLabelText("Search profiles"), { target: { value: "Cloud" } });
     fireEvent.change(screen.getByLabelText("Source"), { target: { value: "Referral" } });
     fireEvent.change(screen.getByLabelText("Minimum fit"), { target: { value: "70" } });
@@ -225,6 +234,30 @@ describe("Candidate actions", () => {
     await waitFor(() => expect(api).toHaveBeenCalledWith("/api/requisitions/31/candidate-options?q=Cloud&source=Referral&min_fit=70&max_notice=0"));
     fireEvent.click(await screen.findByRole("button", { name: "Add Discoverable Candidate to requisition" }));
     expect(attach).toHaveBeenCalledWith(option);
+  });
+
+  it("removes a selected CV and shows individual import outcomes after switching tabs", async () => {
+    vi.mocked(api).mockResolvedValue({ candidates: [] });
+    vi.mocked(apiForm).mockResolvedValue({ status: "imported", candidate_name: "Alex Candidate" });
+    const refresh = vi.fn();
+    render(<CandidateAttachPanel detail={{ id: 31, status: "Open" }} onImported={refresh} />);
+    fireEvent.click(screen.getByRole("button", { name: "Import Candidates", exact: true }));
+    const retained = new File(["resume"], "alex.pdf", { type: "application/pdf" });
+    const removed = new File(["other"], "remove-me.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" });
+    fireEvent.change(screen.getByLabelText("Add CV files"), { target: { files: [retained, removed] } });
+    expect(screen.getByText("remove-me.docx")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Remove remove-me.docx from upload selection" }));
+    expect(screen.queryByText("remove-me.docx")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Import 1 CV" }));
+    expect(await screen.findByText("Alex Candidate · Recruiter upload · 1 KB")).toBeVisible();
+    expect(apiForm).toHaveBeenCalledTimes(1);
+    const [endpoint, form] = vi.mocked(apiForm).mock.calls[0];
+    expect(endpoint).toBe("/api/requisitions/31/sourcing-resumes");
+    expect(form.get("resume").name).toBe("alex.pdf");
+    expect(refresh).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole("button", { name: "Search CV Bank" }));
+    fireEvent.click(screen.getByRole("button", { name: "Import Candidates", exact: true }));
+    expect(screen.getByText("Alex Candidate · Recruiter upload · 1 KB")).toBeVisible();
   });
 
   it("keeps the draft available on a failed save", async () => {
