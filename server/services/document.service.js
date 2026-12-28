@@ -1,10 +1,10 @@
 import crypto from "node:crypto";
-import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, createReadStream, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { get, put } from "@vercel/blob";
+import { del, get, put } from "@vercel/blob";
 
 export class IDocumentStorageProvider {
   async putObject() {
@@ -64,6 +64,14 @@ export class LocalDocumentStorageProvider extends IDocumentStorageProvider {
 
   async getSecureDownloadUrl({ storagePath }) {
     return { url: `/api/documents/download/${encodeURIComponent(storagePath)}`, expiresInSeconds: 300 };
+  }
+
+  async deleteObject({ storagePath }) {
+    const relative = path.relative(this.rootDir, path.resolve(this.rootDir, storagePath));
+    if (!relative || relative.split(path.sep)[0] === ".." || path.isAbsolute(relative)) {
+      throw new Error("Document storage path is outside the storage directory.");
+    }
+    rmSync(path.resolve(this.rootDir, relative), { force: true });
   }
 
   async getObject({ storagePath }) {
@@ -156,6 +164,10 @@ export class VercelBlobDocumentStorageProvider extends IDocumentStorageProvider 
       contentLength: result.blob.size
     };
   }
+
+  async deleteObject({ storagePath }) {
+    await del(storagePath, { token: this.token });
+  }
 }
 
 function contentTypeForFile(fileName = "") {
@@ -218,6 +230,10 @@ export class S3DocumentStorageProvider extends IDocumentStorageProvider {
     const command = new GetObjectCommand({ Bucket: this.bucket, Key: storagePath });
     const url = await getSignedUrl(this.client, command, { expiresIn: this.signedUrlTtlSeconds });
     return { url, expiresInSeconds: this.signedUrlTtlSeconds };
+  }
+
+  async deleteObject({ storagePath }) {
+    await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: storagePath }));
   }
 
   async getObject({ storagePath }) {

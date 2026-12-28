@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Copy, FileUp } from "lucide-react";
-import { applicationSources } from "../../../shared/sourcing-channels.js";
-import { api } from "../../services/api.js";
+import { applicationSources, sourcingResumeLimits } from "../../../shared/sourcing-channels.js";
+import { api, apiForm } from "../../services/api.js";
 
 const layout = { display: "flex", flexWrap: "wrap", gap: "0.75rem", alignItems: "end", marginBlock: "0.75rem" };
 const columns = ["full_name", "email", "phone", "location", "skills"];
@@ -101,7 +101,9 @@ export function TrackedApplyLink({ detail, onOpenJobPostings }) {
 
 export function SourcingImport({ detail, onImported, busy }) {
   const [source, setSource] = useState("Recruiter upload");
+  const [format, setFormat] = useState("csv");
   const [rows, setRows] = useState([]);
+  const [resumes, setResumes] = useState([]);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
@@ -120,18 +122,63 @@ export function SourcingImport({ detail, onImported, busy }) {
     }
   }
 
+  function selectResumes(event) {
+    const files = Array.from(event.target.files || []);
+    setError("");
+    setResult(null);
+    if (files.length > sourcingResumeLimits.count) {
+      setResumes([]);
+      setError(`Choose up to ${sourcingResumeLimits.count} CVs at a time.`);
+      return;
+    }
+    setResumes(files);
+  }
+
+  async function importResumes() {
+    const results = [];
+    setResult({ results, imported: 0, updated: 0, total: resumes.length });
+    for (const [index, file] of resumes.entries()) {
+      let outcome;
+      if (file.size > sourcingResumeLimits.fileBytes) {
+        outcome = { status: "skipped", reason: "This file exceeds the 4 MB limit." };
+      } else {
+        const form = new FormData();
+        form.set("source", source);
+        form.set("resume", file);
+        try {
+          outcome = await apiForm(`/api/requisitions/${detail.id}/sourcing-resumes`, form);
+        } catch (error) {
+          outcome = { status: "failed", reason: error.message || "Could not upload this CV. Try again." };
+        }
+      }
+      results.push({ ...outcome, row: index + 1, file: file.name });
+      setResult({
+        results: [...results],
+        imported: results.filter((item) => item.status === "imported").length,
+        updated: results.filter((item) => item.status === "updated").length,
+        total: resumes.length
+      });
+    }
+    if (results.some((item) => ["imported", "updated"].includes(item.status))) onImported();
+    setResumes([]);
+  }
+
   async function submit(event) {
     event.preventDefault();
     setPending(true);
     setError("");
     try {
-      const response = await api(`/api/requisitions/${detail.id}/sourcing-import`, {
-        method: "POST",
-        body: JSON.stringify({ source, rows })
-      });
-      setResult(response);
-      if (response.imported) onImported();
-      setRows([]);
+      if (format === "resumes") {
+        await importResumes();
+      } else {
+        const response = await api(`/api/requisitions/${detail.id}/sourcing-import`, {
+          method: "POST",
+          body: JSON.stringify({ source, rows })
+        });
+        setResult(response);
+        if (response.imported) onImported();
+        setRows([]);
+      }
       event.target.reset();
     } catch (importError) {
       setError(importError.message);
@@ -140,27 +187,49 @@ export function SourcingImport({ detail, onImported, busy }) {
     }
   }
 
+  const count = format === "resumes" ? resumes.length : rows.length;
+  const skipped = result?.results.filter((item) => item.status === "skipped").length || 0;
+  const failed = result?.results.filter((item) => item.status === "failed").length || 0;
   return (
     <form onSubmit={submit}>
       <div style={layout}>
+        <label><span>Import format</span>
+          <select value={format} disabled={pending} onChange={(event) => {
+            setFormat(event.target.value);
+            setRows([]);
+            setResumes([]);
+            setResult(null);
+            setError("");
+          }}>
+            <option value="csv">Candidate CSV</option>
+            <option value="resumes">Bulk CV upload</option>
+          </select>
+        </label>
         <label><span>Import source</span>
           <select value={source} disabled={pending} onChange={(event) => setSource(event.target.value)}>
             {applicationSources.map((item) => <option key={item}>{item}</option>)}
           </select>
         </label>
-        <label><span>Candidate CSV</span><input type="file" accept=".csv,text/csv" onChange={readFile} disabled={pending} required /></label>
-        <button type="submit" className="small-action primary-button" disabled={!rows.length || pending || busy}>
-          <FileUp size={15} /> {pending ? "Importing…" : rows.length ? `Import ${rows.length} ${rows.length === 1 ? "candidate" : "candidates"}` : "Import Candidates"}
+        {format === "resumes"
+          ? <label key="resumes"><span>CV files</span><input type="file" multiple accept=".pdf,.doc,.docx" onChange={selectResumes} disabled={pending} required /></label>
+          : <label key="csv"><span>Candidate CSV</span><input type="file" accept=".csv,text/csv" onChange={readFile} disabled={pending} required /></label>}
+        <button type="submit" className="small-action primary-button" disabled={!count || pending || busy}>
+          <FileUp size={15} /> {pending ? "Importing…" : count ? `Import ${count} ${format === "resumes" ? (count === 1 ? "CV" : "CVs") : (count === 1 ? "candidate" : "candidates")}` : "Import Candidates"}
         </button>
       </div>
-      <p className="muted-copy">Required columns: full_name and email. Optional: phone, location, skills. Use semicolons between skills. Add CV files through New candidate or the candidate profile.</p>
-      <a download="raas360-candidate-template.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(columns.join(",") + "\n")}`}>Download CSV template</a>
+      {format === "resumes"
+        ? <p className="muted-copy">Select up to {sourcingResumeLimits.count} PDF, DOC or DOCX files, up to 4 MB each. New profiles need a readable name and email.</p>
+        : <>
+          <p className="muted-copy">Required columns: full_name and email. Optional: phone, location, skills. Use semicolons between skills.</p>
+          <a download="raas360-candidate-template.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(columns.join(",") + "\n")}`}>Download CSV template</a>
+        </>}
       {error && <p role="alert">{error}</p>}
       {result && <div role="status">
-        <p>{result.imported} imported. {result.results.length - result.imported} skipped.</p>
-        {result.results.some((row) => row.status === "skipped") && <ul>
-          {result.results.filter((row) => row.status === "skipped").map((row) => <li key={row.row}>Row {row.row}: {row.reason}</li>)}
-        </ul>}
+        {pending && result.total && <p>Processed {result.results.length} of {result.total} CVs.</p>}
+        <p>{result.imported} imported. {result.updated > 0 && `${result.updated} ${result.updated === 1 ? "CV" : "CVs"} added to existing applications. `}{skipped} skipped.{failed > 0 && ` ${failed} failed.`}</p>
+        {result.total
+          ? <ul>{result.results.map((row) => <li key={row.row}>{row.file} · {row.reason || row.candidate_name}</li>)}</ul>
+          : skipped > 0 && <ul>{result.results.filter((row) => row.status === "skipped").map((row) => <li key={row.row}>Row {row.row}: {row.reason}</li>)}</ul>}
       </div>}
     </form>
   );

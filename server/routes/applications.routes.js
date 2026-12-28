@@ -1,8 +1,10 @@
 import express from "express";
+import crypto from "node:crypto";
 import { z } from "zod";
 import { allowedTransitionsFor, validateTransition } from "../services/pipeline-workflow.service.js";
 import { sendEmail } from "../integrations.js";
 import { applicationSources } from "../../shared/sourcing-channels.js";
+import { readResumeForIntake } from "./candidates.routes.js";
 
 const sourcingImportRow = z.object({
   full_name: z.string().trim().min(2).max(120),
@@ -27,6 +29,10 @@ export function createApplicationsRouter({
   requisitionDetail,
   roleFromReq,
   recruiterCanAccessRequisition,
+  sourcingResumeUpload,
+  validateUploadedDocument,
+  documentStorage,
+  contentTypeForDownload,
   withTransaction,
   apiError,
   incrementFilledOpenings,
@@ -510,11 +516,24 @@ export function createApplicationsRouter({
     enqueue("application", applicationId, "application.candidate.attached", { applicationId, requisitionId: requisition.id, candidateId: candidate.id });
   }
 
-  router.post("/requisitions/:id/sourcing-import", requireStaff, (req, res) => {
+  function sourcingRequisition(req, res, next) {
     const role = roleFromReq(req);
     if (!["Admin", "Divisional Manager", "TA Lead", "Recruiter"].includes(role)) {
       return res.status(403).json({ error: "Your role cannot import candidates." });
     }
+    const requisition = one("SELECT * FROM requisitions WHERE id = ? AND tenant_id = ?", req.params.id, tenantId());
+    if (!requisition) return res.status(404).json({ error: "Requisition not found" });
+    if (!recruiterCanAccessRequisition(requisition.id, role)) {
+      return res.status(403).json({ error: "You can only import candidates for requisitions assigned to you." });
+    }
+    if (!["Open", "Approved", "Approved for Recruitment"].includes(requisition.status)) {
+      return res.status(409).json({ error: "Candidate profiles can be added after the requisition is approved for recruitment." });
+    }
+    res.locals.sourcingRequisition = requisition;
+    next();
+  }
+
+  router.post("/requisitions/:id/sourcing-import", requireStaff, sourcingRequisition, (req, res) => {
     const { source, rows } = z.object({
       source: z.enum(applicationSources),
       rows: z.array(z.object({
@@ -526,17 +545,9 @@ export function createApplicationsRouter({
         skills: z.string().default("")
       })).min(1).max(100)
     }).parse(req.body);
-    const tenant = tenantId();
-    const requisition = one("SELECT * FROM requisitions WHERE id = ? AND tenant_id = ?", req.params.id, tenant);
-    if (!requisition) return res.status(404).json({ error: "Requisition not found" });
-    if (!recruiterCanAccessRequisition(requisition.id, role)) {
-      return res.status(403).json({ error: "You can only import candidates for requisitions assigned to you." });
-    }
-    if (!["Open", "Approved", "Approved for Recruitment"].includes(requisition.status)) {
-      return res.status(409).json({ error: "Candidate profiles can be added after the requisition is approved for recruitment." });
-    }
+    const requisition = res.locals.sourcingRequisition;
     const results = withTransaction(() => {
-      one("SELECT id FROM tenants WHERE id = ? FOR NO KEY UPDATE", tenant);
+      one("SELECT id FROM tenants WHERE id = ? FOR NO KEY UPDATE", requisition.tenant_id);
       return rows.map((row) => importCandidate(req, requisition, source, row));
     });
     res.json({ results, imported: results.filter((row) => row.status === "imported").length });
@@ -578,6 +589,136 @@ export function createApplicationsRouter({
     attachCandidate(req, requisition, candidate, { stage: "Applied", source });
     return { ...result, status: "imported" };
   }
+
+  function resumeImportTarget(requisition, identity) {
+    const tenant = requisition.tenant_id;
+    const matches = all(`
+      SELECT DISTINCT c.id
+      FROM document_metadata dm
+      JOIN candidates c ON c.id = dm.candidate_id AND c.tenant_id = dm.tenant_id
+      WHERE dm.tenant_id = ? AND lower(dm.category) IN ('resume', 'cv') AND dm.checksum = ?
+      LIMIT 2
+    `, tenant, identity.checksum);
+    const byEmail = identity.email && one("SELECT * FROM candidates WHERE tenant_id = ? AND email_normalized = ?", tenant, identity.email);
+    if (matches.length > 1 || (matches.length && byEmail && matches[0].id !== byEmail.id)) {
+      return { reason: "The CV and parsed email match different profiles. Review these profiles in the candidate directory." };
+    }
+    const sameFile = matches.length === 1;
+    const candidate = sameFile ? one("SELECT * FROM candidates WHERE tenant_id = ? AND id = ?", tenant, matches[0].id) : byEmail;
+    if (!candidate && (!identity.email || !identity.name)) {
+      return { reason: "A readable name and email are required. Try a text-based CV or add the profile manually." };
+    }
+    if (identity.phone && one("SELECT id FROM candidates WHERE tenant_id = ? AND phone_normalized = ? AND id <> ? LIMIT 1", tenant, identity.phone, candidate?.id || 0)) {
+      return { reason: "The phone number matches a different candidate profile. Review the match in the candidate directory." };
+    }
+    if (!candidate) return { sameFile };
+    if (candidate.directory_archived_at) return { reason: "The matching profile is archived." };
+    const application = one("SELECT * FROM applications WHERE tenant_id = ? AND requisition_id = ? AND candidate_id = ?", tenant, requisition.id, candidate.id);
+    if (application && ["Removed", "Closed", "Rejected", "Withdrawn", "Client Rejected", "Hired", "Joined"].includes(application.status)) {
+      return { reason: "This candidate already has a closed application for the requisition." };
+    }
+    if (application && sameFile) return { reason: "This CV is already attached to a candidate on this requisition." };
+    const assignment = activeCandidateAssignment(candidate.id);
+    if (assignment && Number(assignment.requisition_id) !== Number(requisition.id)) {
+      return { reason: "The matching candidate is active on another requisition." };
+    }
+    return { candidate, application, sameFile };
+  }
+
+  function saveImportedResume(req, requisition, source, parsed, identity, file, stored) {
+    return withTransaction(() => {
+      one("SELECT id FROM tenants WHERE id = ? FOR NO KEY UPDATE", requisition.tenant_id);
+      const current = one("SELECT * FROM requisitions WHERE tenant_id = ? AND id = ? FOR NO KEY UPDATE", requisition.tenant_id, requisition.id);
+      if (!current || !["Open", "Approved", "Approved for Recruitment"].includes(current.status)
+        || !recruiterCanAccessRequisition(requisition.id, roleFromReq(req))) {
+        return { status: "skipped", reason: "This requisition is no longer available for import." };
+      }
+      const target = resumeImportTarget(current, identity);
+      if (target.reason) return { status: "skipped", reason: target.reason };
+      if (!target.sameFile && !stored) return { status: "skipped", reason: "The existing CV changed during import. Retry this file." };
+      const timestamp = nowIso();
+      let candidate = target.candidate;
+      if (!candidate) {
+        const notice = parsed.notice_period_days;
+        const values = {
+          tenant_id: current.tenant_id,
+          full_name: identity.name,
+          email_normalized: identity.email,
+          phone_normalized: identity.phone || null,
+          nationality: "Not specified",
+          location: parsed.location || "Not specified",
+          work_auth: parsed.work_auth || "Not specified",
+          notice_period_days: Number.isInteger(notice) && notice >= 0 && notice <= 365 ? notice : 30,
+          currency: current.currency,
+          skills_json: JSON.stringify(parsed.skills || []),
+          languages_json: JSON.stringify(parsed.languages || []),
+          profile_json: JSON.stringify({
+            created_from: "sourcing_resume_import", current_company: parsed.current_company,
+            current_designation: parsed.current_designation, experience_years: parsed.experience_years,
+            linkedin_url: parsed.linkedin_url, certifications: parsed.certifications, summary: parsed.summary
+          }),
+          source, source_ref: file.originalname, created_at: timestamp, last_activity_at: timestamp
+        };
+        candidate = { ...values, id: insert("candidates", values) };
+        audit(req, "Candidate", candidate.id, "candidate.imported", null, { requisition_id: current.id, source });
+      }
+      if (!target.sameFile) {
+        const blobId = `${stored.provider}://${stored.storagePath}`;
+        const documentId = insert("candidate_documents", {
+          candidate_id: candidate.id, category: "Resume", blob_id: blobId,
+          file_name: file.originalname, status: "Received", created_at: timestamp
+        });
+        insert("document_metadata", {
+          tenant_id: current.tenant_id, candidate_id: candidate.id, entity_type: "Candidate", entity_id: candidate.id,
+          category: "Resume", file_name: file.originalname, file_type: contentTypeForDownload(file.originalname),
+          storage_provider: stored.provider, storage_path: stored.storagePath, checksum: identity.checksum,
+          uploaded_by_user_id: actorId(req), retention_policy: "tenant_default", created_at: timestamp
+        });
+        update("candidates", { resume_blob_id: blobId, last_activity_at: timestamp }, "id = ? AND tenant_id = ?", [candidate.id, current.tenant_id]);
+        audit(req, "CandidateDocument", documentId, "resume.imported", null, { candidate_id: candidate.id, requisition_id: current.id, source });
+      }
+      if (!target.application) attachCandidate(req, current, candidate, { stage: "Applied", source });
+      return {
+        status: target.application ? "updated" : "imported",
+        candidate_name: candidate.full_name,
+        kept_upload: !target.sameFile
+      };
+    });
+  }
+
+  router.post("/requisitions/:id/sourcing-resumes", requireStaff, sourcingRequisition, sourcingResumeUpload, async (req, res) => {
+    const file = req.file;
+    const validation = validateUploadedDocument(file);
+    if (!validation.valid) return res.json({ status: "skipped", reason: validation.message });
+    const source = z.enum(applicationSources).parse(req.body.source);
+    const requisition = res.locals.sourcingRequisition;
+    const { parsed } = await readResumeForIntake(file, parseJson(requisition.required_skills_json));
+    const email = z.string().trim().email().max(240).safeParse(parsed.email);
+    const phone = String(parsed.phone || "").replace(/\D/g, "");
+    const name = String(parsed.full_name || "").trim();
+    const identity = {
+      email: email.success ? email.data.toLowerCase() : "",
+      name: /^[\p{L}][\p{L}\p{M}.'’ -]{1,119}$/u.test(name) ? name : "",
+      phone: phone.length >= 8 && phone.length <= 16 ? phone : "",
+      checksum: crypto.createHash("sha256").update(file.buffer).digest("hex")
+    };
+    const initial = resumeImportTarget(requisition, identity);
+    if (initial.reason) return res.json({ status: "skipped", reason: initial.reason });
+    const stored = initial.sameFile ? null : await documentStorage.putBuffer({
+      buffer: file.buffer, tenantId: requisition.tenant_id, category: "Resume", fileName: file.originalname,
+      contentType: contentTypeForDownload(file.originalname)
+    });
+    let result;
+    try {
+      result = saveImportedResume(req, requisition, source, parsed, identity, file, stored);
+    } finally {
+      if (stored && !result?.kept_upload) {
+        await documentStorage.deleteObject(stored).catch(() => console.warn("Unable to clean up an unused sourcing CV upload."));
+      }
+    }
+    const { kept_upload, ...response } = result;
+    res.json(response);
+  });
 
   router.delete("/requisitions/:id/applications/:applicationId", requireStaff, (req, res) => {
     const application = one(`

@@ -1725,7 +1725,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
           onImported={() => {
             setRecommendations(null);
             setCvCollectorRun(null);
-            refreshDetail();
+            refreshDetail(undefined, { background: true });
           }}
           attaching={String(actionBusy).startsWith("attach-")}
           creating={actionBusy === "create-candidate"}

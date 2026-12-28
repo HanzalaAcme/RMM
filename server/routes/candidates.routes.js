@@ -440,6 +440,23 @@ export async function extractResumeText(file) {
   return printableTextFromBuffer(buffer);
 }
 
+export async function readResumeForIntake(file, requiredSkills) {
+  let text = "";
+  let extractionError = null;
+  try {
+    text = await extractResumeText(file);
+  } catch (error) {
+    extractionError = error;
+  }
+  const quality = textQuality(text);
+  const usableText = quality.usable;
+  const partialText = text.length >= 40 && quality.printableRatio >= 0.62 && quality.alphaRatio >= 0.2;
+  const parsed = usableText || partialText
+    ? parseResumeText(text, file.originalname, requiredSkills)
+    : { resume_file_name: file.originalname };
+  return { parsed, quality, usableText, extractionError };
+}
+
 export function createCandidatesRouter({
   all,
   one,
@@ -775,25 +792,7 @@ export function createCandidatesRouter({
         ? one("SELECT * FROM requisitions WHERE id = ? AND tenant_id = ?", requisitionId, tenantId())
         : null;
       const requiredSkills = requisition?.required_skills_json ? parseJson(requisition.required_skills_json, []) : [];
-      let normalizedText = "";
-      let extractionError = null;
-      try {
-        normalizedText = await extractResumeText(req.file);
-      } catch (error) {
-        extractionError = error;
-      }
-      const quality = textQuality(normalizedText);
-      const usableText = quality.usable ? normalizedText : "";
-      const partialText = !usableText
-        && normalizedText.length >= 40
-        && quality.printableRatio >= 0.62
-        && quality.alphaRatio >= 0.2
-          ? normalizedText
-          : "";
-      const detectedText = usableText || partialText;
-      const parsed = detectedText
-        ? parseResumeText(detectedText, req.file.originalname, requiredSkills)
-        : { resume_file_name: req.file.originalname };
+      const { parsed, quality, usableText, extractionError } = await readResumeForIntake(req.file, requiredSkills);
       const parsingProvider = extractionError ? null : "local-text";
       const extractedFieldCount = Object.entries(parsed)
         .filter(([key, value]) => !["resume_file_name", "extracted_text_preview", "field_confidence"].includes(key) && (

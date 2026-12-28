@@ -44,7 +44,7 @@ import { createTaskService } from "./services/task.service.js";
 import { createCalendarService } from "./services/calendar.service.js";
 import { createMeetingService } from "./services/meeting.service.js";
 import { createPlannerTimelineService } from "./services/planner-timeline.service.js";
-import { trackedApplicationSource } from "../shared/sourcing-channels.js";
+import { sourcingResumeLimits, trackedApplicationSource } from "../shared/sourcing-channels.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -161,6 +161,10 @@ const upload = multer({
     const extension = path.extname(file.originalname || "").toLowerCase();
     cb(resumeExtensions.has(extension) ? null : new Error("Resume must be a PDF, DOC, or DOCX file"), resumeExtensions.has(extension));
   }
+});
+const sourcingResumeUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: sourcingResumeLimits.fileBytes, files: 1, fields: 1 }
 });
 
 app.use(correlationMiddleware);
@@ -7916,9 +7920,9 @@ app.get("/api/client-portal/submissions/:id/candidates/:candidateId/resume", asy
     SELECT *
     FROM document_metadata
     WHERE tenant_id = ? AND candidate_id = ? AND file_name = ?
-    ORDER BY created_at DESC
+    ORDER BY (storage_provider || '://' || storage_path = ?) DESC, created_at DESC, id DESC
     LIMIT 1
-  `, portal.submission.tenant_id, document.candidate_id, document.file_name);
+  `, portal.submission.tenant_id, document.candidate_id, document.file_name, document.blob_id || "");
   const storageRef = candidateDocumentStorageRef(document, metadata);
   if (!storageRef) {
     return res.status(404).json(apiError(req, "CLIENT_PORTAL_RESUME_FILE_UNAVAILABLE", "The submitted resume file is not available in document storage."));
@@ -10221,6 +10225,10 @@ app.use("/api", createApplicationsRouter({
   requisitionDetail,
   roleFromReq,
   recruiterCanAccessRequisition,
+  sourcingResumeUpload: sourcingResumeUpload.single("resume"),
+  validateUploadedDocument,
+  documentStorage,
+  contentTypeForDownload,
   withTransaction(work) {
     db.exec("BEGIN");
     try {
@@ -10907,9 +10915,9 @@ app.get("/api/candidate-documents/:id/view", requireStaff, async (req, res) => {
     SELECT *
     FROM document_metadata
     WHERE tenant_id = ? AND candidate_id = ? AND file_name = ?
-    ORDER BY created_at DESC
+    ORDER BY (storage_provider || '://' || storage_path = ?) DESC, created_at DESC, id DESC
     LIMIT 1
-  `, tenantId(req), document.candidate_id, document.file_name);
+  `, tenantId(req), document.candidate_id, document.file_name, document.blob_id || "");
   const storageRef = candidateDocumentStorageRef(document, metadata);
   const isWord = /\.docx?$/i.test(document.file_name || "");
 

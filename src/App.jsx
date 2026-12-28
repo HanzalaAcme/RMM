@@ -2833,15 +2833,15 @@ export default function App() {
     }
   }
 
-  async function loadDetail(id = selectedId) {
+  async function loadDetail(id = selectedId, { background = false } = {}) {
     if (!id || !auth?.authenticated) return;
-    setDetailLoading(true);
+    if (!background) setDetailLoading(true);
     try {
       setDetail(await api(`/api/requisitions/${id}`));
     } catch (err) {
       setError(err.message);
     } finally {
-      setDetailLoading(false);
+      if (!background) setDetailLoading(false);
     }
   }
 
@@ -3424,12 +3424,12 @@ export default function App() {
     }
     if (!bootstrap) return null;
     const emptyWorkspace = bootstrap.requisitions.length === 0;
-    const refreshDetail = async (next) => {
+    const refreshDetail = async (next, options) => {
       if (next) setDetail(next);
       await loadBootstrap();
       await loadModuleData(active);
       const detailId = next?.id || selectedId;
-      if (detailId) await loadDetail(detailId);
+      if (detailId) await loadDetail(detailId, options);
     };
     if (active === "requisitions") {
       return (
