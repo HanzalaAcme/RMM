@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { Copy, FileText, FileUp, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowUpRight, Copy, FileText, FileUp, Globe2, Plus, X } from "lucide-react";
 import { applicationSources, sourcingResumeLimits } from "../../../shared/sourcing-channels.js";
 import { api, apiForm } from "../../services/api.js";
 
@@ -14,6 +14,54 @@ const fileRow = {
 const fileTitle = { flex: "1 1 13rem", minWidth: 0, overflowWrap: "anywhere" };
 const fileLabels = { queued: "Ready", processing: "Importing", imported: "Added", updated: "CV attached", skipped: "Skipped", failed: "Failed" };
 const fileTone = { queued: "#3e5470", processing: "#1f56b4", imported: "#126344", updated: "#126344", skipped: "#815018", failed: "#a8292d" };
+
+const externalChannels = [
+  { label: "LinkedIn Recruiter", source: "LinkedIn", url: "https://www.linkedin.com/talent/home" },
+  { label: "Naukri", source: "Naukri", url: "https://enterprise.naukri.com/recruit/login" },
+  { label: "Naukri AI REX", source: "Naukri", url: "https://recruit.naukri.com/recruit/airex" },
+  { label: "NaukriGulf", source: "NaukriGulf", url: "https://www.naukrigulf.com/employer-recruitment-solutions" },
+  { label: "Bayt", source: "Bayt", url: "https://www.bayt.com/en/employers/" },
+  { label: "GulfTalent", source: "GulfTalent", url: "https://www.gulftalent.com/employers/login" }
+];
+
+export function ExternalSourcing({ detail, onAdd, onImport, busy }) {
+  const [index, setIndex] = useState(0);
+  const [copyStatus, setCopyStatus] = useState("");
+  const channel = externalChannels[index];
+  const keywords = [detail.title, ...(detail.required_skills || [])].filter(Boolean).join(", ");
+  return (
+    <section className="candidate-drawer-section" aria-label="External sourcing workspace">
+      <div className="candidate-section-title">
+        <h3>Find candidates on job boards</h3>
+        <span>Search in your provider account, then add a profile or import its CV into this requisition.</span>
+      </div>
+      <div className="candidate-form-grid">
+        <label>Recruiting channel
+          <select value={index} onChange={(event) => { setIndex(Number(event.target.value)); setCopyStatus(""); }}>
+            {externalChannels.map((item, option) => <option key={item.label} value={option}>{item.label}</option>)}
+          </select>
+        </label>
+        <label>JD search keywords
+          <input readOnly value={keywords} onFocus={(event) => event.currentTarget.select()} />
+        </label>
+      </div>
+      <div style={layout}>
+        <a className="small-action secondary-action" href={channel.url} target="_blank" rel="noopener noreferrer"><Globe2 size={15} /> Open {channel.label}<ArrowUpRight size={14} aria-hidden="true" /></a>
+        <button type="button" className="small-action secondary-action" disabled={!keywords} onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(keywords);
+            setCopyStatus("Search keywords copied.");
+          } catch {
+            setCopyStatus("Select and copy the search keywords above.");
+          }
+        }}><Copy size={15} /> Copy keywords</button>
+        <button type="button" className="small-action secondary-action" disabled={busy} onClick={() => onImport(channel.source)}><FileUp size={15} /> Import CVs</button>
+        <button type="button" className="small-action primary-button" disabled={busy} onClick={() => onAdd(channel.source)}><Plus size={15} /> Add sourced candidate</button>
+      </div>
+      {copyStatus && <p role="status">{copyStatus}</p>}
+    </section>
+  );
+}
 
 export function CvBankEvidence({ candidate, basis }) {
   if (!basis || basis === "none") return null;
@@ -129,15 +177,22 @@ export function TrackedApplyLink({ detail, onOpenJobPostings }) {
   );
 }
 
-export function SourcingImport({ detail, onImported, busy }) {
-  const [source, setSource] = useState("Recruiter upload");
+export function SourcingImport({ detail, onImported, busy, sourcePreset }) {
+  const [sourceSelection, setSourceSelection] = useState(null);
+  const source = sourceSelection?.preset === sourcePreset && sourceSelection
+    ? sourceSelection.value : sourcePreset?.source || "Recruiter upload";
   const [format, setFormat] = useState("resumes");
   const [rows, setRows] = useState([]);
   const [resumes, setResumes] = useState([]);
   const nextFileId = useRef(0);
+  const resumeInput = useRef(null);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
+
+  useEffect(() => {
+    if (sourcePreset) setFormat("resumes");
+  }, [sourcePreset]);
 
   async function readFile(event) {
     const file = event.target.files?.[0];
@@ -153,9 +208,9 @@ export function SourcingImport({ detail, onImported, busy }) {
     }
   }
 
-  function selectResumes(event) {
-    const files = Array.from(event.target.files || []);
-    event.target.value = "";
+  function selectResumes(fileList) {
+    if (pending || busy) return;
+    const files = Array.from(fileList || []);
     setError("");
     if (files.length + queued.length > sourcingResumeLimits.count) {
       setError(`You can queue up to ${sourcingResumeLimits.count} CVs. Remove a file or import the current selection first.`);
@@ -220,10 +275,19 @@ export function SourcingImport({ detail, onImported, busy }) {
     totals[item.status] = (totals[item.status] || 0) + 1;
     return totals;
   }, {});
+  const uploadSummary = [
+    [ready.length, "ready"], [outcomes.processing, "importing"], [outcomes.imported, "added"],
+    [outcomes.updated, "attached"], [outcomes.skipped, "skipped"], [outcomes.failed, "failed"],
+    [queued.length - ready.length, "need attention"]
+  ].filter(([total]) => total > 0).map(([total, label]) => `${total} ${label}`).join(" · ");
   const skipped = result?.results.filter((item) => item.status === "skipped").length || 0;
   return (
-    <form onSubmit={submit}>
-      <div style={layout}>
+    <form className="candidate-drawer-section" onSubmit={submit}>
+      <div className="candidate-section-title">
+        <h3>Import Candidates</h3>
+        <span>{detail.req_code ? `Add profiles to ${detail.req_code}.` : "Add profiles to this requisition."} Review your selection before importing.</span>
+      </div>
+      <div className="candidate-form-grid">
         <label><span>Import format</span>
           <select value={format} disabled={pending} onChange={(event) => {
             setFormat(event.target.value);
@@ -235,23 +299,30 @@ export function SourcingImport({ detail, onImported, busy }) {
           </select>
         </label>
         <label><span>Import source</span>
-          <select value={source} disabled={pending} onChange={(event) => setSource(event.target.value)}>
+          <select value={source} disabled={pending} onChange={(event) => setSourceSelection({ preset: sourcePreset, value: event.target.value })}>
             {applicationSources.map((item) => <option key={item}>{item}</option>)}
           </select>
         </label>
-        {format === "resumes"
-          ? <label key="resumes"><span>Add CV files</span><input type="file" multiple accept=".pdf,.doc,.docx" onChange={selectResumes} disabled={pending} /></label>
-          : <label key="csv"><span>Candidate CSV</span><input type="file" accept=".csv,text/csv" onChange={readFile} disabled={pending} required /></label>}
-        <button type="submit" className="small-action primary-button" disabled={!count || pending || busy}>
-          <FileUp size={15} /> {pending ? "Importing…" : count ? `Import ${count} ${format === "resumes" ? (count === 1 ? "CV" : "CVs") : (count === 1 ? "candidate" : "candidates")}` : "Import Candidates"}
-        </button>
       </div>
       {format === "resumes"
         ? <>
-          <p className="muted-copy">Choose up to {sourcingResumeLimits.count} PDF, DOC or DOCX files, up to 4 MB each. New profiles need a readable name and email.</p>
+          <div className="candidate-upload-zone" onDragOver={(event) => event.preventDefault()} onDrop={(event) => {
+            event.preventDefault();
+            selectResumes(event.dataTransfer.files);
+          }}>
+            <FileUp size={26} aria-hidden="true" />
+            <strong>Drop CVs here</strong>
+            <span>PDF, DOC or DOCX · up to {sourcingResumeLimits.count} files · 4 MB each</span>
+            <button type="button" className="small-action secondary-action" disabled={pending || busy} onClick={() => resumeInput.current.click()}>Browse files</button>
+            <input ref={resumeInput} type="file" aria-label="Add CV files" multiple accept=".pdf,.doc,.docx" disabled={pending || busy} onChange={(event) => {
+              selectResumes(event.target.files);
+              event.target.value = "";
+            }} />
+          </div>
+          <p className="muted-copy">New candidate profiles need a readable name and email.</p>
           {resumes.length > 0 && <section aria-label="CV upload list">
             <div style={evidenceLayout}>
-              <p role="status">{ready.length} ready · {outcomes.imported || 0} added · {outcomes.updated || 0} attached · {outcomes.skipped || 0} skipped · {outcomes.failed || 0} failed</p>
+              <p role="status">{uploadSummary}</p>
               {!!queued.length && <button className="small-action ghost-action" type="button" disabled={pending}
                 onClick={() => { setError(""); setResumes((current) => current.filter((item) => item.status !== "queued")); }}>Clear selection</button>}
             </div>
@@ -278,6 +349,7 @@ export function SourcingImport({ detail, onImported, busy }) {
           </section>}
         </>
         : <>
+          <label key="csv">Candidate CSV <input type="file" accept=".csv,text/csv" onChange={readFile} disabled={pending} required /></label>
           <p className="muted-copy">Required columns: full_name and email. Optional: phone, location, skills. Use semicolons between skills.</p>
           <a download="raas360-candidate-template.csv" href={`data:text/csv;charset=utf-8,${encodeURIComponent(columns.join(",") + "\n")}`}>Download CSV template</a>
         </>}
@@ -286,6 +358,11 @@ export function SourcingImport({ detail, onImported, busy }) {
         <p>{result.imported} imported. {skipped} skipped.</p>
         {skipped > 0 && <ul>{result.results.filter((row) => row.status === "skipped").map((row) => <li key={row.row}>Row {row.row}: {row.reason}</li>)}</ul>}
       </div>}
+      <div style={{ ...layout, justifyContent: "flex-end", marginBottom: 0 }}>
+        <button type="submit" className="small-action primary-button" disabled={!count || pending || busy}>
+          <FileUp size={15} /> {pending ? "Importing…" : count ? `Import ${count} ${format === "resumes" ? (count === 1 ? "CV" : "CVs") : (count === 1 ? "candidate" : "candidates")}` : "Import Candidates"}
+        </button>
+      </div>
     </form>
   );
 }

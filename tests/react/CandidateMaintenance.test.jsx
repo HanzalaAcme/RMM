@@ -260,6 +260,26 @@ describe("Candidate actions", () => {
     expect(screen.getByText("Alex Candidate · Recruiter upload · 1 KB")).toBeVisible();
   });
 
+  it("opens the selected external provider and uses its source for new profiles and CV imports", async () => {
+    vi.mocked(api).mockResolvedValue({ candidates: [] });
+    const create = vi.fn().mockResolvedValue(true);
+    render(<CandidateAttachPanel detail={{ id: 31, status: "Open", title: "Software Engineer", required_skills: ["JavaScript"] }} onCreateCandidate={create} />);
+    fireEvent.click(screen.getByRole("button", { name: "External Channels" }));
+    fireEvent.change(screen.getByLabelText("Recruiting channel"), { target: { value: "1" } });
+    expect(screen.getByRole("link", { name: "Open Naukri" })).toHaveAttribute("target", "_blank");
+    expect(screen.getByLabelText("JD search keywords")).toHaveValue("Software Engineer, JavaScript");
+    fireEvent.click(screen.getByRole("button", { name: "Add sourced candidate" }));
+    const drawer = screen.getByRole("dialog", { name: "Add Candidate Profile" });
+    expect(within(drawer).getByLabelText("Source")).toHaveValue("Naukri");
+    expect(within(drawer).getByLabelText("Skills", { exact: true })).toHaveValue("");
+    fireEvent.change(within(drawer).getByLabelText("Full Name *"), { target: { value: "Alex Candidate" } });
+    fireEvent.change(within(drawer).getByLabelText("Email *"), { target: { value: "alex@example.test" } });
+    fireEvent.click(within(drawer).getByRole("button", { name: "Add Profile" }));
+    await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ source: "Naukri", full_name: "Alex Candidate" })));
+    fireEvent.click(screen.getByRole("button", { name: "Import CVs", exact: true }));
+    expect(screen.getByLabelText("Import source")).toHaveValue("Naukri");
+  });
+
   it("keeps the draft available on a failed save", async () => {
     vi.mocked(api).mockImplementation(async () => { throw new Error("Another candidate already uses this email."); });
     renderProfile({ role: "TA Lead" });

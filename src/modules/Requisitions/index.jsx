@@ -8,7 +8,7 @@ import { roleProfiles } from "../../config/navigation.js";
 import { api, apiForm } from "../../services/api.js";
 import { runRecruitmentServicesAssignmentAction } from "../recruitment-services/api/index.js";
 import { displayRoleLabel } from "../../utils/roleLabels.js";
-import { CvBankEvidence, SourcingImport, TrackedApplyLink } from "./SourcingActions.jsx";
+import { CvBankEvidence, ExternalSourcing, SourcingImport, TrackedApplyLink } from "./SourcingActions.jsx";
 import "./approval-queue.css";
 import "./workbench.css";
 
@@ -324,24 +324,25 @@ function candidateMatchPreview(form, detail) {
   return Math.max(35, Math.min(98, skillScore + 10 - budgetPenalty - noticePenalty));
 }
 
-function candidateFormDefaults(detail) {
+function candidateFormDefaults(detail, sourcedFrom) {
   const skills = (detail?.required_skills || []).slice(0, 4);
   const titleToken = String(detail?.title || "Candidate").split(/\s+/).slice(0, 2).join(" ");
   return {
     full_name: "",
     email: "",
     phone: "",
-    location: [detail?.city, detail?.country].filter(Boolean).join(", ") || "Dubai, UAE",
-    work_auth: detail?.country ? `${detail.country} work authorized` : "GCC work authorized",
+    location: sourcedFrom ? "Not specified" : [detail?.city, detail?.country].filter(Boolean).join(", ") || "Dubai, UAE",
+    work_auth: sourcedFrom ? "Not specified" : detail?.country ? `${detail.country} work authorized` : "GCC work authorized",
     notice_period_days: 30,
     current_ctc: "",
-    expected_ctc: detail?.budget_max || "",
+    expected_ctc: sourcedFrom ? "" : detail?.budget_max || "",
     currency: detail?.currency || "AED",
-    skills: skills.join(", "),
-    languages: "English",
-    source: "Recruiter upload",
+    skills: sourcedFrom ? "" : skills.join(", "),
+    languages: sourcedFrom ? "" : "English",
+    source: sourcedFrom || "Recruiter upload",
+    source_ref: "",
     current_company: "",
-    current_designation: titleToken,
+    current_designation: sourcedFrom ? "" : titleToken,
     experience_years: "",
     certifications: "",
     summary: "",
@@ -349,18 +350,18 @@ function candidateFormDefaults(detail) {
   };
 }
 
-function AddCandidateDrawer({ detail, open, onClose, onCreateAndAttach, busy }) {
+function AddCandidateDrawer({ detail, open, onClose, onCreateAndAttach, busy, sourcedFrom, error }) {
   const [form, setForm] = useState(() => candidateFormDefaults(detail));
   const [parseState, setParseState] = useState("waiting");
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setForm(candidateFormDefaults(detail));
+      setForm(candidateFormDefaults(detail, sourcedFrom));
       setParseState("waiting");
       setDragging(false);
     }
-  }, [open, detail?.id]);
+  }, [open, detail?.id, sourcedFrom]);
 
   if (!open) return null;
 
@@ -373,9 +374,9 @@ function AddCandidateDrawer({ detail, open, onClose, onCreateAndAttach, busy }) 
   }
 
   async function applyFile(file) {
-    if (!file) return;
+    if (!file || parseState === "parsing" || busy) return;
     setParseState("parsing");
-    setForm((current) => ({ ...current, resume_file_name: file.name }));
+    setForm((current) => ({ ...current, resume_file_name: file.name, pending_upload_id: null }));
     const uploadPayload = new FormData();
     uploadPayload.append("resume", file);
     if (detail?.id) uploadPayload.append("requisition_id", String(detail.id));
@@ -384,6 +385,7 @@ function AddCandidateDrawer({ detail, open, onClose, onCreateAndAttach, busy }) 
       const parsed = result?.parsed || {};
       setForm((current) => ({
         ...current,
+        pending_upload_id: result.pending_upload_id || null,
         resume_file_name: parsed.resume_file_name || file.name,
         full_name: parsed.full_name || current.full_name,
         email: parsed.email || current.email,
@@ -404,8 +406,8 @@ function AddCandidateDrawer({ detail, open, onClose, onCreateAndAttach, busy }) 
     } catch (error) {
       setForm((current) => ({
         ...current,
-        resume_file_name: file.name,
-        summary: current.summary || `Resume uploaded as ${file.name}. Parsing failed, so enter the candidate details manually.`
+        resume_file_name: "",
+        pending_upload_id: null
       }));
       setParseState("manual");
     }
@@ -433,7 +435,7 @@ function AddCandidateDrawer({ detail, open, onClose, onCreateAndAttach, busy }) 
             <span>Requisition candidate intake</span>
             <h2 id="add-candidate-title">Add Candidate Profile</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close add candidate drawer"><XCircle size={20} /></button>
+          <button type="button" onClick={onClose} disabled={busy || parseState === "parsing"} aria-label="Close add candidate drawer"><XCircle size={20} /></button>
         </div>
 
         <div className="candidate-drawer-steps" aria-label="Candidate creation steps">
@@ -485,6 +487,10 @@ function AddCandidateDrawer({ detail, open, onClose, onCreateAndAttach, busy }) 
                       : "Upload resume to parse"} />
             </div>
             <div className="candidate-form-grid">
+              {sourcedFrom && <>
+                <label>Source<input readOnly value={sourcedFrom} /></label>
+                <label>Profile URL<input type="url" pattern="https?://.+" maxLength={160} value={form.source_ref} onChange={(event) => update("source_ref", event.target.value)} /></label>
+              </>}
               <label>Full Name *<input required value={form.full_name} onChange={(event) => update("full_name", event.target.value)} /></label>
               <label>Email *<input required type="email" value={form.email} onChange={(event) => update("email", event.target.value)} /></label>
               <label>Phone Number<input value={form.phone} onChange={(event) => update("phone", event.target.value)} /></label>
@@ -518,6 +524,7 @@ function AddCandidateDrawer({ detail, open, onClose, onCreateAndAttach, busy }) 
             <p>{matchScore >= 85 ? "Excellent match" : matchScore >= 65 ? "Good match with recruiter review" : "Review required before progressing"}</p>
           </section>
 
+          {error && <p className="error-banner" role="alert">{error}</p>}
           <div className="candidate-drawer-actions">
             <button type="button" onClick={onClose} disabled={busy || parseState === "parsing"}>Cancel</button>
             <button className="primary-button" type="submit" disabled={busy || parseState === "parsing"}>
@@ -540,6 +547,9 @@ export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onIm
   const [loadError, setLoadError] = useState("");
   const [reload, setReload] = useState(0);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerSource, setDrawerSource] = useState("");
+  const [drawerError, setDrawerError] = useState("");
+  const [importSource, setImportSource] = useState(null);
   const [mode, setMode] = useState("bank");
   const canAttach = ["Open", "Approved", "Approved for Recruitment"].includes(detail?.status);
   const jdVersion = JSON.stringify([detail?.jd_summary, detail?.required_skills, detail?.nice_to_have]);
@@ -584,7 +594,7 @@ export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onIm
         <div>
           <h4>Sourcing Channels</h4>
         </div>
-        <button className="small-action secondary-action" type="button" onClick={() => setDrawerOpen(true)} disabled={!canAttach || creating || attaching}>
+        <button className="small-action secondary-action" type="button" onClick={() => { setDrawerSource(""); setDrawerOpen(true); }} disabled={!canAttach || creating || attaching}>
           {creating ? <Loader2 className="spin" size={14} /> : <Plus size={14} />} New candidate
         </button>
       </header>
@@ -593,10 +603,16 @@ export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onIm
       {!canAttach && <p className="muted-copy">Candidate profiles can be added after the requisition is approved for recruitment.</p>}
       {canAttach && <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginBlock: "0.75rem" }}>
         <button type="button" className={`small-action ${mode === "bank" ? "primary-button" : "secondary-action"}`} aria-pressed={mode === "bank"} onClick={() => setMode("bank")}>Search CV Bank</button>
+        <button type="button" className={`small-action ${mode === "channels" ? "primary-button" : "secondary-action"}`} aria-pressed={mode === "channels"} onClick={() => setMode("channels")}>External Channels</button>
         <button type="button" className={`small-action ${mode === "import" ? "primary-button" : "secondary-action"}`} aria-pressed={mode === "import"} onClick={() => setMode("import")}>Import Candidates</button>
       </div>}
+      {canAttach && <div hidden={mode !== "channels"}>
+        <ExternalSourcing detail={detail} busy={creating || attaching}
+          onAdd={(source) => { setDrawerSource(source); setDrawerOpen(true); }}
+          onImport={(source) => { setImportSource({ source }); setMode("import"); }} />
+      </div>}
       {canAttach && <div hidden={mode !== "import"}>
-        <SourcingImport detail={detail} busy={attaching || creating} onImported={() => {
+        <SourcingImport detail={detail} sourcePreset={importSource} busy={attaching || creating} onImported={() => {
           setReload((count) => count + 1);
           onImported();
         }} />
@@ -667,14 +683,21 @@ export function CandidateAttachPanel({ detail, onAttach, onCreateCandidate, onIm
 
       <AddCandidateDrawer
         detail={detail}
+        sourcedFrom={drawerSource}
+        error={drawerError}
         open={drawerOpen}
         busy={creating}
-        onClose={() => setDrawerOpen(false)}
+        onClose={() => { setDrawerOpen(false); setDrawerError(""); }}
         onCreateAndAttach={async (payload) => {
-          if (await onCreateCandidate(payload)) {
-            setDrawerOpen(false);
-            setFilters(emptyCandidateFilters);
-            setReload((count) => count + 1);
+          setDrawerError("");
+          try {
+            if (await onCreateCandidate(payload)) {
+              setDrawerOpen(false);
+              setFilters(emptyCandidateFilters);
+              setReload((count) => count + 1);
+            }
+          } catch (error) {
+            setDrawerError(error.message);
           }
         }}
       />
@@ -1161,7 +1184,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
       refreshDetail(updated);
       return true;
     } catch (error) {
-      setActionError(error.message || "Candidate profile could not be created and attached to this requisition.");
+      throw new Error(error.message || "Candidate profile could not be created and attached to this requisition.");
     } finally {
       setActionBusy("");
     }
