@@ -128,13 +128,7 @@ function roleProfile(role) {
 
 function visibleNavItems(role) {
   const allowed = new Set(roleProfile(role).nav);
-  return navItems
-    .filter((item) => allowed.has(item.key) && !item.hidden)
-    .map((item) => (
-      role === "Recruiter" && item.key === "client-submissions"
-        ? { ...item, label: "Sales Handoff" }
-        : item
-    ));
+  return navItems.filter((item) => allowed.has(item.key) && !item.hidden);
 }
 
 const stageOrder = ["Applied", "Screening", "HM Review", "Interview", "Offer", "Pre-boarding", "Hired"];
@@ -1675,27 +1669,29 @@ function RoleWorkspacePanel({ role, bootstrap, onNavigate }) {
     return item;
   });
 
+  return <CommandWorkspacePanel role={role} focusItems={enrichedFocus} tasks={profile.tasks} bootstrap={bootstrap} onNavigate={onNavigate} />;
+}
+
+function CommandWorkspacePanel({ role, focusItems, tasks, bootstrap, onNavigate, children }) {
   return (
     <section className="role-workspace-panel panel">
       <div className="role-workspace-head">
         <div>
-          <span>{profile.eyebrow || "Role workspace"}</span>
-          <h2>{profile.title || `${role} Workspace`}</h2>
-          <p>{profile.description || profile.summary}</p>
+          <h2>Workspace overview</h2>
+          <p>{roleProfile(role).description || roleProfile(role).summary}</p>
         </div>
-        <StatusPill value={role} />
+        <StatusPill value={role === "Admin" ? "Super Admin" : role} />
       </div>
       <div className="role-focus-grid">
-        {enrichedFocus.map((item) => (
-          <div key={item.label}>
-            <span>{item.label}</span>
-            <strong>{item.value}</strong>
-            <small>{item.helper}</small>
-          </div>
-        ))}
+        {focusItems.map((item) => {
+          const content = <><span>{item.label}</span><strong>{item.value}</strong><small>{item.helper}</small></>;
+          return item.target
+            ? <button className="planner-command-card" key={item.label} onClick={() => onNavigate?.(item.target)} type="button">{content}</button>
+            : <div key={item.label}>{content}</div>;
+        })}
       </div>
       <div className="role-task-grid">
-        {profile.tasks.map((task) => (
+        {tasks.map((task) => (
           <ActionCardLink
             key={task.title}
             action={{ ...task, route: routeForActionTarget(task.target), description: task.copy }}
@@ -1704,6 +1700,7 @@ function RoleWorkspacePanel({ role, bootstrap, onNavigate }) {
           />
         ))}
       </div>
+      {children}
       <AiAgentLaunchpad bootstrap={bootstrap} onNavigate={onNavigate} compact />
     </section>
   );
@@ -1895,38 +1892,7 @@ function SalesCommandCenter({ bootstrap, onNavigate }) {
     { title: "Notify Finance", copy: "Send verified joining and commercial evidence to Finance without issuing invoices.", target: "placement-finance" }
   ];
 
-  return (
-    <section className="role-workspace-panel panel">
-      <div className="role-workspace-head">
-        <div>
-          <span>Sales workspace</span>
-          <h2>Sales Command Center</h2>
-          <p>Account-owner view for assigned clients, client requisitions, recruiter allocation, shortlist forwarding, interview coordination, joining follow-up, and Finance notification.</p>
-        </div>
-        <StatusPill value="Sales scoped" />
-      </div>
-      <div className="role-focus-grid">
-        {tiles.map((tile) => (
-          <button className="planner-command-card" key={tile.label} onClick={() => onNavigate?.(tile.target)} type="button">
-            <span>{tile.label}</span>
-            <strong>{tile.value}</strong>
-            <small>{tile.helper}</small>
-          </button>
-        ))}
-      </div>
-      <div className="role-task-grid">
-        {actions.map((action) => (
-          <ActionCardLink
-            key={action.title}
-            action={{ ...action, route: routeForActionTarget(action.target), description: action.copy }}
-            className="role-task-card"
-            onNavigate={onNavigate}
-          />
-        ))}
-      </div>
-      <AiAgentLaunchpad bootstrap={bootstrap} onNavigate={onNavigate} compact />
-    </section>
-  );
+  return <CommandWorkspacePanel role="Sales - Business Development Manager" focusItems={tiles} tasks={actions} bootstrap={bootstrap} onNavigate={onNavigate} />;
 }
 
 function RecruiterCommandCenter({ bootstrap, onNavigate }) {
@@ -1972,34 +1938,7 @@ function RecruiterCommandCenter({ bootstrap, onNavigate }) {
   ];
 
   return (
-    <section className="role-workspace-panel recruiter-command-panel panel">
-      <div className="role-workspace-head">
-        <div>
-          <span>Recruiter workspace</span>
-          <h2>Recruiter Command Center</h2>
-          <p>Candidate delivery cockpit for assigned requisitions: sourcing, screening, shortlist preparation, interviews, offers, pre-boarding, joining, and post-joining follow-up.</p>
-        </div>
-        <StatusPill value="Assigned work only" />
-      </div>
-      <div className="role-focus-grid">
-        {tiles.map((tile) => (
-          <button className="planner-command-card" key={tile.label} onClick={() => onNavigate?.(tile.target)} type="button">
-            <span>{tile.label}</span>
-            <strong>{tile.value}</strong>
-            <small>{tile.helper}</small>
-          </button>
-        ))}
-      </div>
-      <div className="role-task-grid">
-        {actions.map((action) => (
-          <ActionCardLink
-            key={action.title}
-            action={{ ...action, route: routeForActionTarget(action.target), description: action.copy }}
-            className="role-task-card"
-            onNavigate={onNavigate}
-          />
-        ))}
-      </div>
+    <CommandWorkspacePanel role="Recruiter" focusItems={tiles} tasks={actions} bootstrap={bootstrap} onNavigate={onNavigate}>
       <div className="recruiter-command-note">
         <div>
           <span>AI delivery guidance</span>
@@ -2009,8 +1948,7 @@ function RecruiterCommandCenter({ bootstrap, onNavigate }) {
           {recommendations.map((item) => <li key={item}>{item}</li>)}
         </ul>
       </div>
-      <AiAgentLaunchpad bootstrap={bootstrap} onNavigate={onNavigate} compact />
-    </section>
+    </CommandWorkspacePanel>
   );
 }
 
@@ -3555,8 +3493,8 @@ export default function App() {
         />
       );
     }
-    if (active === "offers") return <OffersModule data={moduleData.offers} loading={moduleLoading} role={role} search={search} onSendSignature={sendOfferSignature} onNavigate={navigateForRole} />;
-    if (active === "preboarding") return <PreboardingModule data={moduleData.preboarding} loading={moduleLoading} role={role} search={search} onToggle={togglePreboardingTask} onNavigate={navigateForRole} />;
+    if (active === "offers") return <OffersModule data={moduleData.offers} loading={moduleLoading} search={search} onSendSignature={sendOfferSignature} onNavigate={navigateForRole} />;
+    if (active === "preboarding") return <PreboardingModule data={moduleData.preboarding} loading={moduleLoading} search={search} onToggle={togglePreboardingTask} onNavigate={navigateForRole} />;
     if (active === "planner") return <PlannerModule data={moduleData.planner} loading={moduleLoading} bootstrap={bootstrap} role={role} onNavigate={navigateForRole} />;
     if (active === "agencies") return (
       <AgenciesModule
@@ -3580,30 +3518,6 @@ export default function App() {
     if (active === "ai-insights") return <AiInsightsModule data={moduleData["ai-insights"] || bootstrap.aiInsights} requisitions={bootstrap.requisitions} onNavigate={navigateForRole} onRefresh={() => loadModuleData("ai-insights", { force: true })} />;
     if (active === "ai-screening-tests") return <AiScreeningModule data={moduleData["ai-screening-tests"] || bootstrap.aiInsights} onNavigate={navigateForRole} onRefresh={() => loadModuleData("ai-screening-tests", { force: true })} />;
     if (active === "ai-interview-calls") return <AiCallsModule data={moduleData["ai-interview-calls"] || bootstrap.aiInsights} onNavigate={navigateForRole} onRefresh={() => loadModuleData("ai-interview-calls", { force: true })} />;
-    if (active === "command" && role === "Recruiter") {
-      return (
-        <>
-          <ModuleHeader
-            eyebrow="Recruiter delivery"
-            title="Recruiter Command Center"
-            description="Own-assignment workspace for candidate sourcing, screening, shortlist preparation, interview follow-up, offers, joining, and AI delivery guidance."
-          />
-          <RecruiterCommandCenter bootstrap={bootstrap} onNavigate={navigateForRole} />
-        </>
-      );
-    }
-    if (active === "sales-command") {
-      return (
-        <>
-          <ModuleHeader
-            eyebrow="Sales workspace"
-            title="Sales Command Center"
-            description="Own-client command view for Sales - Business Development Managers."
-          />
-          <SalesCommandCenter bootstrap={bootstrap} onNavigate={navigateForRole} />
-        </>
-      );
-    }
     if (active === "dm-approvals") {
       return (
         <>
@@ -3689,18 +3603,20 @@ export default function App() {
         </>
       );
     }
+    const CommandWorkspace = role === "Recruiter" ? RecruiterCommandCenter : role === "Sales - Business Development Manager" ? SalesCommandCenter : RoleWorkspacePanel;
+    const canSeeTenantMetrics = role === "Admin" || role === "Divisional Manager";
     return (
       <>
         <ModuleHeader
-          eyebrow="Executive overview"
-          title={`${role === "Admin" ? "Super Admin" : role} Command Center`}
-          description="A role-scoped operating dashboard for the work this user is assigned to handle."
+          eyebrow="Recruitment overview"
+          title="Command Center"
+          description="Review recruitment activity and open the work available to your role."
         />
         <WorkspaceUxControls role={role} preferences={dashboardPreferences} onPreferencesChange={updateDashboardPreferences} savedViews={savedViews} onSaveView={saveCurrentView} onApplyView={applySavedView} onDeleteView={deleteSavedView} onOpenGuide={() => setOnboardingOpen(true)} />
-        {dashboardPreferences.roleWorkspace && <RoleWorkspacePanel role={role} bootstrap={bootstrap} onNavigate={navigateForRole} />}
-        {dashboardPreferences.metrics && <MetricsStrip metrics={bootstrap.metrics} bootstrap={bootstrap} onNavigate={navigateForRole} />}
+        {dashboardPreferences.roleWorkspace && <CommandWorkspace role={role} bootstrap={bootstrap} onNavigate={navigateForRole} />}
+        {dashboardPreferences.metrics && canSeeTenantMetrics && <MetricsStrip metrics={bootstrap.metrics} bootstrap={bootstrap} onNavigate={navigateForRole} />}
         {dashboardPreferences.planner && <PlannerSummaryPanel summary={bootstrap.plannerSummary} onNavigate={navigateForRole} />}
-        {dashboardPreferences.recent && <RecentRequisitionsPanel
+        {dashboardPreferences.recent && role !== "Sales - Business Development Manager" && <RecentRequisitionsPanel
           items={bootstrap.recentRequisitions || bootstrap.requisitions || []}
           pendingSummary={bootstrap.pendingApprovalRequisitions}
           onNavigate={navigateForRole}

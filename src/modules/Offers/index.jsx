@@ -69,7 +69,7 @@ function OfferLedgerCard({ offer, selected, pending, onSelect, onOpen, onPrepare
   );
 }
 
-export default function OffersModule({ data, loading, role, search, onSendSignature, onNavigate }) {
+export default function OffersModule({ data, loading, search, onSendSignature, onNavigate }) {
   const [selectedOfferId, setSelectedOfferId] = useState(null);
   const [signatureNotice, setSignatureNotice] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -121,12 +121,6 @@ export default function OffersModule({ data, loading, role, search, onSendSignat
             </select>
           </label>
         </div>
-        {role === "Recruiter" && (
-          <div className="recruiter-scope-filter">
-            <span>Recruiter filter</span>
-            <strong>Offers for my assigned requisitions only</strong>
-          </div>
-        )}
         {offers.length === 0 ? (
           <EmptyModule
             icon={FileSignature}

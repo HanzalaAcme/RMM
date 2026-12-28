@@ -15,7 +15,7 @@ function formatDate(value) {
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric", year: "numeric" }).format(new Date(value));
 }
 
-export default function PreboardingModule({ data, loading, role, search, onToggle, onNavigate }) {
+export default function PreboardingModule({ data, loading, search, onToggle, onNavigate }) {
   const [selectedTaskId, setSelectedTaskId] = useState(null);
   const [requirementStatus, setRequirementStatus] = useState("Pending");
   const tasks = (data?.tasks || []).filter((task) => {
@@ -81,12 +81,6 @@ export default function PreboardingModule({ data, loading, role, search, onToggl
                   );
                 })}
               </div>
-              {role === "Recruiter" && (
-                <div className="recruiter-scope-filter">
-                  <span>Recruiter filter</span>
-                  <strong>Joining tasks for my assigned hires only</strong>
-                </div>
-              )}
               <div className="requirements-panel">
                 <div className="requirements-heading">
                   <strong>{requirementStatus} requirements</strong>

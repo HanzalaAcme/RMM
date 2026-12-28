@@ -45,7 +45,7 @@ const recruitmentServicesNavKeys = recruitmentServicesNavItems.map((item) => ite
 
 export const navItems = [
   { key: "command", label: "Command Center", icon: LayoutDashboard },
-  { key: "sales-command", label: "Sales Command Center", icon: LayoutDashboard },
+  { key: "sales-command", label: "Command Center", icon: LayoutDashboard },
   { key: "dm-approvals", label: "Approvals", icon: ClipboardCheck },
   { key: "planner", label: "Planning Module", icon: CalendarClock },
   ...recruitmentServicesNavItems,

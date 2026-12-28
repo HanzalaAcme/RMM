@@ -196,93 +196,93 @@ export default function ServiceAssignmentWorkspace({ id, role, onNavigate }) {
             </section>
           )}
 
-          {canWork && (
-            <>
-              <section className="service-assignment-panel">
-                <div className="service-assignment-section-heading">
-                  <div>
-                    <h2>Review CVs</h2>
-                    <p>{isSales ? "Open the candidate profile, mark it reviewed, and select candidates for the next step." : "Open the CV or profile, mark it reviewed, and select the candidates to schedule."}</p>
-                  </div>
-                  {linkedRoute && <button className="small-action" data-action-tone="navigate" type="button" onClick={() => onNavigate(isSales ? "/app/add-profiles" : linkedRoute)}>
-                    {isSales ? "Open Add Profiles" : "Open requisition to add CVs"}
-                  </button>}
-                </div>
-                {!linkedRoute && <p>Link the assignment to a requisition before reviewing applications.</p>}
-                {linkedRoute && !requisition && !loadError && <p role="status">Loading requisition applications…</p>}
-                {requisition && !candidates.length && <p>No active applications are linked to this requisition.</p>}
-                <div className="service-assignment-candidates">
-                  {candidates.map((item) => (
-                    <article className="service-assignment-candidate" key={item.id}>
-                      <label className="service-assignment-candidate-select">
-                        <input type="checkbox" checked={Boolean(selected[item.id])} disabled={Boolean(busy) || closed}
-                          onChange={(event) => { const checked = event.target.checked; setSelected((current) => ({ ...current, [item.id]: checked })); }} />
-                        <strong>{item.candidate.full_name}</strong>
-                      </label>
-                      <p>{[item.candidate.location, item.stage].filter(Boolean).join(" · ")}</p>
-                      {item.candidate.skills?.length > 0 && <p>{item.candidate.skills.slice(0, 6).join(", ")}</p>}
-                      <div className="service-assignment-buttons">
-                        {item.resume_document_id && !isSales ? (
-                          <a className="small-action" href={`${API_BASE}/api/candidate-documents/${item.resume_document_id}/view`} target="_blank" rel="noreferrer">
-                            <ExternalLink size={14} /> Open CV
-                          </a>
-                        ) : <button type="button" className="small-action" onClick={() => onNavigate(`/app/candidates/${item.candidate.id}`)}>Open candidate profile</button>}
-                        <button className="small-action" data-action-tone={reviewed[item.id] ? "return" : "approve"} type="button" aria-pressed={Boolean(reviewed[item.id])}
-                          disabled={Boolean(busy) || closed} onClick={() => {
-                            const complete = !reviewed[item.id];
-                            setReviewed((current) => ({ ...current, [item.id]: complete }));
-                            if (complete) setSelected((current) => ({ ...current, [item.id]: true }));
-                          }}>
-                          {reviewed[item.id] ? <><Check size={14} /> Reviewed</> : "Mark reviewed"}
-                        </button>
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              </section>
-
-              <section className="service-assignment-panel">
-                <h2>Schedule interview</h2>
-                <p>{closed ? "This assignment is closed for candidate actions." : chosen.length
-                  ? `${chosen.filter((item) => reviewed[item.id]).length} of ${chosen.length} selected candidates reviewed.`
-                  : "Select at least one reviewed candidate to schedule an interview."}</p>
-                <form onSubmit={schedule} className="service-assignment-schedule">
-                  <fieldset disabled={!reviewedSelection || Boolean(busy) || closed}>
-                    <label>Date and time<input type="datetime-local" required value={startsAt} onChange={(event) => setStartsAt(event.target.value)} /><small>{timezone}</small></label>
-                    <label>Duration<select value={duration} onChange={(event) => setDuration(event.target.value)}>
-                      {[15, 30, 45, 60, 90].map((minutes) => <option value={minutes} key={minutes}>{minutes} minutes</option>)}
-                    </select></label>
-                    <label>Interview mode<select value={mode} onChange={(event) => setMode(event.target.value)}>
-                      {["Teams", "Zoom", "In person", "Phone"].map((option) => <option key={option}>{option}</option>)}
-                    </select></label>
-                    {["Teams", "Zoom"].includes(mode) && <label>Meeting link (optional)<input type="url" value={meetingLink} placeholder="https://" onChange={(event) => setMeetingLink(event.target.value)} /></label>}
-                    {mode === "In person" && <label>Venue<input required value={venue} onChange={(event) => setVenue(event.target.value)} /></label>}
-                  </fieldset>
+          <section className="service-assignment-panel">
+            <div className="service-assignment-section-heading">
+              <div>
+                <h2>Review CVs</h2>
+                <p>{canWork ? "Review candidate profiles and select candidates for the next step." : "Candidate review is available to the delivery owner."}</p>
+              </div>
+              {canWork && linkedRoute && <button className="small-action" data-action-tone="navigate" type="button" onClick={() => onNavigate(isSales ? "/app/add-profiles" : linkedRoute)}>
+                {isSales ? "Open Add Profiles" : "Open requisition to add CVs"}
+              </button>}
+            </div>
+            {canWork && <>
+            {!linkedRoute && <p>Link the assignment to a requisition before reviewing applications.</p>}
+            {linkedRoute && !requisition && !loadError && <p role="status">Loading requisition applications…</p>}
+            {requisition && !candidates.length && <p>No active applications are linked to this requisition.</p>}
+            <div className="service-assignment-candidates">
+              {candidates.map((item) => (
+                <article className="service-assignment-candidate" key={item.id}>
+                  <label className="service-assignment-candidate-select">
+                    <input type="checkbox" checked={Boolean(selected[item.id])} disabled={Boolean(busy) || closed}
+                      onChange={(event) => { const checked = event.target.checked; setSelected((current) => ({ ...current, [item.id]: checked })); }} />
+                    <strong>{item.candidate.full_name}</strong>
+                  </label>
+                  <p>{[item.candidate.location, item.stage].filter(Boolean).join(" · ")}</p>
+                  {item.candidate.skills?.length > 0 && <p>{item.candidate.skills.slice(0, 6).join(", ")}</p>}
                   <div className="service-assignment-buttons">
-                    <button className="small-action" data-action-tone="approve" type="submit" disabled={!reviewedSelection || !startsAt || Boolean(busy) || closed}>
-                      {busy === "schedule-interviews" ? <Loader2 className="spin" size={16} /> : <CalendarClock size={16} />}
-                      {chosen.length > 1 ? "Schedule interviews" : "Schedule interview"}
+                    {item.resume_document_id && !isSales ? (
+                      <a className="small-action" href={`${API_BASE}/api/candidate-documents/${item.resume_document_id}/view`} target="_blank" rel="noreferrer">
+                        <ExternalLink size={14} /> Open CV
+                      </a>
+                    ) : <button type="button" className="small-action" onClick={() => onNavigate(`/app/candidates/${item.candidate.id}`)}>Open candidate profile</button>}
+                    <button className="small-action" data-action-tone={reviewed[item.id] ? "return" : "approve"} type="button" aria-pressed={Boolean(reviewed[item.id])}
+                      disabled={Boolean(busy) || closed} onClick={() => {
+                        const complete = !reviewed[item.id];
+                        setReviewed((current) => ({ ...current, [item.id]: complete }));
+                        if (complete) setSelected((current) => ({ ...current, [item.id]: true }));
+                      }}>
+                      {reviewed[item.id] ? <><Check size={14} /> Reviewed</> : "Mark reviewed"}
                     </button>
-                    {canHandoff && <button className="small-action" data-action-tone="navigate" type="button" disabled={!reviewedSelection || Boolean(busy)} onClick={handoff}>
-                      {isSales ? "Move selected to Client Submissions" : "Move selected to Sales Handoff"}
-                    </button>}
                   </div>
-                </form>
-                {actionError && <p className="form-error-summary" role="alert">{actionError}</p>}
-                {notice && <p className="success-banner" role="status">{notice}</p>}
-                {interviewRows.length > 0 && (
-                  <ul className="service-assignment-interviews">
-                    {interviewRows.map((item) => (
-                      <li key={item.interview_id}>
-                        <span><strong>{item.candidate_name}</strong> · {formatSlot(item.scheduled_start, item.timezone)}</span>
-                        <button className="small-action" data-action-tone="navigate" type="button" onClick={() => onNavigate(`/app/interviews/${item.interview_id}`)}>View in Interviews</button>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-            </>
-          )}
+                </article>
+              ))}
+            </div>
+            </>}
+          </section>
+
+          <section className="service-assignment-panel">
+            <h2>Interviews</h2>
+            {canWork ? <>
+            <p>{closed ? "This assignment is closed for candidate actions." : chosen.length
+              ? `${chosen.filter((item) => reviewed[item.id]).length} of ${chosen.length} selected candidates reviewed.`
+              : "Select at least one reviewed candidate to schedule an interview."}</p>
+            <form onSubmit={schedule} className="service-assignment-schedule">
+              <fieldset disabled={!reviewedSelection || Boolean(busy) || closed}>
+                <label>Date and time<input type="datetime-local" required value={startsAt} onChange={(event) => setStartsAt(event.target.value)} /><small>{timezone}</small></label>
+                <label>Duration<select value={duration} onChange={(event) => setDuration(event.target.value)}>
+                  {[15, 30, 45, 60, 90].map((minutes) => <option value={minutes} key={minutes}>{minutes} minutes</option>)}
+                </select></label>
+                <label>Interview mode<select value={mode} onChange={(event) => setMode(event.target.value)}>
+                  {["Teams", "Zoom", "In person", "Phone"].map((option) => <option key={option}>{option}</option>)}
+                </select></label>
+                {["Teams", "Zoom"].includes(mode) && <label>Meeting link (optional)<input type="url" value={meetingLink} placeholder="https://" onChange={(event) => setMeetingLink(event.target.value)} /></label>}
+                {mode === "In person" && <label>Venue<input required value={venue} onChange={(event) => setVenue(event.target.value)} /></label>}
+              </fieldset>
+              <div className="service-assignment-buttons">
+                <button className="small-action" data-action-tone="approve" type="submit" disabled={!reviewedSelection || !startsAt || Boolean(busy) || closed}>
+                  {busy === "schedule-interviews" ? <Loader2 className="spin" size={16} /> : <CalendarClock size={16} />}
+                  {chosen.length > 1 ? "Schedule interviews" : "Schedule interview"}
+                </button>
+                {canHandoff && <button className="small-action" data-action-tone="navigate" type="button" disabled={!reviewedSelection || Boolean(busy)} onClick={handoff}>
+                  {isSales ? "Move selected to Client Submissions" : "Move selected to Sales Handoff"}
+                </button>}
+              </div>
+            </form>
+            {actionError && <p className="form-error-summary" role="alert">{actionError}</p>}
+            {notice && <p className="success-banner" role="status">{notice}</p>}
+            {interviewRows.length > 0 && (
+              <ul className="service-assignment-interviews">
+                {interviewRows.map((item) => (
+                  <li key={item.interview_id}>
+                    <span><strong>{item.candidate_name}</strong> · {formatSlot(item.scheduled_start, item.timezone)}</span>
+                    <button className="small-action" data-action-tone="navigate" type="button" onClick={() => onNavigate(`/app/interviews/${item.interview_id}`)}>View in Interviews</button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            </> : <p>Interview scheduling is available to the delivery owner.</p>}
+          </section>
         </>
       )}
     </div>

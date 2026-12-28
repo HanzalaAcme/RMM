@@ -631,12 +631,6 @@ export default function InterviewsModule({ data, loading, role, search, onOutcom
           </button>
         ))}
       </div>
-      {role === "Recruiter" && (
-        <div className="recruiter-scope-filter">
-          <span>Recruiter filter</span>
-          <strong>My assigned interview queue only</strong>
-        </div>
-      )}
       {activeTab === "Priority Queue" && (
         <div className="candidate-workspace priority-workspace">
           <section className="panel" id="interview-priority-queue" data-action-target="interview-priority-queue" tabIndex={-1}>

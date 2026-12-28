@@ -212,12 +212,6 @@ export default function PipelineModule({ data, loading, role, search, onAdvance,
               </select>
             </label>
           </div>
-          {role === "Recruiter" && (
-            <div className="recruiter-scope-filter">
-              <span>Recruiter filter</span>
-              <strong>My assigned pipeline only</strong>
-            </div>
-          )}
           {cardCount === 0 ? (
             <EmptyModule
               icon={KanbanSquare}

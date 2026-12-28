@@ -198,21 +198,8 @@ const emptyFoundation = {
   invoices: []
 };
 
-function recruiterServiceLabel(item, role) {
-  if (role === "Recruiter" && item.key === "client-submissions") {
-    return {
-      ...item,
-      label: "Sales Handoff",
-      eyebrow: "Sales handoff",
-      title: "Sales Handoff",
-      description: "Prepare reviewed CV packets from recruiter assignments, then forward them to Sales for client-facing review and submission."
-    };
-  }
-  return item;
-}
-
-function activeConfig(section, role) {
-  return recruiterServiceLabel(serviceTabs.find((item) => item.key === section) || serviceTabs[0], role);
+function activeConfig(section) {
+  return serviceTabs.find((item) => item.key === section) || serviceTabs[0];
 }
 
 function formatCurrency(value, currency = "AED") {
@@ -273,9 +260,7 @@ function ServiceTabs({ section, onNavigate, role }) {
   const canOpenClientPortalIntake = role !== "Recruiter" && role !== "Sales - Business Development Manager";
   return (
     <nav className="rs-tabs" aria-label="Client service modules">
-      {tabs.map((rawItem) => {
-        const item = recruiterServiceLabel(rawItem, role);
-        return (
+      {tabs.map((item) => (
         <button
           aria-pressed={section === item.key}
           className={section === item.key ? "active" : ""}
@@ -285,8 +270,7 @@ function ServiceTabs({ section, onNavigate, role }) {
         >
           {item.label}
         </button>
-        );
-      })}
+      ))}
       {canOpenClientPortalIntake && (
         <button type="button" onClick={() => window.open("/client-portal/request", "_blank", "noopener,noreferrer")}>
           Client Portal Intake
@@ -2951,12 +2935,10 @@ function RequirementSections({
     <>
       <InfoPanel
         eyebrow="Client demand"
-        title={isDivisionalManager ? "DM requisition review and RMM bridge" : "Requisition review and RMM bridge"}
+        title="Review and route client requirements"
         action={<button className="rs-action-button" type="button" onClick={() => onNavigate?.("requisitions")}>Open internal requisitions</button>}
       >
-        <p>{isDivisionalManager
-          ? "Client requirements capture external demand before ACME Global Hub commits delivery capacity. The Divisional Manager validates scope, priority, SLA pressure, duplicate demand, skills clarity, and commercial readiness before routing the work into recruiter assignment."
-          : "Client requirements capture external demand before ACME Global Hub commits delivery capacity. Review scope, priority, SLA pressure, duplicate demand, skills clarity, and commercial readiness before routing the work into recruiter assignment."}</p>
+        <p>Review scope, skills, priority, and commercial readiness before routing client demand into recruitment.</p>
       </InfoPanel>
 
       <section className="panel rs-panel">
@@ -3156,7 +3138,6 @@ function AssignmentSections({ assignmentQueue, assignments, assignmentOptions, o
   const isDivisionalManager = role === "Divisional Manager";
   const isSalesRole = role === "Sales - Business Development Manager";
   const canManageAssignmentQueue = role === "Admin" || isDivisionalManager || isSalesRole;
-  const isRecruiter = role === "Recruiter";
   const showWaitingQueue = !queueFilter || queueFilter === "waiting-assignment";
   const showActiveAssignments = !queueFilter || queueFilter === "active-assignments";
   const currentSalesUser = isSalesRole
@@ -3189,20 +3170,73 @@ function AssignmentSections({ assignmentQueue, assignments, assignmentOptions, o
   return (
     <>
       <InfoPanel
-        eyebrow={isRecruiter ? "My delivery ownership" : "Delivery ownership"}
-        title={isRecruiter ? "Assigned recruiter workspace" : isDivisionalManager ? "Assignment oversight" : "Recruiter assignment control"}
+        eyebrow="Delivery ownership"
+        title="Manage service assignments"
         action={<button className="rs-action-button" type="button" onClick={() => onNavigate?.("planner")}>Open planning module</button>}
       >
-        <p>{isRecruiter
-          ? "This workspace contains requisitions assigned to you after DM/Sales routing. Accept the work, start recruitment, screen candidates, prepare shortlists, and submit reviewed profiles back to Sales. Recruiters do not submit directly to the client."
-          : isDivisionalManager
-            ? "Monitor every assigned requirement and see whether delivery ownership sits with Sales or a Recruiter. Divisional Managers oversee allocation and can return work to the queue, but candidate and CV processing remains with the assigned delivery owner."
-          : "Assignments convert approved client requirements into named recruiter work. They carry target closure dates, priority, ownership evidence, planner tasks, calendar events, audit logs, and outbox messages. This is where service managers can balance recruiter capacity and prevent client commitments from sitting without an owner."}</p>
+        <p>Track ownership, priority, due dates, and delivery progress from allocation through candidate handoff.</p>
       </InfoPanel>
 
       <section className="panel rs-panel">
-        <div className={`rs-foundation-grid${isRecruiter ? " rs-one-column" : " rs-two-column"}`}>
-          {!isRecruiter && showWaitingQueue && <FoundationColumn title="Waiting for assignment" eyebrow="Queue" records={assignmentQueue} emptyText="No approved service requirements are waiting for recruiter assignment.">
+        <div className="rs-foundation-grid rs-one-column">
+          {showActiveAssignments && <FoundationColumn title="Active service assignments" eyebrow="Delivery" records={visibleAssignments} emptyText="No active assignments are visible in your workspace.">
+            {(assignment) => {
+              const assignedOwner = (assignmentOptions || []).find((user) => Number(user.id) === Number(assignment.primary_recruiter_id));
+              const ownerType = assignedOwner?.roles?.includes("Sales - Business Development Manager")
+                ? "Sales"
+                : assignedOwner?.roles?.includes("Recruiter")
+                  ? "Recruiter"
+                  : "Delivery owner";
+              const isSalesOversight = isSalesRole && !salesOwnsAssignment(assignment);
+              const openAssignment = () => onNavigate?.(`/app/service-assignments/${assignment.id}`);
+              const cardActionLabel = isDivisionalManager || isSalesOversight
+                ? `Open assignment details for ${assignment.requirement_title || assignment.requirement_code}`
+                : `Open assignment workspace for ${assignment.requirement_title || assignment.requirement_code}`;
+              return (
+              <article
+                aria-label={cardActionLabel}
+                className={`rs-foundation-record rs-action-record rs-selectable-record${recordIsLeaving(leavingActionKey, "assignment", assignment.id) ? " rs-queue-card-leaving" : ""}`}
+                key={assignment.id}
+                onClick={openAssignment}
+                onKeyDown={(event) => {
+                  if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
+                    event.preventDefault();
+                    openAssignment();
+                  }
+                }}
+                role="button"
+                tabIndex={0}
+                title={isDivisionalManager || isSalesOversight ? "Open read-only assignment details" : "Open assignment workspace"}
+              >
+                <strong>{assignment.requirement_title || assignment.requirement_code}</strong>
+                <span>{assignment.requirement_code} - due {assignment.target_closure_date || "not set"}</span>
+                <div className="rs-chip-row">
+                  <span className="rs-chip">{assignment.service_client_name || "Client"}</span>
+                  <span className="rs-chip">{assignment.priority || "Priority not set"}</span>
+                  <span className="rs-chip">Assigned to {ownerType}: {assignment.primary_recruiter_name || "Not named"}</span>
+                  {isSalesOversight && <span className="rs-chip">DM assigned - view only</span>}
+                  {assignment.requisition_code && <span className="rs-chip">{assignment.requisition_code}</span>}
+                </div>
+                <StatusPill value={assignment.status} />
+                {canManageAssignmentQueue && salesOwnsAssignment(assignment) && String(assignment.status || "").toLowerCase() === "active" && (
+                  <button
+                    className="rs-action-button rs-small"
+                    disabled={busyAction === actionKey("return-assignment", assignment.id)}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      if (!window.confirm(`Move ${assignment.requirement_code || assignment.requirement_title || "this assignment"} back to the waiting-for-assignment queue? The linked requisition and requirement will remain intact.`)) return;
+                      onReturnAssignmentToQueue?.(assignment);
+                    }}
+                    type="button"
+                  >
+                    {busyAction === actionKey("return-assignment", assignment.id) ? "Moving..." : "Move back to queue"}
+                  </button>
+                )}
+              </article>
+              );
+            }}
+          </FoundationColumn>}
+          {canManageAssignmentQueue && showWaitingQueue && <FoundationColumn title="Waiting for assignment" eyebrow="Queue" records={assignmentQueue} emptyText="No approved service requirements are waiting for recruiter assignment.">
             {(requirement) => {
               const isSelected = selectedRequirement?.id === requirement.id;
               const requiredSkills = Array.isArray(requirement.required_skills)
@@ -3281,63 +3315,6 @@ function AssignmentSections({ assignmentQueue, assignments, assignmentOptions, o
                     />
                   </div>
                 </article>
-              );
-            }}
-          </FoundationColumn>}
-          {showActiveAssignments && <FoundationColumn title={(isRecruiter || isSalesRole) ? "My active assignments" : isDivisionalManager ? "Assigned assignments" : "Active service assignments"} eyebrow="Delivery" records={visibleAssignments} emptyText={(isRecruiter || isSalesRole) ? "No assignments are currently allocated to you." : isDivisionalManager ? "No assignments have been allocated to Sales or Recruiters yet." : "No service requirements have active assignments yet."}>
-            {(assignment) => {
-              const assignedOwner = (assignmentOptions || []).find((user) => Number(user.id) === Number(assignment.primary_recruiter_id));
-              const ownerType = assignedOwner?.roles?.includes("Sales - Business Development Manager")
-                ? "Sales"
-                : assignedOwner?.roles?.includes("Recruiter")
-                  ? "Recruiter"
-                  : "Delivery owner";
-              const isSalesOversight = isSalesRole && !salesOwnsAssignment(assignment);
-              const openAssignment = () => onNavigate?.(`/app/service-assignments/${assignment.id}`);
-              const cardActionLabel = isDivisionalManager || isSalesOversight
-                ? `Open assignment details for ${assignment.requirement_title || assignment.requirement_code}`
-                : `Open assignment workspace for ${assignment.requirement_title || assignment.requirement_code}`;
-              return (
-              <article
-                aria-label={cardActionLabel}
-                className={`rs-foundation-record rs-action-record rs-selectable-record${recordIsLeaving(leavingActionKey, "assignment", assignment.id) ? " rs-queue-card-leaving" : ""}`}
-                key={assignment.id}
-                onClick={openAssignment}
-                onKeyDown={(event) => {
-                  if (event.target === event.currentTarget && (event.key === "Enter" || event.key === " ")) {
-                    event.preventDefault();
-                    openAssignment();
-                  }
-                }}
-                role="button"
-                tabIndex={0}
-                title={isDivisionalManager || isSalesOversight ? "Open read-only assignment details" : "Open assignment workspace"}
-              >
-                <strong>{assignment.requirement_title || assignment.requirement_code}</strong>
-                <span>{assignment.requirement_code} - due {assignment.target_closure_date || "not set"}</span>
-                <div className="rs-chip-row">
-                  <span className="rs-chip">{assignment.service_client_name || "Client"}</span>
-                  <span className="rs-chip">{assignment.priority || "Priority not set"}</span>
-                  <span className="rs-chip">Assigned to {ownerType}: {assignment.primary_recruiter_name || "Not named"}</span>
-                  {isSalesOversight && <span className="rs-chip">DM assigned - view only</span>}
-                  {assignment.requisition_code && <span className="rs-chip">{assignment.requisition_code}</span>}
-                </div>
-                <StatusPill value={assignment.status} />
-                {canManageAssignmentQueue && salesOwnsAssignment(assignment) && String(assignment.status || "").toLowerCase() === "active" && (
-                  <button
-                    className="rs-action-button rs-small"
-                    disabled={busyAction === actionKey("return-assignment", assignment.id)}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      if (!window.confirm(`Move ${assignment.requirement_code || assignment.requirement_title || "this assignment"} back to the waiting-for-assignment queue? The linked requisition and requirement will remain intact.`)) return;
-                      onReturnAssignmentToQueue?.(assignment);
-                    }}
-                    type="button"
-                  >
-                    {busyAction === actionKey("return-assignment", assignment.id) ? "Moving..." : "Move back to queue"}
-                  </button>
-                )}
-              </article>
               );
             }}
           </FoundationColumn>}
@@ -3682,22 +3659,16 @@ function SubmissionSections({ submissions, onSubmitToClient, onSubmitToSales, on
   return (
     <>
       <InfoPanel
-        eyebrow={isRecruiter ? "Sales handoff" : "Client review"}
-        title={isDivisionalManager ? "DM shortlist and client review workflow" : isSalesRole ? "Sales shortlist handoff queue" : isRecruiter ? "Sales Handoff" : "Shortlist and client review workflow"}
+        eyebrow="Client review"
+        title="Shortlists and client review"
         action={<button className="rs-action-button" type="button" onClick={() => onNavigate?.("candidates")}>Open candidate directory</button>}
       >
-        <p>{isDivisionalManager
-          ? "Client submission batches package selected internal applications into a client-facing review set. The Divisional Manager can review skills match, experience, salary, notice period, and client expectations before the profiles move to client review."
-          : isSalesRole
-            ? "Client submission batches from recruiter handoff. Sales can either send the recruiter-approved packet to the client or send it back to recruiter for further improvement."
-            : isRecruiter
-              ? "Recruiter batches package screened profiles for Sales review. Sales validates client fit and forwards approved profiles to the client after the handoff."
-              : "Client submission batches package selected internal applications into a client-facing review set. Review skills match, experience, salary, notice period, and client expectations before the profiles move to client review."}</p>
+        <p>Review candidate packets as they move from recruiter handoff to Sales and client feedback.</p>
       </InfoPanel>
 
       <section className="panel rs-panel rs-submissions-panel">
         <div className="rs-foundation-grid rs-submission-grid">
-          <FoundationColumn title={queueFilter === "shortlists" ? "Client shortlist decisions" : isSalesRole ? "Sales handoff batches" : isRecruiter ? "Ready to forward to Sales" : "Client review batches"} eyebrow="Sourcing delivery" records={salesSubmissions} emptyText={queueFilter === "shortlists" ? "No client shortlist records are available yet." : isSalesRole ? "No recruiter handoff batches are waiting for Sales review yet." : isRecruiter ? "No reviewed CV batches are waiting for Sales handoff yet." : "No client submission batches have been created yet."}>
+          <FoundationColumn title={queueFilter === "shortlists" ? "Client shortlist decisions" : "Submission packets"} eyebrow="Sourcing delivery" records={salesSubmissions} emptyText="No submission packets match this view.">
             {(submission) => {
               const status = String(submission.status || "").toLowerCase();
               const isAwaitingSalesApproval = status === "recruiter approved submission" || status === "submitted to sales" || status === "sales review";
@@ -4049,12 +4020,10 @@ function FinanceSections({ placements, invoices, onCreateBilling, onCreateInvoic
     <>
       <InfoPanel
         eyebrow="Commercial control"
-        title={isSalesRole ? "Placement joining and Finance notification" : "Placement, invoice, and collections lifecycle"}
+        title="Placement and billing"
         action={<button className="rs-action-button" type="button" onClick={() => onNavigate?.("offers")}>Open offers</button>}
       >
-        <p>{isSalesRole
-          ? "Sales uses this module after joining is verified to notify Finance with placement and commercial evidence. Invoice approval, invoice issuance, payments, and collections stay outside the Sales role."
-          : "Placement finance starts once a client-service candidate has joined or becomes billing eligible. The module calculates fees from the client contract, prepares billing instructions, issues service invoices, records payments, and highlights overdue balances for collections follow-up."}</p>
+        <p>Track joining, billing readiness, invoices, and collections for the placements in your workspace.</p>
       </InfoPanel>
 
       <section className="panel rs-panel">
@@ -4242,7 +4211,7 @@ export default function RecruitmentServicesDashboard({
     collections_overdue: 0,
     service_revenue_collected: 0
   };
-  const config = activeConfig(section, role);
+  const config = activeConfig(section);
   const workstreams = payload.workstreams || [];
   const providerStates = payload.provider_states || [];
   const registrationApprovals = foundation.registrationApprovals || [];

@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { ArrowRight, BriefcaseBusiness, CalendarClock, Check, ClipboardList, FileSignature, ListChecks, Loader2, Pencil, Plus, Send, Sparkles, UploadCloud, WalletCards, XCircle } from "lucide-react";
-import EmptyModule from "../../components/Common/EmptyModule.jsx";
 import ModuleHeader from "../../components/Common/ModuleHeader.jsx";
 import StatusPill from "../../components/Common/StatusPill.jsx";
 import RequirementPacket from "../../components/Common/RequirementPacket.jsx";
@@ -13,6 +12,14 @@ import "./approval-queue.css";
 import "./workbench.css";
 
 const stageOrder = ["Applied", "Screening", "HM Review", "Interview", "Offer", "Pre-boarding", "Hired"];
+
+const editRoles = new Set(["Admin", "Divisional Manager", "Sales - Business Development Manager", "TA Lead", "Hiring Manager"]);
+const approvalRoles = new Set([...editRoles, "Finance"]);
+const clientSubmissionRoles = new Set(["Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager"]);
+
+function isAwaitingApproval(requisition) {
+  return requisition.status === "Pending Approval" || Number(requisition.pending_approvals || 0) > 0;
+}
 
 function formatMoney(value, currency = "AED") {
   return new Intl.NumberFormat("en", {
@@ -49,17 +56,25 @@ function approvalOwner(req) {
   return req?.pending_approval_role ? displayRoleLabel(req.pending_approval_role) : "Unassigned";
 }
 
-function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, filter, onNavigate, onApprovalDecision, busyApproval, feedback, view, onViewChange }) {
+function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, onNavigate, onApprovalDecision, canApprove, busyApproval, feedback, view, onViewChange }) {
   const [visibleCount, setVisibleCount] = useState(5);
   const queued = requisitions
-    .filter((req) => req.status === "Pending Approval" || Number(req.pending_approvals || 0) > 0)
+    .filter(isAwaitingApproval)
     .sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime() || Number(a.id || 0) - Number(b.id || 0));
   const opened = requisitions
     .filter((req) => req.status === "Open" && !Number(req.pending_approvals || 0))
     .sort((a, b) => Number(b.id === feedback?.openedId) - Number(a.id === feedback?.openedId)
       || Date.parse(b.updated_at || b.created_at) - Date.parse(a.updated_at || a.created_at));
-  const showOpen = (view || (filter === "Open" || !queued.length ? "open" : "pending")) === "open";
-  const visible = showOpen ? opened : queued;
+  const showOpen = view === "open";
+  const showPending = view === "pending";
+  const showAtRisk = view === "at-risk";
+  const atRisk = requisitions.filter((req) => req.sla_health === "At Risk");
+  const visible = {
+    all: [...queued, ...opened, ...requisitions.filter((req) => !isAwaitingApproval(req) && req.status !== "Open")],
+    open: opened,
+    pending: queued,
+    "at-risk": atRisk
+  }[view];
   const oldest = queued[0];
 
   function changeView(next) {
@@ -76,25 +91,28 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, fil
         </div>
       </div>
       <div className="rq-queue-tabs" role="group" aria-label="Requisition status views">
-        <button type="button" aria-pressed={!showOpen} onClick={() => changeView("pending")}>Awaiting approval <span>{queued.length}</span></button>
+        <button type="button" aria-pressed={view === "all"} onClick={() => changeView("all")}>All requisitions <span>{requisitions.length}</span></button>
+        <button type="button" aria-pressed={showPending} onClick={() => changeView("pending")}>Awaiting approval <span>{queued.length}</span></button>
         <button type="button" aria-pressed={showOpen} onClick={() => changeView("open")}>Open requisitions <span>{opened.length}</span></button>
+        <button type="button" aria-pressed={showAtRisk} onClick={() => changeView("at-risk")}>At risk <span>{atRisk.length}</span></button>
       </div>
       {feedback && <p id="rq-approval-feedback" tabIndex={-1} className={feedback.error ? "error-banner" : "success-banner"} role={feedback.error ? "alert" : "status"}>{feedback.message}</p>}
       {visible.length > 0 ? (
         <>
-          {!showOpen && oldest && <dl className="rq-queue-summary">
+          {showPending && oldest && <dl className="rq-queue-summary">
             <div><dt>In queue</dt><dd>{queued.length}</dd></div>
             <div><dt>Oldest request</dt><dd>{formatDate(oldest.created_at)}</dd></div>
           </dl>}
-          <div className="rq-queue-list" role="list" aria-label={showOpen ? "Open requisitions" : "Requisitions waiting for approval"}>
+          <div className="rq-queue-list" role="list" aria-label={showOpen ? "Open requisitions" : showPending ? "Requisitions waiting for approval" : showAtRisk ? "At-risk requisitions" : "All requisitions"}>
             {visible.slice(0, visibleCount).map((req) => {
               const activeStep = Number(req.pending_approval_step || 0);
+              const awaitingApproval = isAwaitingApproval(req);
               const hasDecision = Number(req.pending_approvals || 0) > 0;
               const stepCount = req.approval_route?.length || 0;
               const titleId = `rq-queue-title-${req.id}`;
               const href = `/app/requisitions/${req.id}`;
               return (
-                <article className="rq-queue-card" key={req.id} role="listitem" aria-labelledby={titleId} data-selected={selectedId === req.id} data-open={showOpen}>
+                <article className="rq-queue-card" key={req.id} role="listitem" aria-labelledby={titleId} data-selected={selectedId === req.id} data-open={!awaitingApproval}>
                   <a href={href} className="rq-queue-review" onClick={(event) => {
                     if (!onNavigate || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                     event.preventDefault();
@@ -107,9 +125,9 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, fil
                       <strong id={titleId}>{req.title}</strong>
                       <small>{[req.department, [req.city, req.country].filter(Boolean).join(", ")].filter(Boolean).join(" · ")}</small>
                     </span>
-                    <span className="rq-queue-review-label primary-button">{showOpen ? "View requisition" : "Review requisition"} <ArrowRight size={16} aria-hidden="true" /></span>
+                    <span className="rq-queue-review-label primary-button">{awaitingApproval ? "Review requisition" : "View requisition"} <ArrowRight size={16} aria-hidden="true" /></span>
                   </a>
-                  {!showOpen && <div className="rq-queue-next">
+                  {awaitingApproval && <div className="rq-queue-next">
                     <div className="rq-queue-state">
                       <span className="rq-queue-status">{hasDecision ? "Awaiting approval" : "Awaiting routing"}</span>
                       {activeStep > 0 && <span>{stepCount ? `Step ${activeStep} of ${stepCount}` : `Step ${activeStep}`}</span>}
@@ -118,7 +136,7 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, fil
                       <span>Current approver</span>
                       <strong>{approvalOwner(req)}</strong>
                     </div>
-                    {hasDecision && <div className="rq-queue-decisions" aria-label={`Approval actions for ${req.req_code}`}>
+                    {hasDecision && canApprove && <div className="rq-queue-decisions" aria-label={`Approval actions for ${req.req_code}`}>
                       <button data-action-tone="approve" className="small-action" type="button" onClick={() => onApprovalDecision(req.id, "Approved")} disabled={Boolean(busyApproval)}>
                         {busyApproval?.id === req.id && busyApproval.decision === "Approved" ? <Loader2 className="spin" size={15} /> : <Check size={15} />}
                         Approve step
@@ -133,8 +151,9 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, fil
                     <div>
                       <span>{req.operational_owner_role || "Recruiter owner"}</span>
                       <strong>{req.operational_owner || req.service_assignment_recruiter || req.recruiter || "Unassigned"}</strong>
-                      {showOpen && <StatusPill value={req.status} />}
-                      {showOpen && req.id === feedback?.openedId && <small>Just approved</small>}
+                      {req.service_assignment?.status && <StatusPill value={req.service_assignment.status} />}
+                      {!awaitingApproval && <StatusPill value={req.status} />}
+                      {req.id === feedback?.openedId && <small>Just approved</small>}
                     </div>
                     <div>
                       <span>Hiring SLA</span>
@@ -158,7 +177,7 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, fil
           </button>}
         </>
       ) : (
-        <p className="muted-copy">{showOpen ? "No requisitions are open for recruitment yet." : "No requisitions are waiting for approval."}</p>
+        <p className="muted-copy">{showOpen ? "No requisitions are open for recruitment yet." : showPending ? "No requisitions are waiting for approval." : showAtRisk ? "No requisitions are currently at risk." : "No requisitions are available in your workspace."}</p>
       )}
     </section>
   );
@@ -181,7 +200,6 @@ function ApprovalRoute({ approvals }) {
 }
 
 function CandidateRow({ app, interviews = [], offers = [], onAdvance, onRouteStage, onOpenClientSubmit, onSubmitToSales, onRemove, onSchedule, onOffer, onNavigate, actionBusy, role }) {
-  const isRecruiter = displayRoleLabel(role) === "Recruiter";
   const [selectedStage, setSelectedStage] = useState(app.stage || "Applied");
   useEffect(() => {
     setSelectedStage(app.stage || "Applied");
@@ -212,7 +230,7 @@ function CandidateRow({ app, interviews = [], offers = [], onAdvance, onRouteSta
   const submittedToSales = app.status === "Submitted to Sales";
   const clientSubmitted = app.status === "Client Submitted";
   const isTerminal = app.stage === "Hired" || app.status === "Hired";
-  const canSubmitForReview = !isRecruiter && !isTerminal && !submittedToSales && (!clientSubmitted || app.client_submission_needs_retry);
+  const canSubmitForReview = clientSubmissionRoles.has(role) && !isTerminal && !submittedToSales && (!clientSubmitted || app.client_submission_needs_retry);
   const canRemoveCandidate = !isTerminal && !submittedToSales && !clientSubmitted;
   return (
     <div className="candidate-row">
@@ -245,17 +263,6 @@ function CandidateRow({ app, interviews = [], offers = [], onAdvance, onRouteSta
           {busyAdvance || busyRoute ? <Loader2 className="spin" size={15} /> : <ArrowRight size={15} />}
           <span>{selectedStage !== app.stage ? `Move to ${selectedStage}` : advanceLabel}</span>
         </button>
-        {isRecruiter && (
-          <button
-            className="candidate-workflow-button attached-requisition"
-            type="button"
-            title={`${app.candidate.full_name} is attached to this requisition`}
-            disabled
-          >
-            <BriefcaseBusiness size={15} />
-            <span>Attached to requisition</span>
-          </button>
-        )}
         {canSubmitForReview && (
           <button
             className="candidate-workflow-button client-submit"
@@ -1409,7 +1416,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
         <StatusPill value={detail.status} />
       </div>
 
-      {detail.status === "Open" && !isRecruiter && (
+      {detail.status === "Open" && (
         <div className="rq-open-next">
           <div><strong>Open for recruitment</strong><span>Review existing candidates or add profiles to this requisition.</span></div>
           <button className="small-action" data-action-tone="navigate" type="button" onClick={() => document.getElementById("requisition-candidates")?.focus()}>
@@ -1427,13 +1434,14 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
 
       {detail.client_requirement && <RequirementPacket packet={detail.client_requirement} />}
 
-      {!isRecruiter && <section className="mini-section rq-detail-approval">
+      <section className="mini-section rq-detail-approval">
         <div className="mini-heading">
           <h3>Approval route</h3>
           <StatusPill value={detail.sla_health} />
         </div>
         <ApprovalRoute approvals={detail.approvals} />
-        {detail.approvals?.some((approval) => approval.status === "Pending") && (
+        {!detail.approvals?.length && <p className="muted-copy">No approval steps are recorded.</p>}
+        {approvalRoles.has(role) && detail.approvals?.some((approval) => approval.status === "Pending") && (
           <div className="approval-action-bar">
             <button data-action-tone="approve" className="small-action approve-action" type="button" onClick={() => decideRequisitionApproval("Approved")} disabled={Boolean(approvalBusy)}>
               {approvalBusy === "Approved" ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
@@ -1445,17 +1453,16 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
             </button>
           </div>
         )}
-      </section>}
+      </section>
 
-
-      {isRecruiter && (
+      {detail.service_assignment && (
         <section className="mini-section recruiter-requisition-workflow">
           <div className="mini-heading">
-            <h3>Recruiter requisition workflow</h3>
+            <h3>Delivery workflow</h3>
             <StatusPill value={detail.service_assignment?.status || "Assignment required"} />
           </div>
-          <p className="muted-copy">Follow the recruiter flow: accept assignment, review the requirement, start sourcing, raise Sales clarification when needed, submit reviewed profiles to Sales, then update joining or replacement outcome.</p>
-          <div className="recruiter-workflow-grid">
+          <p className="muted-copy">Track the assignment from acceptance and sourcing through Sales handoff and joining.</p>
+          {isRecruiter && <div className="recruiter-workflow-grid">
             {canAcceptAssignment && (
               <button data-action-tone="approve" className="small-action" type="button" disabled={Boolean(actionBusy)} onClick={() => runRecruiterAssignmentWorkflow("accept", "Assignment accepted.", "Recruiter accepted the assigned requisition and will review the requirement.")}>
                 {actionBusy === "assignment-accept" ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
@@ -1495,7 +1502,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
             {!workflowHasVisibleActions && (
               <p className="muted-copy recruiter-workflow-empty">No recruiter action is currently due for this status.</p>
             )}
-          </div>
+          </div>}
         </section>
       )}
 
@@ -1593,7 +1600,7 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
       )}
 
       <div className="segment-actions requisition-detail-actions">
-        {!isRecruiter && (
+        {editRoles.has(role) && (
           <>
             <button className="small-action ghost-action" type="button" onClick={() => onEdit?.(detail)}>
               <Pencil size={14} />
@@ -1605,14 +1612,14 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
             </button>
           </>
         )}
-        <button className="small-action" type="button" onClick={moveRoleHandoff} disabled={Boolean(actionBusy)}>
+        {(isRecruiter || editRoles.has(role)) && <button className="small-action" type="button" onClick={moveRoleHandoff} disabled={Boolean(actionBusy)}>
           {String(actionBusy).startsWith("assignment-submit-to-sales") || actionBusy === "client-services-bridge" ? <Loader2 className="spin" size={14} /> : <BriefcaseBusiness size={14} />}
           {isRecruiter
             ? "Move to Sales handoff"
             : displayRoleLabel(role) === "Sales - Business Development Manager"
               ? "Move to Client Submissions"
               : "Send to client services"}
-        </button>
+        </button>}
       </div>
 
       <section className="mini-section cv-collector-agent">
@@ -1847,35 +1854,14 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
 export default function RequisitionsModule({ bootstrap, detail, detailLoading, selectedId, setSelectedId, filter, setFilter, role, onCreate, onEdit, onRepost, refreshDetail, onNavigate, isDetailRoute = false }) {
   const [busyApproval, setBusyApproval] = useState(null);
   const [approvalFeedback, setApprovalFeedback] = useState(null);
-  const [queueView, setQueueView] = useState(null);
-  const normalizedRole = displayRoleLabel(role);
-  const isRecruiter = normalizedRole === "Recruiter";
-  const canCreateRequisition = normalizedRole === "Recruiter" || ["Admin", "Divisional Manager", "Sales - Business Development Manager"].includes(normalizedRole);
+  const views = { open: "Open", pending: "Pending Approval", "at-risk": "At Risk", all: "All" };
+  const queueView = Object.keys(views).find((view) => views[view] === filter) || "all";
+  const setQueueView = (view) => setFilter(views[view]);
+  const canCreateRequisition = editRoles.has(role) || role === "Recruiter";
   const requisitions = bootstrap.requisitions || [];
-  const recruiterStats = requisitions.reduce((stats, req) => {
-    const assignmentStatus = req.service_assignment?.status || req.service_assignment_status || req.status || "Unassigned";
-    const counts = req.stage_counts || {};
-    stats.assigned += 1;
-    stats.accepted += assignmentStatus === "Recruiter Accepted" ? 1 : 0;
-    stats.inRecruitment += ["Recruitment Started", "Active", "Recruiter Assigned"].includes(assignmentStatus) ? 1 : 0;
-    stats.sentToSales += assignmentStatus === "Submitted to Sales" ? 1 : 0;
-    stats.candidates += Object.values(counts).reduce((sum, value) => sum + Number(value || 0), 0);
-    stats.interviewStage += Number(counts.Interview || 0);
-    stats.offerStage += Number(counts.Offer || 0);
-    return stats;
-  }, { assigned: 0, accepted: 0, inRecruitment: 0, sentToSales: 0, candidates: 0, interviewStage: 0, offerStage: 0 });
-  const recruiterNextMove = recruiterStats.assigned === 0
-    ? "No Sales/DM assignment has reached this recruiter lane yet."
-    : recruiterStats.inRecruitment > 0
-      ? "Work the active assignments: add CVs, screen fit, schedule interviews, then hand reviewed profiles back to Sales."
-      : recruiterStats.accepted > 0
-        ? "Accepted requisitions are waiting for recruitment to be started before CV review and shortlist work begins."
-        : recruiterStats.sentToSales > 0
-          ? "Some packets are already with Sales; watch Client Submissions for feedback or requests for stronger profiles."
-          : "Open the oldest assigned requisition, accept ownership, and start recruitment from the detail panel.";
 
   async function decideQueueApproval(reqId, decision) {
-    if (busyApproval) return;
+    if (busyApproval || !approvalRoles.has(role)) return;
     setApprovalFeedback(null);
     setBusyApproval({ id: reqId, decision });
     try {
@@ -1914,11 +1900,11 @@ export default function RequisitionsModule({ bootstrap, detail, detailLoading, s
           title="Requisition Detail"
           description="Review the full requisition packet, approval route, AI recommendations, candidate pipeline, and service handoff actions."
           action={<button className="secondary-button" type="button" onClick={() => {
-            if (detail?.status === "Open" && !isRecruiter) {
+            if (detail?.status === "Open") {
               setQueueView("open");
               onNavigate?.("/app/requisitions?filter=Open");
             } else onNavigate?.("/app/requisitions");
-          }}>{detail?.status === "Open" && !isRecruiter ? "Back to open requisitions" : "Back to requisitions"}</button>}
+          }}>{detail?.status === "Open" ? "Back to open requisitions" : "Back to requisitions"}</button>}
         />
         <div className="requisition-detail-page">
           <DetailPanel detail={detail} loading={detailLoading} role={role} refreshDetail={refreshDetail} onNavigate={onNavigate} onEdit={onEdit} onRepost={onRepost} />
@@ -1930,59 +1916,27 @@ export default function RequisitionsModule({ bootstrap, detail, detailLoading, s
   return (
     <>
       <ModuleHeader
-        eyebrow={isRecruiter ? "Recruiter delivery" : "Demand planning"}
-        title={isRecruiter ? "My Assigned Requisitions" : "Requisition Management"}
-        description={isRecruiter ? "Review assigned requisitions, accept work, start recruitment, source and screen candidates, submit profiles to Sales, and track joining outcomes." : "Create approval-routed hiring requests, monitor open demand, publish jobs, and manage budget/SLA health."}
+        eyebrow="Demand planning"
+        title="Requisition Management"
+        description="Review hiring requests, track approvals and assignments, and follow the candidate pipeline."
         action={canCreateRequisition ? <button className="primary-button" type="button" onClick={onCreate}><Plus size={17} /> New requisition</button> : null}
       />
-      {requisitions.length === 0 ? (
-        <EmptyModule
-          icon={BriefcaseBusiness}
-          title={isRecruiter ? "No assigned requisitions" : "No requisitions yet"}
-          copy={isRecruiter ? "When Sales or DM assigns a demand, it lands here with owner status, pipeline counts, interview and offer movement, and the controls to accept, source, query Sales, and return reviewed profiles." : "Create or receive a hiring demand here. Each row tracks approval state, source, owner, SLA health, and live pipeline counts as candidates move through the workflow."}
-          action={canCreateRequisition ? <button className="primary-button inline-action" type="button" onClick={onCreate}><Plus size={16} /> Create requisition</button> : null}
-          framed
-        />
-      ) : (
-        <div className="workspace-grid requisition-list-layout" id="requisition-workbench">
-          <div className="workspace-main">
-            {!isRecruiter && (
-              <RequisitionApprovalQueue
-                requisitions={bootstrap.requisitions}
-                selectedId={selectedId}
-                setSelectedId={setSelectedId}
-                filter={filter}
-                onNavigate={onNavigate}
-                onApprovalDecision={decideQueueApproval}
-                busyApproval={busyApproval}
-                feedback={approvalFeedback}
-                view={queueView}
-                onViewChange={setQueueView}
-              />
-            )}
-            {isRecruiter && (
-              <section className="panel recruiter-assigned-requisition-brief operational-brief-panel">
-                <div className="panel-heading">
-                  <div>
-                    <span>Recruiter delivery lane</span>
-                    <h2>Live assigned work</h2>
-                  </div>
-                  <StatusPill value={`${recruiterStats.assigned} assigned`} />
-                </div>
-                <div className="operational-brief-grid">
-                  <div><span>Accepted</span><strong>{recruiterStats.accepted}</strong><small>Ownership confirmed</small></div>
-                  <div><span>Recruiting</span><strong>{recruiterStats.inRecruitment}</strong><small>CV sourcing and screening</small></div>
-                  <div><span>Candidate pipeline</span><strong>{recruiterStats.candidates}</strong><small>{recruiterStats.interviewStage} interview, {recruiterStats.offerStage} offer</small></div>
-                  <div><span>With Sales</span><strong>{recruiterStats.sentToSales}</strong><small>Shortlist packets handed off</small></div>
-                </div>
-                <p className="muted-copy">{recruiterNextMove}</p>
-              </section>
-            )}
-
-          </div>
+      <div className="workspace-grid requisition-list-layout" id="requisition-workbench">
+        <div className="workspace-main">
+          <RequisitionApprovalQueue
+            requisitions={requisitions}
+            selectedId={selectedId}
+            setSelectedId={setSelectedId}
+            onNavigate={onNavigate}
+            onApprovalDecision={decideQueueApproval}
+            canApprove={approvalRoles.has(role)}
+            busyApproval={busyApproval}
+            feedback={approvalFeedback}
+            view={queueView}
+            onViewChange={setQueueView}
+          />
         </div>
-      )}
+      </div>
     </>
   );
 }
-

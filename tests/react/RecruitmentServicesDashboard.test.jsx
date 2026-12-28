@@ -158,7 +158,7 @@ describe("RecruitmentServicesDashboard", () => {
     );
 
     expect(screen.getByRole("button", { name: "Placement Finance" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Placement, invoice, and collections lifecycle" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Placement and billing" })).toBeInTheDocument();
     expect(screen.getAllByText("Aisha Finance").length).toBeGreaterThan(0);
     expect(screen.getByText("SVC-INV-0001")).toBeInTheDocument();
     expect(screen.getByText("Partially Paid")).toBeInTheDocument();
@@ -205,7 +205,7 @@ describe("RecruitmentServicesDashboard", () => {
       />
     );
 
-    expect(screen.getByRole("heading", { name: "Shortlist and client review workflow" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Shortlists and client review" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Requirement SVC-REQ-0003/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Pipeline 2 submitted profiles/i })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Candidates REQ-0012/i })).toBeInTheDocument();
@@ -267,7 +267,7 @@ describe("RecruitmentServicesDashboard", () => {
       />
     );
 
-    expect(screen.getByRole("heading", { name: "My active assignments" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Active service assignments" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Move back to queue" })).toBeInTheDocument();
     expect(screen.getByText("DM-assigned Research Analyst")).toBeInTheDocument();
     expect(screen.getByText("DM assigned - view only")).toBeInTheDocument();
@@ -334,8 +334,8 @@ describe("RecruitmentServicesDashboard", () => {
       />
     );
 
-    expect(screen.getByRole("heading", { name: "Assignment oversight" })).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Assigned assignments" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Manage service assignments" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Active service assignments" })).toBeInTheDocument();
     expect(screen.getByText("Assigned to Recruiter: Omar Siddiqui")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Open assignment workspace/i })).not.toBeInTheDocument();
     expect(screen.getByRole("option", { name: "Leila Mansour - Sales (2 active)" })).toBeInTheDocument();
