@@ -1,7 +1,4 @@
 import path from "node:path";
-import mammoth from "mammoth";
-import { PDFParse } from "pdf-parse";
-import WordExtractor from "word-extractor";
 
 export const requirementAttachmentLimits = {
   count: 2, file_bytes: 4 * 1024 * 1024, total_bytes: 4 * 1024 * 1024
@@ -37,6 +34,7 @@ export async function extractRequirementDocument(name, buffer) {
   if (!requirementDocumentType(name, buffer)) throw new Error("Unsupported or invalid JD file");
   switch (path.extname(name).toLowerCase()) {
     case ".pdf": {
+      const { PDFParse } = await import("pdf-parse");
       const parser = new PDFParse({ data: buffer });
       try {
         const { text } = await parser.getText({ first: 25, pageJoiner: "\n" });
@@ -45,8 +43,14 @@ export async function extractRequirementDocument(name, buffer) {
         await parser.destroy();
       }
     }
-    case ".docx": return (await mammoth.extractRawText({ buffer })).value;
-    case ".doc": return (await new WordExtractor().extract(buffer)).getBody();
+    case ".docx": {
+      const { default: mammoth } = await import("mammoth");
+      return (await mammoth.extractRawText({ buffer })).value;
+    }
+    case ".doc": {
+      const { default: WordExtractor } = await import("word-extractor");
+      return (await new WordExtractor().extract(buffer)).getBody();
+    }
     default: return decodeText(buffer);
   }
 }
