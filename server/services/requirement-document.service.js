@@ -34,13 +34,28 @@ export async function extractRequirementDocument(name, buffer) {
   if (!requirementDocumentType(name, buffer)) throw new Error("Unsupported or invalid JD file");
   switch (path.extname(name).toLowerCase()) {
     case ".pdf": {
-      const { PDFParse } = await import("pdf-parse");
-      const parser = new PDFParse({ data: buffer });
       try {
-        const { text } = await parser.getText({ first: 25, pageJoiner: "\n" });
-        return text;
-      } finally {
-        await parser.destroy();
+        const { PDFParse } = await import("pdf-parse");
+        const parser = new PDFParse({ data: Uint8Array.from(buffer) });
+        try {
+          const { text } = await parser.getText({ first: 25, pageJoiner: "\n" });
+          return text;
+        } finally {
+          await parser.destroy();
+        }
+      } catch (error) {
+        if (error.name === "PasswordException") throw error;
+        console.warn(JSON.stringify({ event: "jd.pdf_fallback", error_type: error.name, code: error.code }));
+        const { default: PDFParser } = await import("pdf2json");
+        const parser = new PDFParser(null, true);
+        return new Promise((resolve, reject) => {
+          parser.once("pdfParser_dataError", ({ parserError }) => reject(new Error(String(parserError?.message || parserError))));
+          parser.once("pdfParser_dataReady", () => {
+            try { resolve(parser.getRawTextContent().replace(/^[- ]+Page \(\d+\) Break[- ]+$/gmi, "")); }
+            catch (failure) { reject(failure); }
+          });
+          parser.parseBuffer(buffer, 0);
+        });
       }
     }
     case ".docx": {

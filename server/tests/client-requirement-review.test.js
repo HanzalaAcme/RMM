@@ -102,6 +102,49 @@ try {
   assert.deepEqual(fields, { title: "Integration Engineer", department: "Technology", location: "Doha", experience: "3–5 years",
     required_skills: "REST, SQL", nice_to_have: "Workday", headcount: 2, budget_min: 10000, budget_max: 15000,
     currency: "QAR", employment_type: "Contract", jd_summary: "Support integrations." });
+  const { default: PDFDocument } = await import("pdfkit");
+  const jdPdf = new PDFDocument();
+  const chunks = [];
+  jdPdf.on("data", (chunk) => chunks.push(chunk));
+  const completedPdf = new Promise((resolve) => jdPdf.once("end", () => resolve(Buffer.concat(chunks))));
+  jdPdf.text(jdText.replace("–", "-").replace("–", "-"));
+  jdPdf.end();
+  const pdfBytes = await completedPdf;
+  const pdf = await fetch(parsePath, { method: "POST", headers: { cookie: clientCookie }, body: makeUpload([["role.pdf", pdfBytes]]) });
+  assert.equal(pdf.status, 200);
+  assert.equal((await pdf.json()).fields.title, "Integration Engineer");
+  const emptyText = await fetch(parsePath, { method: "POST", headers: { cookie: clientCookie }, body: makeUpload([["empty.txt", "JD"]]) });
+  assert.equal(emptyText.status, 422);
+  assert.equal((await emptyText.json()).error.code, "JD_NO_READABLE_TEXT");
+  if (process.env.RMM_TEST_JD_BROWSER === "true") {
+    const { chromium } = await import("playwright");
+    const browser = await chromium.launch({ channel: "chrome" });
+    try {
+      const page = await browser.newPage();
+      const errors = [];
+      page.on("pageerror", (error) => errors.push(error.message));
+      await page.route((url) => url.pathname.startsWith("/api/"), async (route) => {
+        const url = new URL(route.request().url());
+        if (url.pathname === "/api/client-portal/dashboard") return route.fulfill({ json: { client, requirements: [] } });
+        const response = await route.fetch({ url: base + url.pathname + url.search, headers: { ...route.request().headers(), cookie: clientCookie } });
+        return route.fulfill({ response });
+      });
+      const url = process.env.RMM_TEST_JD_BROWSER_URL || "http://127.0.0.1:5174";
+      await page.goto(url + "/client-portal/request");
+      await page.getByLabel(/Role title/).fill("Entered by recruiter");
+      const response = page.waitForResponse((result) => result.url().endsWith("/parse-jd"));
+      await page.locator("input[type=file]").setInputFiles({ name: "role.pdf", mimeType: "application/pdf", buffer: pdfBytes });
+      assert.equal((await response).status(), 200);
+      await page.getByText(/JD processed/).waitFor();
+      assert.equal(await page.getByLabel(/Role title/).inputValue(), "Entered by recruiter");
+      assert.equal(await page.getByLabel(/Openings/).inputValue(), "2");
+      assert.equal(await page.getByLabel(/JD summary/).inputValue(), "Support integrations.");
+      await page.getByRole("button", { name: "Replace entered values" }).click();
+      assert.equal(await page.getByLabel(/Role title/).inputValue(), "Integration Engineer");
+      assert.deepEqual(errors, []);
+      console.log("Chrome JD upload, network response, and form autofill verified against the local API.");
+    } finally { await browser.close(); }
+  }
   const unreadable = await fetch(parsePath, { method: "POST", headers: { cookie: clientCookie }, body: makeUpload([["broken.pdf", jdText]]) });
   assert.equal(unreadable.status, 415);
   const submissionUrl = base + "/api/client-portal/requirements";

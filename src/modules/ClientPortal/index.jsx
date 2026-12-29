@@ -471,7 +471,8 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
     } catch (error) {
       if (selection === attachmentSelection.current) {
         setJdError(error.status === 401 ? "Sign in to extract JD details, or complete the fields manually."
-          : "The JD could not be read. Try a text-based file or enter the details manually.");
+          : error.status === 413 ? "The upload exceeds the request size limit. Choose a smaller JD file."
+          : error.status ? error.message : "The upload could not reach the server. Check your connection and try again.");
       }
     } finally {
       if (selection === attachmentSelection.current) setReadingAttachments(false);

@@ -8296,8 +8296,17 @@ app.post("/api/client-portal/requirements/parse-jd", receiveClientRequirementFil
   try {
     const text = await extractRequirementDocument(file.originalname, file.buffer);
     return res.json({ fields: parseRequirementDocument(text) });
-  } catch {
-    return res.status(422).json(apiError(req, "JD_EXTRACTION_FAILED", "The JD could not be read. Try a text-based file or enter the details manually."));
+  } catch (error) {
+    const format = path.extname(file.originalname).toLowerCase();
+    const password = error.name === "PasswordException" || (format === ".pdf" && /password|encrypted/i.test(error.message));
+    const empty = error.message === "The JD contains no readable text";
+    const code = password ? "JD_PASSWORD_REQUIRED" : empty ? "JD_NO_READABLE_TEXT" : "JD_EXTRACTION_FAILED";
+    console.warn(JSON.stringify({ event: "jd.extraction_failed", correlation_id: req.correlationId, format, code, error_type: error.name }));
+    const message = password ? "This PDF is password-protected. Upload an unlocked copy."
+      : empty ? "No selectable text was found. Upload a text-based PDF, Word or TXT copy."
+      : format === ".pdf" ? "The PDF structure could not be extracted. Export a new PDF or upload a Word or TXT copy."
+      : "This document could not be extracted. Save a fresh Word or TXT copy and try again.";
+    return res.status(422).json(apiError(req, code, message));
   }
 });
 
