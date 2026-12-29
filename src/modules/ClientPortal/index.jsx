@@ -314,7 +314,7 @@ const jdFieldLabels = {
   employment_type: "Employment", jd_summary: "JD summary"
 };
 
-function ClientRequirementRequest({ registrationMode = false, embedded = false, initialClient = null, showCompanyProfile = true, onRegistered = null, onRequestCreated = null, onCancel = null } = {}) {
+function ClientRequirementRequest({ registrationMode = false, embedded = false, initialClient = null, showCompanyProfile = true, onRegistered = null, onRequestCreated = null } = {}) {
   const [options, setOptions] = useState({ clients: [], departments: [], locations: [], priorities: [], work_modes: [], employment_types: [] });
   const initialForm = initialClient ? {
     ...emptyRequestForm,
@@ -599,10 +599,10 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
         </section>
       )}
 
-      {message && <div className="success-banner" role="status">{message}</div>}
-      {error && <div className="error-banner" role="alert">{error}</div>}
+      {message && <div className="success-banner">{message}</div>}
+      {error && <div className="error-banner">{error}</div>}
 
-      <form className={onCancel ? "client-request-form client-demand-form" : "client-portal-card client-request-form client-demand-form"} onSubmit={submitRequest}>
+      <form className="client-portal-card client-request-form" onSubmit={submitRequest}>
         {showCompanyProfile && (
           <div className="client-portal-section-head">
             <div>
@@ -683,152 +683,145 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
           </div>
         ) : null}
 
-        <section className="client-demand-group">
-          <h3>Job Description and Supporting Documents</h3>
-          <div className="client-request-wide client-request-attachments">
-            <label>
-              <span>Upload JD and supporting documents</span>
-              <input ref={attachmentInput} type="file" multiple accept=".pdf,.doc,.docx,.txt" onChange={selectAttachments} disabled={busy} aria-invalid={Boolean(attachmentError)} aria-describedby="client-requirement-attachment-help" />
-            </label>
-            <small id="client-requirement-attachment-help">
-              PDF, Word or text. Up to 2 files, 4 MB total.
-            </small>
-            {!registrationMode && <small>Select the JD first if you’re also adding a supporting file.</small>}
-            {readingAttachments && <small role="status"><Loader2 className="spin" size={14} aria-hidden="true" /> Extracting JD details…</small>}
-            {jdError && <small role="alert" className="field-error">{jdError}</small>}
-            {jdMessage && <small role="status">{jdMessage}</small>}
-            {jdConflicts.length > 0 && (
-              <div>
-                <p>Replace the values you entered for {jdConflicts.map((key) => jdFieldLabels[key]).join(", ")} with the JD values?</p>
-                <button className="rs-action-button" type="button" onClick={applyJdSuggestions}>Replace entered values</button>
-                <button className="rs-action-button" type="button" onClick={() => setJdSuggestions({})}>Keep entered values</button>
-              </div>
-            )}
-            {attachmentError && <small role="alert" className="field-error">{attachmentError} Choose a different set of files or clear the selection.</small>}
-            {attachments.length > 0 && <small>{attachments.length} {attachments.length === 1 ? "file" : "files"} ready to upload</small>}
-            {(attachmentError || attachments.length > 0) && (
-              <button className="rs-action-button" type="button" disabled={busy} onClick={clearAttachments}>Clear attachments</button>
-            )}
+        <div className="client-portal-section-head client-request-subhead">
+          <div>
+            <span>Approval-routed demand</span>
+            <h2>Role requirement</h2>
           </div>
-        </section>
-        <section className="client-demand-group">
-          <h3>Role Details</h3>
-          <div className="client-request-grid">
-            <label>
-              <span>Role title <b aria-hidden="true">*</b></span>
-              <input aria-invalid={Boolean(fieldErrors.title)} value={form.title} onChange={(event) => updateField("title", event.target.value)} required />
-              {fieldErrors.title && <small className="field-error">{fieldErrors.title}</small>}
-            </label>
-            <label>
-              <span>Department</span>
-              <input value={form.department} onChange={(event) => updateField("department", event.target.value)} maxLength={128} />
-            </label>
-            <label>
-              <span>Location <b aria-hidden="true">*</b></span>
-              <input value={form.location} onChange={(event) => updateField("location", event.target.value)} placeholder="City, country or remote region" />
-            </label>
-            <label>
-              <span>Experience</span>
-              <input value={form.experience} onChange={(event) => updateField("experience", event.target.value)} maxLength={128} placeholder="e.g. 3–5 years" />
-            </label>
-            <label>
-              <span>Grade</span>
-              <input value={form.grade} onChange={(event) => updateField("grade", event.target.value)} />
-            </label>
-            <label>
-              <span>Band</span>
-              <input value={form.band} onChange={(event) => updateField("band", event.target.value)} />
-            </label>
-            <label>
-              <span>Openings <b aria-hidden="true">*</b></span>
-              <input type="number" min="1" max="500" step="1" required aria-invalid={Boolean(fieldErrors.headcount)} value={form.headcount} onChange={(event) => updateField("headcount", event.target.value)} />
-              {fieldErrors.headcount && <small className="field-error">{fieldErrors.headcount}</small>}
-            </label>
-            <label>
-              <span>Target start</span>
-              <input type="date" value={form.target_start_date} onChange={(event) => updateField("target_start_date", event.target.value)} />
-            </label>
-            <label>
-              <span>Priority</span>
-              <select value={form.priority || "Medium"} onChange={(event) => updateField("priority", event.target.value)}>
-                {(options.priorities.length ? options.priorities : ["Low", "Medium", "High", "Critical"]).map((priority) => <option key={priority}>{priority}</option>)}
-              </select>
-            </label>
-          </div>
-        </section>
-        <section className="client-demand-group">
-          <h3>Compensation and Employment</h3>
-          <div className="client-request-grid">
-            <label>
-              <span>Budget min</span>
-              <input type="number" min="0" value={form.budget_min} onChange={(event) => updateField("budget_min", event.target.value)} />
-            </label>
-            <label>
-              <span>Budget max</span>
-              <input
-                type="number"
-                min={form.budget_min === "" ? "0" : String(Number(form.budget_min) + 1)}
-                value={form.budget_max}
-                onChange={(event) => updateField("budget_max", event.target.value)}
-              />
-            </label>
-            <label>
-              <span>Currency</span>
-              <input value={form.currency} onChange={(event) => updateField("currency", event.target.value.toUpperCase())} maxLength={3} />
-            </label>
-            <label>
-              <span>Employment</span>
-              <select value={form.employment_type} onChange={(event) => updateField("employment_type", event.target.value)}>
-                <option value="">Select employment type</option>
-                {form.employment_type && !(options.employment_types.length ? options.employment_types : ["Permanent", "Contract", "Fixed-term", "Consulting"]).includes(form.employment_type) && <option>{form.employment_type}</option>}
-                {(options.employment_types.length ? options.employment_types : ["Permanent", "Contract", "Fixed-term", "Consulting"]).map((type) => <option key={type}>{type}</option>)}
-              </select>
-            </label>
-            <label>
-              <span>Work mode</span>
-              <select value={form.work_mode} onChange={(event) => updateField("work_mode", event.target.value)}>
-                {(options.work_modes.length ? options.work_modes : ["Onsite", "Hybrid", "Remote"]).map((mode) => <option key={mode}>{mode}</option>)}
-              </select>
-            </label>
-            <label>
-              <span>SLA days</span>
-              <input type="number" min="1" max="365" value={form.sla_days} onChange={(event) => updateField("sla_days", event.target.value)} />
-            </label>
-          </div>
-        </section>
-        <section className="client-demand-group">
-          <h3>Skills</h3>
-          <div className="client-request-grid">
-          <label className="client-request-wide">
-            <span>Required skills <b aria-hidden="true">*</b></span>
-            <input aria-invalid={Boolean(fieldErrors.required_skills)} value={form.required_skills} onChange={(event) => updateField("required_skills", event.target.value)} placeholder="Comma separated skills" />
-            {fieldErrors.required_skills && <small className="field-error">{fieldErrors.required_skills}</small>}
+        </div>
+
+        <div className="client-request-grid">
+          <label>
+            <span>Role title <b aria-hidden="true">*</b></span>
+            <input aria-invalid={Boolean(fieldErrors.title)} value={form.title} onChange={(event) => updateField("title", event.target.value)} required />
+            {fieldErrors.title && <small className="field-error">{fieldErrors.title}</small>}
           </label>
-          <label className="client-request-wide">
-            <span>Nice to have</span>
-            <input value={form.nice_to_have} onChange={(event) => updateField("nice_to_have", event.target.value)} placeholder="Comma separated skills" />
+          <label>
+            <span>Department</span>
+            <input value={form.department} onChange={(event) => updateField("department", event.target.value)} maxLength={128} />
           </label>
-          </div>
-        </section>
-        <section className="client-demand-group">
-          <h3>JD Summary and Notes</h3>
-          <label className="client-request-wide">
-            <span>JD summary <b aria-hidden="true">*</b></span>
-            <textarea aria-invalid={Boolean(fieldErrors.jd_summary)} value={form.jd_summary} onChange={(event) => updateField("jd_summary", event.target.value)} />
-            {fieldErrors.jd_summary && <small className="field-error">{fieldErrors.jd_summary}</small>}
+          <label>
+            <span>Location <b aria-hidden="true">*</b></span>
+            <input value={form.location} onChange={(event) => updateField("location", event.target.value)} placeholder="City, country or remote region" />
           </label>
-          <label className="client-request-wide">
-            <span>Notes for ACME Global Hub</span>
-            <textarea value={form.notes} onChange={(event) => updateField("notes", event.target.value)} placeholder="Approval context, attachments to follow, interview panel notes, or commercial constraints." />
+          <label>
+            <span>Experience</span>
+            <input value={form.experience} onChange={(event) => updateField("experience", event.target.value)} maxLength={128} placeholder="e.g. 3–5 years" />
           </label>
-        </section>
+          <label>
+            <span>Grade</span>
+            <input value={form.grade} onChange={(event) => updateField("grade", event.target.value)} />
+          </label>
+          <label>
+            <span>Band</span>
+            <input value={form.band} onChange={(event) => updateField("band", event.target.value)} />
+          </label>
+          <label>
+            <span>Openings <b aria-hidden="true">*</b></span>
+            <input type="number" min="1" max="500" step="1" required aria-invalid={Boolean(fieldErrors.headcount)} value={form.headcount} onChange={(event) => updateField("headcount", event.target.value)} />
+            {fieldErrors.headcount && <small className="field-error">{fieldErrors.headcount}</small>}
+          </label>
+          <label>
+            <span>Target start</span>
+            <input type="date" value={form.target_start_date} onChange={(event) => updateField("target_start_date", event.target.value)} />
+          </label>
+          <label>
+            <span>Priority</span>
+            <select value={form.priority || "Medium"} onChange={(event) => updateField("priority", event.target.value)}>
+              {(options.priorities.length ? options.priorities : ["Low", "Medium", "High", "Critical"]).map((priority) => <option key={priority}>{priority}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Budget min</span>
+            <input type="number" min="0" value={form.budget_min} onChange={(event) => updateField("budget_min", event.target.value)} />
+          </label>
+          <label>
+            <span>Budget max</span>
+            <input
+              type="number"
+              min={form.budget_min === "" ? "0" : String(Number(form.budget_min) + 1)}
+              value={form.budget_max}
+              onChange={(event) => updateField("budget_max", event.target.value)}
+            />
+          </label>
+          <label>
+            <span>Currency</span>
+            <input value={form.currency} onChange={(event) => updateField("currency", event.target.value.toUpperCase())} maxLength={3} />
+          </label>
+          <label>
+            <span>Employment</span>
+            <select value={form.employment_type} onChange={(event) => updateField("employment_type", event.target.value)}>
+              <option value="">Select employment type</option>
+              {form.employment_type && !(options.employment_types.length ? options.employment_types : ["Permanent", "Contract", "Fixed-term", "Consulting"]).includes(form.employment_type) && <option>{form.employment_type}</option>}
+              {(options.employment_types.length ? options.employment_types : ["Permanent", "Contract", "Fixed-term", "Consulting"]).map((type) => <option key={type}>{type}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>Work mode</span>
+            <select value={form.work_mode} onChange={(event) => updateField("work_mode", event.target.value)}>
+              {(options.work_modes.length ? options.work_modes : ["Onsite", "Hybrid", "Remote"]).map((mode) => <option key={mode}>{mode}</option>)}
+            </select>
+          </label>
+          <label>
+            <span>SLA days</span>
+            <input type="number" min="1" max="365" value={form.sla_days} onChange={(event) => updateField("sla_days", event.target.value)} />
+          </label>
+        </div>
+
+        <label className="client-request-wide">
+          <span>Required skills <b aria-hidden="true">*</b></span>
+          <input aria-invalid={Boolean(fieldErrors.required_skills)} value={form.required_skills} onChange={(event) => updateField("required_skills", event.target.value)} placeholder="Comma separated skills" />
+          {fieldErrors.required_skills && <small className="field-error">{fieldErrors.required_skills}</small>}
+        </label>
+        <label className="client-request-wide">
+          <span>Nice to have</span>
+          <input value={form.nice_to_have} onChange={(event) => updateField("nice_to_have", event.target.value)} placeholder="Comma separated skills" />
+        </label>
+        <div className="client-portal-section-head client-request-subhead">
+          <h2>Job description and supporting documents</h2>
+        </div>
+        <div className="client-request-wide client-request-attachments">
+          <label>
+            <span>Upload supporting documents</span>
+            <input ref={attachmentInput} type="file" multiple accept=".pdf,.doc,.docx,.txt" onChange={selectAttachments} disabled={busy} aria-invalid={Boolean(attachmentError)} aria-describedby="client-requirement-attachment-help" />
+          </label>
+          <small id="client-requirement-attachment-help">
+            PDF, Word or text. Up to 2 files, 4 MB total.
+          </small>
+          {!registrationMode && <small>Select the JD first if you’re also adding a supporting file.</small>}
+          {readingAttachments && <small role="status"><Loader2 className="spin" size={14} aria-hidden="true" /> Extracting JD details…</small>}
+          {jdError && <small role="alert" className="field-error">{jdError}</small>}
+          {jdMessage && <small role="status">{jdMessage}</small>}
+          {jdConflicts.length > 0 && (
+            <div>
+              <p>Replace the values you entered for {jdConflicts.map((key) => jdFieldLabels[key]).join(", ")} with the JD values?</p>
+              <button className="rs-action-button" type="button" onClick={applyJdSuggestions}>Replace entered values</button>
+              <button className="rs-action-button" type="button" onClick={() => setJdSuggestions({})}>Keep entered values</button>
+            </div>
+          )}
+          {attachmentError && <small role="alert" className="field-error">{attachmentError} Choose a different set of files or clear the selection.</small>}
+          {attachments.length > 0 && <small>{attachments.length} {attachments.length === 1 ? "file" : "files"} ready to upload</small>}
+          {(attachmentError || attachments.length > 0) && (
+            <button className="rs-action-button" type="button" disabled={busy} onClick={clearAttachments}>Clear attachments</button>
+          )}
+        </div>
+
+        <label className="client-request-wide">
+          <span>JD summary <b aria-hidden="true">*</b></span>
+          <textarea aria-invalid={Boolean(fieldErrors.jd_summary)} value={form.jd_summary} onChange={(event) => updateField("jd_summary", event.target.value)} />
+          {fieldErrors.jd_summary && <small className="field-error">{fieldErrors.jd_summary}</small>}
+        </label>
+        <label className="client-request-wide">
+          <span>Notes for ACME Global Hub</span>
+          <textarea value={form.notes} onChange={(event) => updateField("notes", event.target.value)} placeholder="Approval context, attachments to follow, interview panel notes, or commercial constraints." />
+        </label>
         <div className="client-request-actions">
           <button className="rs-action-button rs-primary-action" type="submit" disabled={busy || readingAttachments || Boolean(attachmentError)}>
             {busy ? <Loader2 className="spin" size={18} /> : <Send size={18} />}
-            {registrationMode ? "Submit registration" : "Submit for Approval"}
+            {registrationMode ? "Submit registration" : "Submit to ACME Global Hub"}
           </button>
           {!registrationMode && <button className="rs-action-button" type="button" disabled={busy || readingAttachments || Boolean(attachmentError)} onClick={(event) => submitRequest(event, "draft")}>Save draft</button>}
-          <button type="button" className="rs-action-button" onClick={onCancel || resetRequest} disabled={busy}>{onCancel ? "Cancel" : "Reset"}</button>
+          <button type="button" className="rs-action-button" onClick={resetRequest} disabled={busy}>Reset</button>
           {created?.requirement && (
             <span className="client-portal-route-note">
               {created.requirement.status === "Draft" ? "Draft saved" : "Sent for Divisional Manager review"}
@@ -1089,48 +1082,11 @@ function writeClientSession(session) {
   window.localStorage.setItem(clientSessionKey, JSON.stringify(session));
 }
 
-function isNewRequirementView() {
-  return new URLSearchParams(window.location.search).get("view") === "new-requirement";
-}
-
 function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
   const clientEmail = session?.portal_user?.email || session?.client?.primary_contact_email || "";
   const [dashboard, setDashboard] = useState(null);
   const [activeTab, setActiveTab] = useState("requisitions");
   const [loading, setLoading] = useState(true);
-  const [newRequirementOpen, setNewRequirementOpen] = useState(isNewRequirementView);
-  const requirementHeading = useRef(null);
-  const newRequirementButton = useRef(null);
-  const returnFocusToList = useRef(false);
-
-  function changeRequirementView(open) {
-    const url = new URL(window.location.href);
-    if (open) {
-      url.searchParams.set("view", "new-requirement");
-      window.history.pushState(window.history.state, "", url);
-    } else {
-      url.searchParams.delete("view");
-      window.history.replaceState(window.history.state, "", url);
-      setActiveTab("requisitions");
-    }
-    setNewRequirementOpen(open);
-  }
-
-  useEffect(() => {
-    const syncRequirementView = () => setNewRequirementOpen(isNewRequirementView());
-    window.addEventListener("popstate", syncRequirementView);
-    return () => window.removeEventListener("popstate", syncRequirementView);
-  }, []);
-
-  useEffect(() => {
-    if (newRequirementOpen && requirementHeading.current) {
-      returnFocusToList.current = true;
-      requirementHeading.current.focus();
-    } else if (!newRequirementOpen && returnFocusToList.current && newRequirementButton.current) {
-      returnFocusToList.current = false;
-      newRequirementButton.current.focus();
-    }
-  }, [newRequirementOpen, loading]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [commentByApplication, setCommentByApplication] = useState({});
@@ -1504,26 +1460,6 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
     return <div className="page-loading"><Loader2 className="spin" /> Loading client dashboard</div>;
   }
 
-  if (newRequirementOpen) {
-    return (
-      <main className="client-site-workspace-main client-dashboard-main client-demand-page">
-        <header className="client-demand-page-heading">
-          <h1 ref={requirementHeading} tabIndex={-1}>New Hiring Requirement</h1>
-        </header>
-        <ClientRequirementRequest embedded initialClient={client} showCompanyProfile={false}
-          onCancel={() => changeRequirementView(false)}
-          onRequestCreated={async ({ requirement }) => {
-            const isDraft = requirement.status === "Draft";
-            onNotice?.(isDraft
-              ? `${requirement.requirement_code} was saved as a draft.`
-              : `${requirement.requirement_code} was submitted for Divisional Manager review.`);
-            if (!isDraft) changeRequirementView(false);
-            await loadDashboard();
-          }} />
-      </main>
-    );
-  }
-
   return (
     <main className="client-site-workspace-main client-dashboard-main">
       {error && <div className="error-banner">{error}</div>}
@@ -1574,25 +1510,32 @@ function ClientWorkspaceDashboard({ session, onSignOut, onNotice }) {
       </nav>
 
       {activeTab === "requisitions" && (
-        <section className="client-dashboard-panel client-demand-list-panel" aria-labelledby="requested-requisitions-heading">
-          <div className="client-portal-section-head client-demand-list-heading">
-            <h2 id="requested-requisitions-heading">Requested Requisitions</h2>
-            <button className="rs-action-button rs-primary-action" type="button" ref={newRequirementButton}
-              onClick={() => changeRequirementView(true)}>New Requirement</button>
+        <section className="client-dashboard-layout">
+          <div className="client-dashboard-panel">
+            <div className="client-portal-section-head">
+              <div><span>Queue</span><h2>Requested requisitions</h2></div>
+              <StatusPill value={`${requirements.length} records`} />
+            </div>
+            <div className="client-dashboard-list">
+              {requirements.map((req) => (
+                <article key={req.id} className="client-dashboard-row">
+                  <div><span>{req.requirement_code}</span><strong>{req.title}</strong><p>{req.department} - {req.location} - {req.headcount} position{req.headcount === 1 ? "" : "s"}</p></div>
+                  <StatusPill value={req.status} />
+                  <small>{req.requisition_code || "RMM requisition pending"} - {formatDate(req.target_start_date)}</small>
+                </article>
+              ))}
+              {!requirements.length && <p className="muted-copy">No requisitions yet. Create the first demand from the form.</p>}
+            </div>
           </div>
-          <div className="client-dashboard-list client-demand-list">
-            {requirements.map((req) => (
-              <article key={req.id} className="client-dashboard-row">
-                <div>
-                  <span>{req.requirement_code}</span>
-                  <strong>{req.title}</strong>
-                  <p>{[req.department, req.location, `${req.headcount} position${req.headcount === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}</p>
-                </div>
-                <StatusPill value={req.status} />
-                <small>{[req.requisition_code || "RMM requisition pending", formatDate(req.target_start_date)].filter(Boolean).join(" · ")}</small>
-              </article>
-            ))}
-            {!requirements.length && <p className="muted-copy">No requisitions yet.</p>}
+          <div className="client-dashboard-panel">
+            <div className="client-portal-section-head"><h2>New hiring requirement</h2></div>
+            <ClientRequirementRequest embedded initialClient={client} showCompanyProfile={false} onRequestCreated={async (result) => {
+              const { requirement } = result;
+              onNotice?.(requirement.status === "Draft"
+                ? `${requirement.requirement_code} was saved as a draft.`
+                : `${requirement.requirement_code} was submitted for Divisional Manager review.`);
+              await loadDashboard();
+            }} />
           </div>
         </section>
       )}
