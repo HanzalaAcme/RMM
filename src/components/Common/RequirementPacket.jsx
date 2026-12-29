@@ -36,6 +36,7 @@ export default function RequirementPacket({ packet, heading = "Client requiremen
     ["Openings", packet.headcount],
     ["Priority", packet.priority],
     ["Grade", packet.grade],
+    ...(packet.experience ? [["Experience", packet.experience]] : []),
     ["Band", packet.band],
     ["Employment type", packet.employment_type],
     ["Work mode", packet.work_mode],

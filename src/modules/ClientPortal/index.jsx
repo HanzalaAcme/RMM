@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowRight, Bell, BriefcaseBusiness, Building2, CalendarDays, CheckCircle2, Clock, Download, Eye, EyeOff, FileText, Linkedin, Loader2, LogIn, Mail, MapPin, Menu, MessageSquareMore, Phone, Send, ShieldCheck, UserCheck, Users, X } from "lucide-react";
-import { API_BASE, api } from "../../services/api.js";
+import { API_BASE, api, apiForm } from "../../services/api.js";
 import StatusPill from "../../components/Common/StatusPill.jsx";
 import { canonicalPortalUrl, portalPaths, portalViewFromLocation } from "./routes.js";
 import PortalLanding from "./PortalLanding.jsx";
@@ -213,12 +213,13 @@ const emptyRequestForm = {
   location: "",
   grade: "",
   band: "",
-  headcount: 1,
+  headcount: "",
+  experience: "",
   target_start_date: "",
   budget_min: "",
   budget_max: "",
   currency: "AED",
-  employment_type: "Permanent",
+  employment_type: "",
   work_mode: "Hybrid",
   sla_days: 35,
   required_skills: "",
@@ -306,6 +307,13 @@ function ClientPendingApprovalGate({ result, onBack, onLogin }) {
   );
 }
 
+const jdFieldLabels = {
+  title: "Role title", department: "Department", location: "Location", experience: "Experience",
+  required_skills: "Required skills", nice_to_have: "Nice to have", headcount: "Openings",
+  budget_min: "Budget min", budget_max: "Budget max", currency: "Currency",
+  employment_type: "Employment", jd_summary: "JD summary"
+};
+
 function ClientRequirementRequest({ registrationMode = false, embedded = false, initialClient = null, showCompanyProfile = true, onRegistered = null, onRequestCreated = null } = {}) {
   const [options, setOptions] = useState({ clients: [], departments: [], locations: [], priorities: [], work_modes: [], employment_types: [] });
   const initialForm = initialClient ? {
@@ -322,7 +330,11 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
   const [form, setForm] = useState(initialForm);
   const attachmentInput = useRef(null);
   const attachmentSelection = useRef(0);
-  const attachmentLimits = options.attachment_limits || { count: 5, file_bytes: 10 * 1024 * 1024, total_bytes: 3 * 1024 * 1024 };
+  const attachmentLimits = options.attachment_limits || { count: 2, file_bytes: 4 * 1024 * 1024, total_bytes: 4 * 1024 * 1024 };
+  const manualFields = useRef(new Set());
+  const [jdError, setJdError] = useState("");
+  const [jdMessage, setJdMessage] = useState("");
+  const [jdSuggestions, setJdSuggestions] = useState({});
   const [attachmentError, setAttachmentError] = useState("");
   const [readingAttachments, setReadingAttachments] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -362,6 +374,7 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
   }, [initialClient]);
 
   function updateField(name, value) {
+    manualFields.current.add(name);
     setForm((current) => ({ ...current, [name]: value }));
   }
 
@@ -391,7 +404,8 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
       if (!form.primary_contact_email.trim()) errors.primary_contact_email = "Contact email is required.";
     }
     if (!form.title.trim()) errors.title = "Role title is required.";
-    if (!form.department.trim()) errors.department = "Department is required.";
+    const openings = Number(form.headcount);
+    if (!Number.isInteger(openings) || openings < 1 || openings > 500) errors.headcount = "Enter a whole number from 1 to 500.";
     if (!form.location.trim()) errors.location = "Location is required.";
     if (!splitList(form.required_skills).length) errors.required_skills = "Add at least one required skill.";
     if (!form.jd_summary.trim()) errors.jd_summary = "Job description summary is required.";
@@ -403,10 +417,14 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
     setAttachments([]);
     setReadingAttachments(false);
     setAttachmentError("");
+    setJdError("");
+    setJdMessage("");
+    setJdSuggestions({});
     if (attachmentInput.current) attachmentInput.current.value = "";
   }
 
   function resetRequest() {
+    manualFields.current.clear();
     setForm(initialForm);
     clearAttachments();
     setFieldErrors({});
@@ -418,25 +436,54 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
     const files = Array.from(event.target.files || []);
     setAttachments([]);
     setAttachmentError("");
+    setJdError("");
+    setJdMessage("");
+    setJdSuggestions({});
+    setReadingAttachments(false);
+    if (!files.length) return;
+    if (files.length > attachmentLimits.count || files.reduce((total, file) => total + file.size, 0) > attachmentLimits.total_bytes) {
+      setAttachmentError("Choose up to 2 documents totaling 4 MB or less.");
+      return;
+    }
+    if (files.some((file) => !file.size || !/\.(?:pdf|docx?|txt)$/i.test(file.name))) {
+      setAttachmentError("Choose non-empty PDF, Word or text documents.");
+      return;
+    }
+    setAttachments(files);
+    if (registrationMode) return;
     setReadingAttachments(true);
     try {
-      if (files.length > attachmentLimits.count) throw new Error(`Select up to ${attachmentLimits.count} supporting documents.`);
-      if (files.some((file) => file.size > attachmentLimits.file_bytes)) throw new Error("Each document must be 10 MB or smaller.");
-      if (files.reduce((total, file) => total + file.size, 0) > attachmentLimits.total_bytes) {
-        throw new Error(`Choose documents totaling ${attachmentLimits.total_bytes / (1024 * 1024)} MB or less.`);
+      const upload = new FormData();
+      upload.append("documents", files[0]);
+      const { fields } = await apiForm("/api/client-portal/requirements/parse-jd", upload);
+      if (selection !== attachmentSelection.current) return;
+      const automatic = {};
+      const suggestions = {};
+      for (const key of Object.keys(jdFieldLabels)) {
+        if (fields?.[key] == null || fields[key] === "") continue;
+        const target = manualFields.current.has(key) ? suggestions : automatic;
+        target[key] = fields[key];
       }
-      const encoded = await Promise.all(files.map((file) => new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve({ name: file.name, type: file.type || "application/octet-stream", data_base64: String(reader.result).split(",")[1] });
-        reader.onerror = () => reject(new Error(`${file.name} could not be read.`));
-        reader.readAsDataURL(file);
-      })));
-      if (selection === attachmentSelection.current) setAttachments(encoded);
+      setForm((current) => ({ ...current, ...automatic }));
+      setFieldErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !(key in automatic))));
+      setJdSuggestions(suggestions);
+      setJdMessage("JD processed. Review the populated fields before submitting.");
     } catch (error) {
-      if (selection === attachmentSelection.current) setAttachmentError(error.message);
+      if (selection === attachmentSelection.current) {
+        setJdError(error.status === 401 ? "Sign in to extract JD details, or complete the fields manually."
+          : "The JD could not be read. Try a text-based file or enter the details manually.");
+      }
     } finally {
       if (selection === attachmentSelection.current) setReadingAttachments(false);
     }
+  }
+
+  const jdConflicts = Object.keys(jdSuggestions).filter((key) => String(jdSuggestions[key]) !== String(form[key] ?? ""));
+
+  function applyJdSuggestions() {
+    setForm((current) => ({ ...current, ...jdSuggestions }));
+    setFieldErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !(key in jdSuggestions))));
+    setJdSuggestions({});
   }
 
   async function submitRequest(event, mode = "submit") {
@@ -461,7 +508,6 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
     try {
       const payload = {
         submission_mode: mode,
-        attachments,
         service_client_id: form.service_client_id ? Number(form.service_client_id) : null,
         client: {
           name: form.client_name,
@@ -474,8 +520,9 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
         },
         title: form.title,
         department: form.department,
+        experience: form.experience,
         location: form.location,
-        headcount: Number(form.headcount || 1),
+        ...(form.headcount === "" ? {} : { headcount: Number(form.headcount) }),
         priority: form.priority || "Medium",
         grade: form.grade,
         band: form.band,
@@ -491,10 +538,11 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
         jd_summary: form.jd_summary,
         notes: form.notes
       };
-      const result = await api(registrationMode ? "/api/client-portal/register" : "/api/client-portal/requirements", {
-        method: "POST",
-        body: JSON.stringify(payload)
-      });
+      const endpoint = registrationMode ? "/api/client-portal/register" : "/api/client-portal/requirements";
+      const submission = new FormData();
+      submission.append("payload", JSON.stringify(payload));
+      attachments.forEach((file) => submission.append("documents", file));
+      const result = await apiForm(endpoint, submission);
       const refreshPayload = {
         id: result.requirement?.id,
         code: result.requirement?.requirement_code,
@@ -648,14 +696,16 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
             {fieldErrors.title && <small className="field-error">{fieldErrors.title}</small>}
           </label>
           <label>
-            <span>Department <b aria-hidden="true">*</b></span>
-            <select value={form.department} onChange={(event) => updateField("department", event.target.value)}>
-              {[form.department, ...options.departments].filter((value, index, arr) => value && arr.indexOf(value) === index).map((department) => <option key={department}>{department}</option>)}
-            </select>
+            <span>Department</span>
+            <input value={form.department} onChange={(event) => updateField("department", event.target.value)} maxLength={128} />
           </label>
           <label>
             <span>Location <b aria-hidden="true">*</b></span>
             <input value={form.location} onChange={(event) => updateField("location", event.target.value)} placeholder="City, country or remote region" />
+          </label>
+          <label>
+            <span>Experience</span>
+            <input value={form.experience} onChange={(event) => updateField("experience", event.target.value)} maxLength={128} placeholder="e.g. 3–5 years" />
           </label>
           <label>
             <span>Grade</span>
@@ -666,8 +716,9 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
             <input value={form.band} onChange={(event) => updateField("band", event.target.value)} />
           </label>
           <label>
-            <span>Openings</span>
-            <input type="number" min="1" max="500" value={form.headcount} onChange={(event) => updateField("headcount", event.target.value)} />
+            <span>Openings <b aria-hidden="true">*</b></span>
+            <input type="number" min="1" max="500" step="1" required aria-invalid={Boolean(fieldErrors.headcount)} value={form.headcount} onChange={(event) => updateField("headcount", event.target.value)} />
+            {fieldErrors.headcount && <small className="field-error">{fieldErrors.headcount}</small>}
           </label>
           <label>
             <span>Target start</span>
@@ -699,6 +750,8 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
           <label>
             <span>Employment</span>
             <select value={form.employment_type} onChange={(event) => updateField("employment_type", event.target.value)}>
+              <option value="">Select employment type</option>
+              {form.employment_type && !(options.employment_types.length ? options.employment_types : ["Permanent", "Contract", "Fixed-term", "Consulting"]).includes(form.employment_type) && <option>{form.employment_type}</option>}
               {(options.employment_types.length ? options.employment_types : ["Permanent", "Contract", "Fixed-term", "Consulting"]).map((type) => <option key={type}>{type}</option>)}
             </select>
           </label>
@@ -723,6 +776,35 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
           <span>Nice to have</span>
           <input value={form.nice_to_have} onChange={(event) => updateField("nice_to_have", event.target.value)} placeholder="Comma separated skills" />
         </label>
+        <div className="client-portal-section-head client-request-subhead">
+          <h2>Job description and supporting documents</h2>
+        </div>
+        <div className="client-request-wide client-request-attachments">
+          <label>
+            <span>Upload supporting documents</span>
+            <input ref={attachmentInput} type="file" multiple accept=".pdf,.doc,.docx,.txt" onChange={selectAttachments} disabled={busy} aria-invalid={Boolean(attachmentError)} aria-describedby="client-requirement-attachment-help" />
+          </label>
+          <small id="client-requirement-attachment-help">
+            PDF, Word or text. Up to 2 files, 4 MB total.
+          </small>
+          {!registrationMode && <small>Select the JD first if you’re also adding a supporting file.</small>}
+          {readingAttachments && <small role="status"><Loader2 className="spin" size={14} aria-hidden="true" /> Extracting JD details…</small>}
+          {jdError && <small role="alert" className="field-error">{jdError}</small>}
+          {jdMessage && <small role="status">{jdMessage}</small>}
+          {jdConflicts.length > 0 && (
+            <div>
+              <p>Replace the values you entered for {jdConflicts.map((key) => jdFieldLabels[key]).join(", ")} with the JD values?</p>
+              <button className="rs-action-button" type="button" onClick={applyJdSuggestions}>Replace entered values</button>
+              <button className="rs-action-button" type="button" onClick={() => setJdSuggestions({})}>Keep entered values</button>
+            </div>
+          )}
+          {attachmentError && <small role="alert" className="field-error">{attachmentError} Choose a different set of files or clear the selection.</small>}
+          {attachments.length > 0 && <small>{attachments.length} {attachments.length === 1 ? "file" : "files"} ready to upload</small>}
+          {(attachmentError || attachments.length > 0) && (
+            <button className="rs-action-button" type="button" disabled={busy} onClick={clearAttachments}>Clear attachments</button>
+          )}
+        </div>
+
         <label className="client-request-wide">
           <span>JD summary <b aria-hidden="true">*</b></span>
           <textarea aria-invalid={Boolean(fieldErrors.jd_summary)} value={form.jd_summary} onChange={(event) => updateField("jd_summary", event.target.value)} />
@@ -732,22 +814,6 @@ function ClientRequirementRequest({ registrationMode = false, embedded = false, 
           <span>Notes for ACME Global Hub</span>
           <textarea value={form.notes} onChange={(event) => updateField("notes", event.target.value)} placeholder="Approval context, attachments to follow, interview panel notes, or commercial constraints." />
         </label>
-        <div className="client-request-wide client-request-attachments">
-          <label>
-            <span>Job description and supporting documents</span>
-            <input ref={attachmentInput} type="file" multiple accept=".pdf,.doc,.docx,.txt" onChange={selectAttachments} disabled={busy} aria-invalid={Boolean(attachmentError)} aria-describedby="client-requirement-attachment-help" />
-          </label>
-          <small id="client-requirement-attachment-help">
-            PDF, Word or text. Up to {attachmentLimits.count} files, {attachmentLimits.total_bytes / (1024 * 1024)} MB total
-            {attachmentLimits.file_bytes < attachmentLimits.total_bytes && ` and ${attachmentLimits.file_bytes / (1024 * 1024)} MB per file`}.
-          </small>
-          {attachmentError && <small role="alert" className="field-error">{attachmentError} Choose a different set of files or clear the selection.</small>}
-          {attachments.length > 0 && <small>{attachments.length} {attachments.length === 1 ? "file" : "files"} ready to upload</small>}
-          {(attachmentError || attachments.length > 0) && (
-            <button className="rs-action-button" type="button" disabled={busy} onClick={clearAttachments}>Clear attachments</button>
-          )}
-        </div>
-
         <div className="client-request-actions">
           <button className="rs-action-button rs-primary-action" type="submit" disabled={busy || readingAttachments || Boolean(attachmentError)}>
             {busy ? <Loader2 className="spin" size={18} /> : <Send size={18} />}

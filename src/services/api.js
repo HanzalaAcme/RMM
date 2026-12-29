@@ -149,7 +149,7 @@ export async function apiForm(path, formData, options = {}) {
   }
   if (!response.ok) {
     const body = await parseErrorBody(response);
-    throw new Error(errorMessage(body, response, path));
+    throw Object.assign(new Error(errorMessage(body, response, path)), { status: response.status });
   }
   const result = normalizeApiBody(await response.json());
   announceWorkflowMutation(path, "POST");

@@ -42,6 +42,7 @@ const server = createServer(app);
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
 let documentPath;
+const multipartDocumentPaths = [];
 
 async function request(route, { body, cookie, status = 200 } = {}) {
   const response = await fetch(`${base}/api${route}`, {
@@ -78,6 +79,43 @@ try {
   const login = await request("/client-portal/login", { body: { email, password } });
   const clientCookie = login.headers.getSetCookie()[0]?.split(";")[0];
   assert.ok(clientCookie);
+  const minimumRequirement = { title: "QA Analyst", location: "Doha, Qatar", required_skills: ["Testing"], jd_summary: "Test the release." };
+  await request("/client-portal/requirements", { cookie: clientCookie, status: 400, body: minimumRequirement });
+  const optionalDepartment = await request("/client-portal/requirements", {
+    cookie: clientCookie, status: 201, body: { ...minimumRequirement, headcount: 2 }
+  });
+  const { data: optionalDepartmentData } = await optionalDepartment.json();
+  assert.equal(optionalDepartmentData.requirement.department, "Not specified");
+  assert.equal(optionalDepartmentData.requirement.headcount, 2);
+  const jdText = "Job title: Integration Engineer\nDepartment: Technology\nLocation: Doha\nOpenings: 2\nExperience: 3–5 years\nBudget: QAR 10,000 – 15,000\nEmployment type: Contract\nRequired skills: REST, SQL\nPreferred skills: Workday\nResponsibilities: Support integrations.";
+  const makeUpload = (files, payload) => {
+    const form = new FormData();
+    if (payload) form.append("payload", JSON.stringify(payload));
+    for (const [name, text] of files) form.append("documents", new Blob([text], { type: "text/plain" }), name);
+    return form;
+  };
+  const parsePath = base + "/api/client-portal/requirements/parse-jd";
+  assert.equal((await fetch(parsePath, { method: "POST", body: makeUpload([["jd.txt", jdText]]) })).status, 401);
+  const parse = await fetch(parsePath, { method: "POST", headers: { cookie: clientCookie }, body: makeUpload([["jd.txt", jdText]]) });
+  assert.equal(parse.status, 200);
+  const { fields } = await parse.json();
+  assert.deepEqual(fields, { title: "Integration Engineer", department: "Technology", location: "Doha", experience: "3–5 years",
+    required_skills: "REST, SQL", nice_to_have: "Workday", headcount: 2, budget_min: 10000, budget_max: 15000,
+    currency: "QAR", employment_type: "Contract", jd_summary: "Support integrations." });
+  const unreadable = await fetch(parsePath, { method: "POST", headers: { cookie: clientCookie }, body: makeUpload([["broken.pdf", jdText]]) });
+  assert.equal(unreadable.status, 415);
+  const submissionUrl = base + "/api/client-portal/requirements";
+  const multipartRequirement = { ...minimumRequirement, headcount: 2, experience: fields.experience };
+  const submitMultipart = (files) => fetch(submissionUrl, { method: "POST", headers: { cookie: clientCookie }, body: makeUpload(files, multipartRequirement) });
+  assert.equal((await submitMultipart([["a.txt", "a"], ["b.txt", "b"], ["c.txt", "c"]])).status, 400);
+  assert.equal((await submitMultipart([["a.txt", "a".repeat(2 * 1024 * 1024)], ["b.txt", "b".repeat(2 * 1024 * 1024 + 1)]])).status, 400);
+  const multipart = await submitMultipart([["jd.txt", jdText], ["support.txt", "Additional background."]]);
+  assert.equal(multipart.status, 201);
+  const multipartResult = await multipart.json();
+  multipartDocumentPaths.push(...db.prepare("SELECT storage_path FROM document_metadata WHERE entity_type = 'ServiceRequirement' AND entity_id = ?").all(multipartResult.data.requirement.id).map((row) => row.storage_path));
+  const multipartRecord = await (await request("/records/service_requirement/" + multipartResult.data.requirement.id, { cookie: dmCookie })).json();
+  assert.equal(multipartRecord.record.client_requirement.experience, "3–5 years");
+  assert.equal(multipartRecord.record.client_requirement.attachments.length, 2);
   const attachmentText = "Client-provided supporting context.";
   const submitted = await request("/client-portal/requirements", {
     cookie: clientCookie, status: 201,
@@ -242,5 +280,6 @@ try {
   console.log("Client approval, assigned interview scheduling, employee sign-ins and audited field changes passed");
 } finally {
   await new Promise((resolve) => server.close(resolve));
+  for (const storedPath of multipartDocumentPaths) rmSync(new URL(`../data/applicant-documents/${storedPath.replaceAll("\\", "/")}`, import.meta.url), { force: true });
   if (documentPath) rmSync(new URL(`../data/applicant-documents/${documentPath.replaceAll("\\", "/")}`, import.meta.url), { force: true });
 }

@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import morgan from "morgan";
 import multer from "multer";
+import { extractRequirementDocument, parseRequirementDocument, requirementAttachmentLimits, requirementDocumentType } from "./services/requirement-document.service.js";
 import dotenv from "dotenv";
 import { z } from "zod";
 import { databaseDescription, getDb, insert, json, nowIso, parseJson, update } from "./db.js";
@@ -8265,11 +8266,40 @@ function clientRegionFromCountry(country, fallback = "") {
     || String(country || "").trim();
 }
 
-const clientRequirementAttachmentLimit = {
-  count: 5,
-  file_bytes: 10 * 1024 * 1024,
-  total_bytes: (isVercelRuntime ? 3 : 20) * 1024 * 1024
-};
+const clientRequirementAttachmentLimit = requirementAttachmentLimits;
+const clientRequirementFiles = multer({
+  storage: multer.memoryStorage(),
+  limits: { files: clientRequirementAttachmentLimit.count, fileSize: clientRequirementAttachmentLimit.file_bytes, fields: 1, fieldSize: 64 * 1024 }
+}).array("documents", clientRequirementAttachmentLimit.count);
+
+function receiveClientRequirementFiles(req, res, next) {
+  if (!req.path.endsWith("/register") && !clientPortalIdentity(req)) {
+    return res.status(401).json(apiError(req, "CLIENT_PORTAL_SESSION_REQUIRED", "Sign in to upload or submit a requirement."));
+  }
+  if (!req.is("multipart/form-data")) return next();
+  return clientRequirementFiles(req, res, (error) => {
+    if (error) return res.status(400).json(apiError(req, "REQUIREMENT_UPLOAD_INVALID", "Upload up to 2 PDF, Word or text files totaling 4 MB."));
+    const total = req.files.reduce((sum, file) => sum + file.size, 0);
+    if (total > clientRequirementAttachmentLimit.total_bytes) {
+      return res.status(400).json(apiError(req, "REQUIREMENT_UPLOAD_TOO_LARGE", "Supporting documents must total 4 MB or less."));
+    }
+    return next();
+  });
+}
+
+app.post("/api/client-portal/requirements/parse-jd", receiveClientRequirementFiles, async (req, res) => {
+  if (req.files?.length !== 1) return res.status(400).json(apiError(req, "JD_FILE_REQUIRED", "Upload one JD file to extract its details."));
+  const [file] = req.files;
+  if (!requirementDocumentType(file.originalname, file.buffer)) {
+    return res.status(415).json(apiError(req, "JD_FORMAT_INVALID", "Choose a readable PDF, DOC, DOCX or TXT file."));
+  }
+  try {
+    const text = await extractRequirementDocument(file.originalname, file.buffer);
+    return res.json({ fields: parseRequirementDocument(text) });
+  } catch {
+    return res.status(422).json(apiError(req, "JD_EXTRACTION_FAILED", "The JD could not be read. Try a text-based file or enter the details manually."));
+  }
+});
 
 const clientPortalRequirementSchema = z.object({
   submission_mode: z.enum(["submit", "draft"]).optional().default("submit"),
@@ -8286,8 +8316,9 @@ const clientPortalRequirementSchema = z.object({
   }).optional().default({}),
   title: z.string().trim().max(255).optional().default(""),
   department: z.string().trim().max(128).optional().default(""),
+  experience: z.string().trim().max(128).optional().default(""),
   location: z.string().trim().max(128).optional().default(""),
-  headcount: z.coerce.number().int().min(1).max(500).default(1),
+  headcount: z.coerce.number().int().min(1).max(500).optional(),
   priority: z.enum(["Low", "Medium", "High", "Critical"]).default("Medium"),
   grade: z.string().trim().max(64).optional().default("G7"),
   band: z.string().trim().max(64).optional().default(""),
@@ -8303,13 +8334,20 @@ const clientPortalRequirementSchema = z.object({
   jd_summary: z.string().trim().max(5000).optional().default(""),
   notes: z.string().trim().max(3000).optional().default("")
 }).superRefine((value, context) => {
-  const attachmentSizes = value.attachments.map((file) => Buffer.byteLength(file.data_base64, "base64"));
+  const attachmentSizes = value.attachments.map((file, index) => {
+    const buffer = Buffer.from(file.data_base64, "base64");
+    if (buffer.toString("base64") !== file.data_base64 || !requirementDocumentType(file.name, buffer)) {
+      context.addIssue({ code: "custom", path: ["attachments", index], message: "Choose a valid PDF, DOC, DOCX or TXT file." });
+    }
+    return buffer.length;
+  });
   if (attachmentSizes.some((size) => size > clientRequirementAttachmentLimit.file_bytes)
     || attachmentSizes.reduce((total, size) => total + size, 0) > clientRequirementAttachmentLimit.total_bytes) {
     context.addIssue({ code: "custom", path: ["attachments"], message: "Supporting documents exceed the upload limit." });
   }
   if (value.submission_mode === "submit") {
-    [["title", value.title], ["department", value.department], ["location", value.location]].forEach(([field, fieldValue]) => {
+    if (value.headcount === undefined) context.addIssue({ code: "custom", path: ["headcount"], message: "Openings is required." });
+    [["title", value.title], ["location", value.location]].forEach(([field, fieldValue]) => {
       if (String(fieldValue || "").trim().length < 2) context.addIssue({ code: "custom", path: [field], message: `${field.replaceAll("_", " ")} is required.` });
     });
     if (!value.required_skills.length) context.addIssue({ code: "custom", path: ["required_skills"], message: "At least one required skill is required." });
@@ -9193,9 +9231,21 @@ app.post("/api/client-portal/accounts", async (req, res) => {
   }
 });
 
-app.post(["/api/client-portal/requirements", "/api/client-portal/register"], async (req, res) => {
+app.post(["/api/client-portal/requirements", "/api/client-portal/register"], receiveClientRequirementFiles, async (req, res) => {
   const isRegistration = req.path.endsWith("/register");
-  const body = clientPortalRequirementSchema.parse(req.body || {});
+  let payload = req.body || {};
+  if (req.is("multipart/form-data")) {
+    try {
+      payload = JSON.parse(req.body.payload);
+      if (!payload || typeof payload !== "object" || Array.isArray(payload)) throw new Error("Invalid payload");
+    } catch {
+      return res.status(400).json(apiError(req, "REQUIREMENT_PAYLOAD_INVALID", "The requirement details could not be read."));
+    }
+    payload.attachments = req.files.map((file) => ({
+      name: file.originalname, type: requirementDocumentType(file.originalname, file.buffer) || "application/octet-stream", data_base64: file.buffer.toString("base64")
+    }));
+  }
+  const body = clientPortalRequirementSchema.parse(payload);
   const isDraft = !isRegistration && body.submission_mode === "draft";
   const portalIdentity = isRegistration ? null : clientPortalIdentity(req);
   if (!isRegistration && !portalIdentity) return res.status(401).json(apiError(req, "CLIENT_PORTAL_SESSION_REQUIRED", "Sign in again before creating a requirement."));
@@ -9225,8 +9275,9 @@ app.post(["/api/client-portal/requirements", "/api/client-portal/register"], asy
           registration_snapshot: {
             title: body.title,
             department: body.department,
+            experience: body.experience,
             location: body.location,
-            headcount: body.headcount,
+            headcount: body.headcount ?? 1,
             priority: body.priority,
             required_skills: body.required_skills,
             target_start_date: targetStart,
@@ -9364,7 +9415,7 @@ app.post(["/api/client-portal/requirements", "/api/client-portal/register"], asy
       title: body.title || "Untitled draft",
       department: body.department || "Not specified",
       location: body.location || "Not specified",
-      headcount: body.headcount,
+      headcount: body.headcount ?? 1,
       priority: body.priority,
       status: isRegistration ? "Pending Client Registration Approval" : isDraft ? "Draft" : "Submitted",
       required_skills_json: json(body.required_skills),
@@ -9381,6 +9432,7 @@ app.post(["/api/client-portal/requirements", "/api/client-portal/register"], asy
         pending_internal_requisition: true,
         internal_requisition_gate: "Create after DM approval and route to Sales",
         band: body.band,
+        ...(body.experience ? { experience: body.experience } : {}),
         employment_type: body.employment_type,
         sla_days: body.sla_days,
         nice_to_have: body.nice_to_have,
@@ -10873,6 +10925,7 @@ function readClientRequirementPacket(id, role, userId) {
     headcount: requirement.headcount,
     priority: requirement.priority,
     grade: requirement.experience_level,
+    ...(strategy.experience ? { experience: strategy.experience } : {}),
     band: strategy.band,
     employment_type: strategy.employment_type,
     work_mode: requirement.work_mode,
