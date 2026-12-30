@@ -14,7 +14,6 @@ import "./workbench.css";
 const stageOrder = ["Applied", "Screening", "HM Review", "Interview", "Offer", "Pre-boarding", "Hired"];
 
 const editRoles = new Set(["Admin", "Divisional Manager", "Sales - Business Development Manager", "TA Lead", "Hiring Manager"]);
-const approvalRoles = new Set([...editRoles, "Finance"]);
 const clientSubmissionRoles = new Set(["Admin", "TA Lead", "Divisional Manager", "Sales - Business Development Manager"]);
 
 function isAwaitingApproval(requisition) {
@@ -56,7 +55,7 @@ function approvalOwner(req) {
   return req?.pending_approval_role ? displayRoleLabel(req.pending_approval_role) : "Unassigned";
 }
 
-function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, onNavigate, onApprovalDecision, canApprove, busyApproval, feedback, view, onViewChange }) {
+function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, onNavigate, onApprovalDecision, busyApproval, feedback, view, onViewChange }) {
   const [visibleCount, setVisibleCount] = useState(5);
   const queued = requisitions
     .filter(isAwaitingApproval)
@@ -136,7 +135,7 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, onN
                       <span>Current approver</span>
                       <strong>{approvalOwner(req)}</strong>
                     </div>
-                    {hasDecision && canApprove && <div className="rq-queue-decisions" aria-label={`Approval actions for ${req.req_code}`}>
+                    {req.can_decide_approval && <div className="rq-queue-decisions" aria-label={`Approval actions for ${req.req_code}`}>
                       <button data-action-tone="approve" className="small-action" type="button" onClick={() => onApprovalDecision(req.id, "Approved")} disabled={Boolean(busyApproval)}>
                         {busyApproval?.id === req.id && busyApproval.decision === "Approved" ? <Loader2 className="spin" size={15} /> : <Check size={15} />}
                         Approve step
@@ -183,6 +182,13 @@ function RequisitionApprovalQueue({ requisitions, selectedId, setSelectedId, onN
   );
 }
 
+function approvalRouteStatus(approvals = []) {
+  if (!approvals.length) return "Not configured";
+  if (approvals.some(({ status }) => status === "Rejected")) return "Changes Requested";
+  if (approvals.every(({ status }) => status === "Approved")) return "Approved";
+  return "Pending Approval";
+}
+
 function ApprovalRoute({ approvals }) {
   return (
     <div className="approval-route">
@@ -191,7 +197,12 @@ function ApprovalRoute({ approvals }) {
           <span className={cx("step-dot", approval.status.toLowerCase().replace(" ", "-"))}>{approval.step_order}</span>
           <div>
             <strong>{displayRoleLabel(approval.approver_role)}</strong>
-            <small>{approval.approver_name || "Matrix assignment"} - {approval.status}</small>
+            <small>
+              {approval.status}
+              {approval.approver_name ? (
+                <> · {["Approved", "Rejected"].includes(approval.status) ? "Decided by" : "Assigned to"} {approval.approver_name}</>
+              ) : ["Waiting", "Pending"].includes(approval.status) ? " · No eligible approver assigned" : null}
+            </small>
           </div>
         </div>
       ))}
@@ -1437,11 +1448,11 @@ function DetailPanel({ detail, loading, role, refreshDetail, onNavigate, onEdit,
       <section className="mini-section rq-detail-approval">
         <div className="mini-heading">
           <h3>Approval route</h3>
-          <StatusPill value={detail.sla_health} />
+          <StatusPill value={approvalRouteStatus(detail.approvals)} />
         </div>
         <ApprovalRoute approvals={detail.approvals} />
         {!detail.approvals?.length && <p className="muted-copy">No approval steps are recorded.</p>}
-        {approvalRoles.has(role) && detail.approvals?.some((approval) => approval.status === "Pending") && (
+        {detail.can_decide_approval && (
           <div className="approval-action-bar">
             <button data-action-tone="approve" className="small-action approve-action" type="button" onClick={() => decideRequisitionApproval("Approved")} disabled={Boolean(approvalBusy)}>
               {approvalBusy === "Approved" ? <Loader2 className="spin" size={14} /> : <Check size={14} />}
@@ -1861,7 +1872,7 @@ export default function RequisitionsModule({ bootstrap, detail, detailLoading, s
   const requisitions = bootstrap.requisitions || [];
 
   async function decideQueueApproval(reqId, decision) {
-    if (busyApproval || !approvalRoles.has(role)) return;
+    if (busyApproval || !bootstrap.requisitions.find((req) => req.id === reqId)?.can_decide_approval) return;
     setApprovalFeedback(null);
     setBusyApproval({ id: reqId, decision });
     try {
@@ -1929,7 +1940,6 @@ export default function RequisitionsModule({ bootstrap, detail, detailLoading, s
             setSelectedId={setSelectedId}
             onNavigate={onNavigate}
             onApprovalDecision={decideQueueApproval}
-            canApprove={approvalRoles.has(role)}
             busyApproval={busyApproval}
             feedback={approvalFeedback}
             view={queueView}

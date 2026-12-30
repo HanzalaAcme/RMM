@@ -108,6 +108,92 @@ const staffRoleHierarchy = [
   "Recruiter"
 ];
 const requisitionApprovalRoles = staffRoleHierarchy.filter((role) => role !== "Admin");
+
+function approvalStageRole(role) {
+  if (role === "Sales") return "Sales - Business Development Manager";
+  if (role === "DM (Divisional Manager)") return "Divisional Manager";
+  return role;
+}
+
+function requisitionStepRole(role) {
+  // Earlier requisitions stored these stage codes, which the UI already labels as DM, Sales and Recruiter.
+  if (role === "HM") return "Divisional Manager";
+  if (role === "Finance") return "Sales - Business Development Manager";
+  if (role === "HR") return "Recruiter";
+  return approvalStageRole(role);
+}
+
+function requisitionApproverUsers(tenant, role, predicate, ...params) {
+  const aliases = role === "Divisional Manager" ? [role, "DM (Divisional Manager)"]
+    : role === "Sales - Business Development Manager" ? [role, "Sales"] : [role, role];
+  return all(`
+    SELECT u.id, u.full_name FROM users u
+    JOIN tenant_users tu ON tu.user_id = u.id AND tu.tenant_id = u.tenant_id AND tu.status = 'active'
+    WHERE u.tenant_id = ? AND u.status = 'active'
+      AND EXISTS (
+        SELECT 1 FROM user_roles ur JOIN roles ar ON ar.id = ur.role_id
+        WHERE ur.user_id = u.id AND ar.name IN (?, ?)
+      )
+      AND (${predicate})
+    ORDER BY u.id
+  `, tenant, ...aliases, ...params);
+}
+
+function requisitionStageAssignees(requisition, step) {
+  const role = requisitionStepRole(step?.approver_role);
+  const tenant = requisition.tenant_id;
+  if (role === "Divisional Manager") {
+    const users = requisitionApproverUsers(tenant, role, "lower(trim(u.full_name)) = ?", "sudhir kakkat");
+    return users.length === 1 ? users : [];
+  }
+  if (role === "Recruiter") {
+    return requisitionApproverUsers(tenant, role, `
+      lower(trim(u.full_name)) <> 'sudhir kakkat' AND
+      u.id = COALESCE((
+        SELECT sa.primary_recruiter_id
+        FROM service_recruiter_assignments sa
+        JOIN service_requirements sr ON sr.id = sa.service_requirement_id AND sr.tenant_id = sa.tenant_id
+        WHERE sa.tenant_id = ? AND (sa.requisition_id = ? OR sr.requisition_id = ?)
+        ORDER BY sa.id DESC LIMIT 1
+      ), ?)
+    `, tenant, requisition.id, requisition.id, requisition.recruiter_id);
+  }
+  if (role !== "Sales - Business Development Manager") return [];
+  if (step.approver_user_id && !step.decision_at) {
+    return requisitionApproverUsers(tenant, role, "u.id = ? AND lower(trim(u.full_name)) <> 'sudhir kakkat'", step.approver_user_id);
+  }
+  return requisitionApproverUsers(tenant, role, `
+    lower(trim(u.full_name)) <> 'sudhir kakkat' AND EXISTS (
+      SELECT 1 FROM service_requirements sr
+      JOIN service_clients sc ON sc.id = sr.service_client_id AND sc.tenant_id = sr.tenant_id
+      WHERE sr.tenant_id = ? AND sr.requisition_id = ? AND (
+        CAST(u.id AS TEXT) IN (CAST(json_extract(sc.metadata_json, '$.account_owner_user_id') AS TEXT),
+                              CAST(json_extract(sc.metadata_json, '$.sales_owner_user_id') AS TEXT))
+        OR lower(u.email) IN (lower(json_extract(sc.metadata_json, '$.account_owner_email')),
+                              lower(json_extract(sc.metadata_json, '$.sales_owner_email')))
+      )
+    )
+  `, tenant, requisition.id);
+}
+
+function resolveSalesApprovalAssignment(req, tenant, selectedId) {
+  const role = approvalStageRole(roleFromReq(req));
+  if (selectedId && !["Admin", "Divisional Manager"].includes(role)) {
+    throw Object.assign(new Error("Only an administrator or divisional manager can assign another Sales approver."), { statusCode: 403 });
+  }
+  const userId = selectedId || (role === "Sales - Business Development Manager" ? actorId(req) : null);
+  if (userId && !requisitionApproverUsers(tenant, "Sales - Business Development Manager",
+    "u.id = ? AND lower(trim(u.full_name)) <> 'sudhir kakkat'", userId).length) {
+    throw Object.assign(new Error("Select an active Sales approver."), { statusCode: 400 });
+  }
+  return userId;
+}
+
+function canDecideRequisitionStep(requisition, step, role, userId, assignees) {
+  return Boolean(userId && !requestContext.getStore()?.actingAsStaff && step?.status === "Pending"
+    && approvalStageRole(role) === requisitionStepRole(step.approver_role)
+    && (assignees || requisitionStageAssignees(requisition, step)).some((user) => String(user.id) === String(userId)));
+}
 function configuredRequisitionApprovalRoles() {
   const setting = one("SELECT enabled, targeting_json FROM feature_flags WHERE tenant_id = ? AND flag_name = ?", tenantId(), "workflow.requisition_approval_route");
   if (!setting?.enabled) return requisitionApprovalRoles;
@@ -440,7 +526,7 @@ function createClientIntakeRequisition({ tenantIdValue, body, client, requiremen
       requisition_id: requisitionId,
       step_order: index + 1,
       approver_role: role,
-      approver_user_id: index === 0 ? hiringManagerId : null,
+      approver_user_id: null,
       status: index === 0 ? "Pending" : "Waiting",
       decision_at: null,
       comments: `Auto-routed from client requisition ${requirementCode}.`
@@ -1135,12 +1221,14 @@ function requireTenantContext(req, res, next) {
   }
   const staff = req.auth?.actor_type === "staff";
   const staffActor = staff ? req.auth.actor : null;
-  const savedAdmin = staffActor && !["GET", "HEAD", "OPTIONS"].includes(req.method) ? savedAdminSession(req) : null;
+  const maintenanceSession = staffActor ? savedAdminSession(req) : null;
+  const actingAsStaff = maintenanceSession?.session.tenant_id === req.tenantId && maintenanceSession.session.id !== req.auth.session_id;
+  const savedAdmin = !["GET", "HEAD", "OPTIONS"].includes(req.method) ? maintenanceSession : null;
   const maintenance = savedAdmin?.session.tenant_id === req.tenantId && savedAdmin.session.id !== req.auth.session_id
     ? savedAdmin.actor : null;
   const responsible = maintenance || staffActor;
   requestContext.run({
-    tenantId: req.tenantId, actorId: actorId(req), role: roleFromReq(req),
+    tenantId: req.tenantId, actorId: actorId(req), role: roleFromReq(req), actingAsStaff,
     audit: responsible ? {
       tenant_id: req.tenantId,
       actor_user_id: responsible.id || actorId(req),
@@ -1867,10 +1955,11 @@ function requisitionRows(role = requestRole()) {
 
 function requisitionDto(row) {
   const submitted = one("SELECT COUNT(*) AS count FROM applications WHERE requisition_id = ? AND tenant_id = ?", row.id, tenantId()).count;
-  const pendingApprovals = one(
-    "SELECT COUNT(*) AS count FROM requisition_approvals WHERE requisition_id = ? AND status = 'Pending'",
-    row.id
-  ).count;
+  const pending = one(`
+    SELECT *, COUNT(*) OVER () AS pending_count FROM requisition_approvals
+    WHERE requisition_id = ? AND status = 'Pending' ORDER BY step_order, id LIMIT 1
+  `, row.id);
+  const pendingAssignees = pending ? requisitionStageAssignees(row, pending) : [];
   const daysOpen = Math.max(1, Math.ceil((Date.now() - new Date(row.created_at).getTime()) / 86400000));
   const slaRisk = row.status === "Open" && daysOpen >= row.sla_days * 0.75;
   return {
@@ -1880,7 +1969,11 @@ function requisitionDto(row) {
     nice_to_have: parseJson(row.nice_to_have_json, []),
     stage_counts: stageCounts(row.id),
     submitted_candidates: submitted,
-    pending_approvals: pendingApprovals,
+    pending_approvals: pending?.pending_count || 0,
+    pending_approval_role: pending?.approver_role,
+    pending_approval_step: pending?.step_order,
+    pending_approval_owner: pendingAssignees.map((user) => user.full_name).join(", "),
+    can_decide_approval: canDecideRequisitionStep(row, pending, requestRole(), requestActorId(), pendingAssignees),
     days_open: daysOpen,
     is_client_origin: Boolean(row.service_requirement_id),
     requisition_origin: row.service_requirement_id ? "Client side" : "Internal",
@@ -2021,10 +2114,13 @@ function requisitionDetail(id, role) {
     approvals: all(`
       SELECT ra.*, u.full_name AS approver_name, u.avatar_initials
       FROM requisition_approvals ra
-      LEFT JOIN users u ON u.id = ra.approver_user_id
+      LEFT JOIN users u ON u.id = ra.approver_user_id AND u.tenant_id = ?
       WHERE ra.requisition_id = ?
       ORDER BY ra.step_order
-    `, row.id),
+    `, row.tenant_id, row.id).map((step) => {
+      if (["Approved", "Rejected"].includes(step.status)) return step;
+      return { ...step, approver_name: requisitionStageAssignees(row, step).map((user) => user.full_name).join(", ") };
+    }),
     postings: all("SELECT jp.* FROM job_postings jp JOIN requisitions r ON r.id = jp.requisition_id WHERE jp.requisition_id = ? AND r.tenant_id = ? ORDER BY channel", row.id, tenantId()),
     applications,
     interviews: all(`
@@ -10129,6 +10225,8 @@ app.use("/api", createWorkspaceRouter({
   reports
 }));
 app.use("/api", createRequisitionsRouter({
+  configuredRequisitionApprovalRoles,
+  resolveSalesApprovalAssignment,
   db,
   STAGES,
   all,
@@ -10362,7 +10460,7 @@ function fastBootstrapRequisitions(req) {
     counts[row.stage] = Number(row.count || 0);
   });
   return all(`
-    SELECT r.id, r.req_code, r.status, r.created_at, r.updated_at, r.sla_days, r.target_start_date,
+    SELECT r.id, r.tenant_id, r.recruiter_id, r.req_code, r.status, r.created_at, r.updated_at, r.sla_days, r.target_start_date,
            r.openings, r.filled_openings, r.approval_route, r.required_skills_json, r.nice_to_have_json,
            p.title, p.grade, p.band, p.headcount,
            d.name AS department, d.cost_center,
@@ -10382,7 +10480,7 @@ function fastBootstrapRequisitions(req) {
            COALESCE(pending.pending_approvals, 0) AS pending_approvals,
            pending.step_order AS pending_approval_step,
            pending.approver_role AS pending_approval_role,
-           pending_user.full_name AS pending_approval_owner
+           pending.approver_user_id AS pending_approval_user_id
     FROM requisitions r
     JOIN positions p ON p.id = r.position_id
     JOIN departments d ON d.id = p.department_id
@@ -10404,15 +10502,18 @@ function fastBootstrapRequisitions(req) {
       ORDER BY step_order, id
       LIMIT 1
     ) pending ON TRUE
-    LEFT JOIN users pending_user ON pending_user.id = pending.approver_user_id AND pending_user.tenant_id = r.tenant_id
     WHERE r.tenant_id = ?
       ${scope.sql}
     ORDER BY CASE r.status WHEN 'Open' THEN 1 WHEN 'Pending Approval' THEN 2 ELSE 3 END, r.target_start_date
   `, tenant, tenant, ...scope.params).map((row) => {
     const daysOpen = Math.max(1, Math.ceil((Date.now() - new Date(row.created_at).getTime()) / 86400000));
     const slaRisk = row.status === "Open" && daysOpen >= Number(row.sla_days || 0) * 0.75;
+    const pending = row.pending_approval_role ? { status: "Pending", approver_role: row.pending_approval_role, approver_user_id: row.pending_approval_user_id } : null;
+    const assignees = pending ? requisitionStageAssignees(row, pending) : [];
     return {
       ...row,
+      pending_approval_owner: assignees.map((user) => user.full_name).join(", "),
+      can_decide_approval: canDecideRequisitionStep(row, pending, roleFromReq(req), actorId(req), assignees),
       approval_route: parseJson(row.approval_route, []),
       required_skills: parseJson(row.required_skills_json, []),
       nice_to_have: parseJson(row.nice_to_have_json, []),
@@ -14182,6 +14283,7 @@ app.post("/api/recommendations/feedback", requireStaff, (req, res) => {
 });
 
 const createRequisitionSchema = z.object({
+  sales_approver_id: z.coerce.number().int().positive().optional(),
   title: z.string().min(3),
   department_id: z.coerce.number(),
   location_id: z.coerce.number(),
@@ -14208,6 +14310,7 @@ app.post("/api/requisitions", requireStaff, requireRole("Admin", "Divisional Man
   const company = one("SELECT company_id FROM departments WHERE id = ?", body.department_id);
   const reqNumber = one("SELECT COUNT(*) + 70 AS n FROM requisitions").n;
   const approvalRoles = configuredRequisitionApprovalRoles();
+  const salesApproverId = resolveSalesApprovalAssignment(req, tenant, body.sales_approver_id);
 
   db.exec("BEGIN");
   try {
@@ -14255,7 +14358,7 @@ app.post("/api/requisitions", requireStaff, requireRole("Admin", "Divisional Man
         requisition_id: requisitionId,
         step_order: index + 1,
         approver_role: role,
-        approver_user_id: index === 0 ? body.hiring_manager_id : null,
+        approver_user_id: role === "Sales - Business Development Manager" ? salesApproverId : null,
         status: index === 0 ? "Pending" : "Waiting",
         decision_at: null,
         comments: "Auto-routed by approval matrix."
@@ -14292,8 +14395,23 @@ app.patch("/api/requisitions/:id", requireStaff, requireRole("Admin", "Divisiona
   `, req.params.id, tenantId());
   if (!requisition) return res.status(404).json({ error: "Requisition not found" });
 
+  if (body.sales_approver_id && !["Admin", "Divisional Manager"].includes(approvalStageRole(roleFromReq(req)))) {
+    return res.status(403).json({ error: "Only an administrator or divisional manager can reassign a Sales approval." });
+  }
+  if (body.sales_approver_id && !requisitionApproverUsers(requisition.tenant_id, "Sales - Business Development Manager", "u.id = ? AND lower(trim(u.full_name)) <> 'sudhir kakkat'", body.sales_approver_id).length) {
+    return res.status(400).json({ error: "Select an active Sales approver." });
+  }
+
   db.exec("BEGIN");
   try {
+    one("SELECT id FROM requisitions WHERE id = ? AND tenant_id = ? FOR UPDATE", requisition.id, requisition.tenant_id);
+    if (body.sales_approver_id) {
+      db.prepare(`
+        UPDATE requisition_approvals SET approver_user_id = ?
+        WHERE requisition_id = ? AND approver_role IN ('Sales', 'Sales - Business Development Manager', 'Finance')
+          AND status IN ('Pending', 'Waiting') AND decision_at IS NULL
+      `).run(body.sales_approver_id, requisition.id);
+    }
     update(db, "positions", {
       department_id: body.department_id,
       location_id: body.location_id,
@@ -14327,6 +14445,7 @@ app.patch("/api/requisitions/:id", requireStaff, requireRole("Admin", "Divisiona
 
     audit(req, "Requisition", requisition.id, "updated", requisition, {
       title: body.title,
+      sales_approver_id: body.sales_approver_id,
       department_id: body.department_id,
       location_id: body.location_id,
       hiring_manager_id: body.hiring_manager_id,
@@ -14613,15 +14732,33 @@ app.post("/api/requisitions/:id/service-requirement", requireStaff, requireRole(
 app.post("/api/requisitions/:id/repost", requireStaff, requireRole("Admin", "Divisional Manager", "Sales - Business Development Manager", "TA Lead", "Hiring Manager"), (req, res) => {
   const requisition = one("SELECT * FROM requisitions WHERE id = ? AND tenant_id = ?", req.params.id, tenantId());
   if (!requisition) return res.status(404).json({ error: "Requisition not found" });
-  const approvals = all("SELECT * FROM requisition_approvals WHERE requisition_id = ? ORDER BY step_order", requisition.id);
-  if (!approvals.length) return res.status(409).json({ error: "Approval route is not configured for this requisition" });
-
   db.exec("BEGIN");
   try {
+    one("SELECT id FROM requisitions WHERE id = ? AND tenant_id = ? FOR UPDATE", requisition.id, requisition.tenant_id);
+    const approvals = all("SELECT * FROM requisition_approvals WHERE requisition_id = ? ORDER BY step_order", requisition.id);
+    if (!approvals.length) {
+      db.exec("ROLLBACK");
+      return res.status(409).json({ error: "Approval route is not configured for this requisition" });
+    }
     approvals.forEach((approval, index) => {
+      let salesAssignee = null;
+      if (requisitionStepRole(approval.approver_role) === "Sales - Business Development Manager") {
+        if (!approval.decision_at) {
+          salesAssignee = approval.approver_user_id;
+        } else {
+          const decision = one(`
+            SELECT after_json FROM audit_logs
+            WHERE tenant_id = ? AND entity = 'Requisition' AND entity_id = ? AND action = 'approval.decided'
+              AND CAST(json_extract(after_json, '$.approval_id') AS TEXT) = CAST(? AS TEXT)
+            ORDER BY created_at DESC, id DESC LIMIT 1
+          `, requisition.tenant_id, requisition.id, approval.id);
+          salesAssignee = parseJson(decision?.after_json, {})?.assigned_approver_user_id || null;
+        }
+      }
       update(db, "requisition_approvals", {
         status: index === 0 ? "Pending" : "Waiting",
         decision_at: null,
+        approver_user_id: salesAssignee,
         comments: "Re-routed through the approval workflow after requisition update."
       }, "id = ?", [approval.id]);
     });
@@ -14631,7 +14768,7 @@ app.post("/api/requisitions/:id/repost", requireStaff, requireRole("Admin", "Div
       updated_at: nowIso()
     }, "id = ?", [requisition.id]);
 
-    audit(req, "Requisition", requisition.id, "approval.rerouted", requisition, {
+    audit(req, "Requisition", requisition.id, "approval.rerouted", { ...requisition, approvals }, {
       status: "Pending Approval",
       reason: "Repost for approval requested from the HR workspace."
     });
@@ -14648,24 +14785,28 @@ app.post("/api/requisitions/:id/repost", requireStaff, requireRole("Admin", "Div
   }
 });
 
-app.post("/api/requisitions/:id/approve", requireStaff, requireRole("Admin", "Divisional Manager", "Sales - Business Development Manager", "TA Lead", "Hiring Manager", "Finance"), (req, res) => {
+app.post("/api/requisitions/:id/approve", requireStaff, (req, res) => {
   const body = z.object({
     decision: z.enum(["Approved", "Rejected"]),
     comments: z.string().trim().max(1000).optional().or(z.literal(""))
   }).parse(req.body || {});
-  const requisition = one("SELECT * FROM requisitions WHERE id = ? AND tenant_id = ?", req.params.id, tenantId());
-  if (!requisition) return res.status(404).json({ error: "Requisition not found" });
-  const pending = one(`
-    SELECT *
-    FROM requisition_approvals
-    WHERE requisition_id = ? AND status = 'Pending'
-    ORDER BY step_order
-    LIMIT 1
-  `, requisition.id);
-  if (!pending) return res.status(409).json({ error: "No pending approval step is available for this requisition" });
-
   db.exec("BEGIN");
   try {
+    const requisition = one("SELECT * FROM requisitions WHERE id = ? AND tenant_id = ? FOR UPDATE", req.params.id, tenantId());
+    if (!requisition) {
+      db.exec("ROLLBACK");
+      return res.status(404).json({ error: "Requisition not found" });
+    }
+    const pending = one(`
+      SELECT * FROM requisition_approvals
+      WHERE requisition_id = ? AND status = 'Pending'
+      ORDER BY step_order, id LIMIT 1
+    `, requisition.id);
+    if (!pending || !canDecideRequisitionStep(requisition, pending, roleFromReq(req), actorId(req))) {
+      db.exec("ROLLBACK");
+      if (!pending) return res.status(409).json({ error: "No pending approval step is available for this requisition" });
+      return res.status(403).json(apiError(req, "REQUISITION_APPROVAL_NOT_ASSIGNED", "Only an authorized approver assigned to this stage can decide it."));
+    }
     update(db, "requisition_approvals", {
       status: body.decision,
       decision_at: nowIso(),
@@ -14695,6 +14836,7 @@ app.post("/api/requisitions/:id/approve", requireStaff, requireRole("Admin", "Di
     update(db, "requisitions", { status: nextStatus, updated_at: nowIso() }, "id = ?", [requisition.id]);
     audit(req, "Requisition", requisition.id, "approval.decided", requisition, {
       approval_id: pending.id,
+      assigned_approver_user_id: pending.approver_user_id,
       decision: body.decision,
       status: nextStatus,
       comments: body.comments || null
@@ -14713,32 +14855,46 @@ app.post("/api/requisitions/:id/approve", requireStaff, requireRole("Admin", "Di
   }
 });
 
-app.post("/api/requisitions/:id/approval/undo", requireStaff, requireRole("Admin", "Divisional Manager"), (req, res) => {
+app.post("/api/requisitions/:id/approval/undo", requireStaff, (req, res) => {
   const requisition = one("SELECT * FROM requisitions WHERE id = ? AND tenant_id = ?", req.params.id, tenantId());
   if (!requisition) return res.status(404).json({ error: "Requisition not found" });
-  const decisionAudit = one(`
-    SELECT * FROM audit_logs
-    WHERE tenant_id = ? AND entity = 'Requisition' AND entity_id = ? AND action = 'approval.decided'
-    ORDER BY created_at DESC, id DESC
-    LIMIT 1
-  `, tenantId(), requisition.id);
-  const decidedAt = Date.parse(decisionAudit?.created_at || "");
-  if (!decisionAudit || !Number.isFinite(decidedAt) || Date.now() - decidedAt > 5 * 60 * 1000) {
-    return res.status(409).json({ error: "This decision can only be undone within five minutes.", code: "REQUISITION_APPROVAL_UNDO_WINDOW_EXPIRED" });
-  }
-  const decision = parseJson(decisionAudit.after_json, {});
-  const previous = parseJson(decisionAudit.before_json, {});
-  const approvalId = Number(decision.approval_id || 0);
-  if (!approvalId) return res.status(409).json({ error: "The approval decision cannot be restored.", code: "REQUISITION_APPROVAL_UNDO_EVIDENCE_MISSING" });
-
   db.exec("BEGIN");
   try {
+    one("SELECT id FROM requisitions WHERE id = ? AND tenant_id = ? FOR UPDATE", requisition.id, requisition.tenant_id);
+    const decisionAudit = one(`
+      SELECT * FROM audit_logs
+      WHERE tenant_id = ? AND entity = 'Requisition' AND entity_id = ? AND action = 'approval.decided'
+      ORDER BY created_at DESC, id DESC
+      LIMIT 1
+    `, tenantId(), requisition.id);
+    const decidedAt = Date.parse(decisionAudit?.created_at || "");
+    if (!Number.isFinite(decidedAt) || Date.now() - decidedAt > 5 * 60 * 1000) {
+      db.exec("ROLLBACK");
+      return res.status(409).json({ error: "This decision can only be undone within five minutes.", code: "REQUISITION_APPROVAL_UNDO_WINDOW_EXPIRED" });
+    }
+
+    const decision = parseJson(decisionAudit.after_json, {});
+    const previous = parseJson(decisionAudit.before_json, {});
+    const approvalId = Number(decision.approval_id || 0);
+    if (!approvalId) {
+      db.exec("ROLLBACK");
+      return res.status(409).json({ error: "The approval decision cannot be restored.", code: "REQUISITION_APPROVAL_UNDO_EVIDENCE_MISSING" });
+    }
     const decidedStep = one("SELECT * FROM requisition_approvals WHERE id = ? AND requisition_id = ?", approvalId, requisition.id);
-    if (!decidedStep) throw new Error("Approval step not found");
+    if (!decidedStep?.decision_at || String(decidedStep.approver_user_id) !== String(actorId(req))
+      || !canDecideRequisitionStep(requisition, { ...decidedStep, status: "Pending", decision_at: null }, roleFromReq(req), actorId(req))) {
+      db.exec("ROLLBACK");
+      return res.status(403).json(apiError(req, "REQUISITION_APPROVAL_NOT_ASSIGNED", "Only the assigned approver who recorded this decision can undo it."));
+    }
+    const laterDecision = one("SELECT id FROM requisition_approvals WHERE requisition_id = ? AND step_order > ? AND decision_at IS NOT NULL LIMIT 1", requisition.id, decidedStep.step_order);
+    if (laterDecision) {
+      db.exec("ROLLBACK");
+      return res.status(409).json({ error: "A later approval step has already been decided." });
+    }
     update(db, "requisition_approvals", {
       status: "Pending",
       decision_at: null,
-      approver_user_id: null,
+      approver_user_id: decision.assigned_approver_user_id || null,
       comments: "Decision undone by the Divisional Manager within five minutes."
     }, "id = ?", [decidedStep.id]);
     update(db, "requisition_approvals", { status: "Waiting" }, `

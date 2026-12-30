@@ -2,6 +2,7 @@ import express from "express";
 import { z } from "zod";
 
 const createRequisitionSchema = z.object({
+  sales_approver_id: z.coerce.number().int().positive().optional(),
   title: z.string().trim().min(3, "Role title is required"),
   department_id: z.coerce.number().int().positive(),
   location_id: z.coerce.number().int().positive(),
@@ -37,6 +38,8 @@ export function findCreatedRequisitionByIdempotencyKey({ one, idempotencyKey }) 
 }
 
 export function createRequisitionsRouter({
+  configuredRequisitionApprovalRoles,
+  resolveSalesApprovalAssignment,
   db,
   STAGES,
   all,
@@ -151,7 +154,7 @@ export function createRequisitionsRouter({
     res.json(detail);
   });
 
-  router.post("/requisitions", requireStaff, requireRole("Admin", "TA Lead", "Recruiter", "Hiring Manager"), (req, res) => {
+  router.post("/requisitions", requireStaff, requireRole("Admin", "TA Lead", "Recruiter", "Hiring Manager", "Sales - Business Development Manager"), (req, res) => {
     const body = createRequisitionSchema.parse(req.body);
     const tenant = req.tenantId || tenantId(req);
     const department = ensureTenantRecord(`
@@ -179,6 +182,8 @@ export function createRequisitionsRouter({
     }
 
     const reqNumber = one("SELECT COUNT(*) + 70 AS n FROM requisitions WHERE tenant_id = ?", tenant).n;
+    const approvalRoles = configuredRequisitionApprovalRoles();
+    const salesApproverId = resolveSalesApprovalAssignment(req, tenant, body.sales_approver_id);
     const createdAt = nowIso();
     db.exec("BEGIN");
     try {
@@ -214,19 +219,19 @@ export function createRequisitionsRouter({
         work_mode: body.work_mode,
         sla_days: body.sla_days,
         status: "Pending Approval",
-        approval_route: json(["HM", "Finance", "HR"]),
+        approval_route: json(approvalRoles),
         required_skills_json: json(body.required_skills),
         nice_to_have_json: json(body.nice_to_have),
         jd_summary: body.jd_summary,
         created_at: createdAt,
         updated_at: createdAt
       });
-      ["HM", "Finance", "HR"].forEach((role, index) => {
+      approvalRoles.forEach((role, index) => {
         insert(db, "requisition_approvals", {
           requisition_id: requisitionId,
           step_order: index + 1,
           approver_role: role,
-          approver_user_id: role === "HM" ? body.hiring_manager_id : null,
+          approver_user_id: role === "Sales - Business Development Manager" ? salesApproverId : null,
           status: index === 0 ? "Pending" : "Waiting",
           decision_at: null,
           comments: "Auto-routed by approval matrix."

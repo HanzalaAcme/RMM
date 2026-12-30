@@ -2007,6 +2007,7 @@ function buildDmApprovalModules(bootstrap = {}) {
       status: req.status || "Pending",
       target: `/app/requisitions/${req.id}`,
       entityType: "requisition",
+      canDecideApproval: req.can_decide_approval === true,
       id: req.id,
       requirementCode: req.req_code,
       requirementTitle: req.title
@@ -2428,7 +2429,7 @@ function DmApprovalModulesPanel({ bootstrap, pipelineData, onNavigate, onRefresh
                           {row.status === "Rejected" ? "Undo rejection" : "Reject"}
                         </button>
                       </span>
-                    ) : isClientRequirement && !isServiceRequirement ? (
+                    ) : isClientRequirement && !isServiceRequirement && (row.canDecideApproval || row.decisionComplete) ? (
                       <span className="dm-approval-inline-actions" onClick={(event) => event.stopPropagation()}>
                         <small>{row.decisionComplete ? "Decision recorded — clears automatically in five minutes" : "DM requisition decision"}</small>
                         {row.decisionComplete ? (

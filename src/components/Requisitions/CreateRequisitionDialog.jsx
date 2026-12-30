@@ -7,6 +7,7 @@ const defaultForm = {
   department_id: "",
   location_id: "",
   hiring_manager_id: "",
+  sales_approver_id: "",
   recruiter_id: "",
   grade: "G7",
   band: "Professional",
@@ -26,6 +27,7 @@ const defaultForm = {
 function buildFormSeed(masterData, initialData) {
   if (initialData) {
     return {
+      sales_approver_id: "",
       title: initialData.title || defaultForm.title,
       department_id: initialData.department_id || masterData?.departments?.[0]?.id || "",
       location_id: initialData.location_id || masterData?.locations?.[0]?.id || "",
@@ -93,6 +95,7 @@ export default function CreateRequisitionDialog({ open, onClose, masterData, rol
     try {
       const payload = {
         ...form,
+        sales_approver_id: form.sales_approver_id || undefined,
         required_skills: form.required_skills.split(",").map((item) => item.trim()).filter(Boolean),
         nice_to_have: form.nice_to_have.split(",").map((item) => item.trim()).filter(Boolean)
       };
@@ -143,6 +146,15 @@ export default function CreateRequisitionDialog({ open, onClose, masterData, rol
             <label>Department<select value={form.department_id} onChange={set("department_id")} aria-invalid={Boolean(fieldErrors.department_id)}>{masterData?.departments?.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><FieldError name="department_id" /></label>
             <label>Location<select value={form.location_id} onChange={set("location_id")} aria-invalid={Boolean(fieldErrors.location_id)}>{masterData?.locations?.map((item) => <option key={item.id} value={item.id}>{item.city}, {item.country}</option>)}</select><FieldError name="location_id" /></label>
             <label>Hiring manager<select value={form.hiring_manager_id} onChange={set("hiring_manager_id")} aria-invalid={Boolean(fieldErrors.hiring_manager_id)}>{masterData?.users?.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select><FieldError name="hiring_manager_id" /></label>
+            {["Admin", "Divisional Manager", "DM (Divisional Manager)"].includes(role) && (
+              <label>Sales approver
+                <select value={form.sales_approver_id} onChange={set("sales_approver_id")}>
+                  <option value="">Use existing assignment</option>
+                  {masterData?.users?.filter((user) => ["Sales", "Sales - Business Development Manager"].includes(user.role) && user.status === "active" && user.full_name.trim().toLowerCase() !== "sudhir kakkat")
+                    .map((user) => <option key={user.id} value={user.id}>{user.full_name}</option>)}
+                </select>
+              </label>
+            )}
             <label>Recruiter<select value={form.recruiter_id} onChange={set("recruiter_id")} aria-invalid={Boolean(fieldErrors.recruiter_id)}>{masterData?.users?.map((item) => <option key={item.id} value={item.id}>{item.full_name}</option>)}</select><FieldError name="recruiter_id" /></label>
             <label>Grade<input value={form.grade} onChange={set("grade")} /></label>
             <label>Band<input value={form.band} onChange={set("band")} /></label>
